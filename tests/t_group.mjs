@@ -66,6 +66,12 @@ ok(gm.length === 7 && gm.some((m) => m.speaker === iroha.id), 'sync carries grou
 await call('POST', '/settings', { settings: { uraPaused: true } });
 await call('POST', '/send', { charId: K, text: 'おーい' });
 ok((await call('POST', '/reply', { charId: K })).paused === true && (await call('POST', '/reply/decide', { charId: K })).now === false, 'ura pause applies to groups');
+await call('POST', '/settings', { settings: { allowUra: { id: g.id, on: true } } }); // 第88版：グループを例外にする
+r = await call('POST', '/reply', { charId: K });
+ok(!r.paused && r.messages.length > 0 && (await call('POST', '/reply/decide', { charId: K })).now === true, 'allowed ura group replies while ura is paused');
+await call('POST', '/send', { charId: sharo.id + '#ura', text: 'ひとりで' });
+ok((await call('POST', '/reply', { charId: sharo.id + '#ura' })).paused === true, 'members 1:1 stay paused');
+await call('POST', '/settings', { settings: { allowUra: { id: g.id, on: false } } });
 await call('POST', '/settings', { settings: { uraPaused: false } });
 // リセット：会話だけ消えて、あらすじとメンバーは残る
 await call('POST', '/clear', { charId: K });

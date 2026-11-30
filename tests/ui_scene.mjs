@@ -153,5 +153,16 @@ await page.waitForFunction(() => CALL.cur && CALL.cur.answeredAt, null, { timeou
 const sc = await wapi('GET', '/call?id=' + (await page.evaluate(() => CALL.cur.id)));
 ok(await page.evaluate(() => !!CALL.cur.sleep), 'ura group 🌙 is a sleep call now');
 await page.evaluate(() => endGroupCall()); await page.waitForTimeout(500);
+// 第88版：裏を止めていても、このグループだけ動かす（トークの上の［▶］）
+await page.evaluate(() => setUraPaused(true)); await page.waitForTimeout(300);
+await page.evaluate((id) => openChat(id, 'ura'), g.id); await page.waitForTimeout(300);
+ok(await page.evaluate(() => { const b = $('btnPauseChar'); return b.style.display !== 'none' && b.textContent === '▶'; }), 'ura paused → ▶ shown on the group');
+await page.click('#btnPauseChar'); await page.waitForTimeout(500);
+ok(await page.evaluate((id) => uraAllowed(id) && $('charPauseBar').style.display !== 'none' && $('btnPauseChar').textContent === '⏸' && /例外の1件/.test($('uraPauseText').textContent), g.id), 'group allowed: bar + ⏸ + count');
+ok((await wapi('GET', '/sync?since=0')).settings.uraAllowIds.includes(g.id), 'server has the exception');
+await page.click('#charPauseBtn'); await page.waitForTimeout(500);
+ok(await page.evaluate((id) => !uraAllowed(id) && $('charPauseBar').style.display === 'none', g.id), 'ここも止める removes it');
+await page.evaluate(() => setUraPaused(false)); await page.waitForTimeout(300);
+ok(await page.evaluate(() => $('btnPauseChar').style.display === 'none'), 'button hidden when ura runs');
 await browser.close();
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');

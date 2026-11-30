@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第87版（2026-11-27 03:40:00 更新・声づくり（別のページ）を追加・設定に入口）';
+const VERSION = '第88版（2026-12-01 03:10:00 更新・裏を止めていても、例外のトーク・グループだけ動かす）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -199,7 +199,7 @@ const DEFAULT_SETTINGS = {
   quietEnabled: true, quietStart: 1, quietEnd: 7, omoteProvider: 'gemini', uraProvider: 'grok', grokModel: '',
   meName: '', meNameUra: '', meIconVer: 0, meUraIconVer: 0, // あなたのTLでの名前（表・裏）とアイコンの版
   newsEnabled: true, // 表で話題を切り替えるとき、最近のニュースも話題にする
-  uraPaused: false, omotePaused: false, omotePausedIds: [], lifeEnabled: true, imagesEnabled: true, delayEnabled: true, disasterEnabled: true, quakeMin: '4', notifyVia: 'web', barkSound: '', yen: 150, cost: {}, birthday: '', // くらし（記憶・毎日の様子など）、写真、あなたの誕生日 MM-DD
+  uraPaused: false, uraAllowIds: [], omotePaused: false, omotePausedIds: [], lifeEnabled: true, imagesEnabled: true, delayEnabled: true, disasterEnabled: true, quakeMin: '4', notifyVia: 'web', barkSound: '', yen: 150, cost: {}, birthday: '', // くらし（記憶・毎日の様子など）、写真、あなたの誕生日 MM-DD
   phoneEnabled: true, phoneAllOff: false, phoneQuietMode: 'same', phoneQuietStart: 1, phoneQuietEnd: 7, ttsUrl: '',
   weatherLat: 35.927, weatherLon: 139.604, weatherPlace: '埼玉県さいたま市北区日進町',
 };
@@ -210,6 +210,9 @@ async function getSettings(env) {
 }
 
 // 表のAIをキャラごとに止める（第48版）：一括の omotePaused か、その子が omotePausedIds に入っていれば止める
+// 第88版：裏を一括で止めていても、uraAllowIds に入っているトーク（キャラの id）・グループ（grp-…）だけは動かす。
+// 動くのはトークの返事・電話・会う場面。裏のタイムライン（投稿・反応）は止めたまま（ユーザーの希望）
+function uraStop(st, id) { return !!(st && st.uraPaused && !(st.uraAllowIds || []).includes(String(id || '').replace(/#ura$/, ''))); }
 function omoteStop(st, id) { return !!(st && (st.omotePaused || (id && (st.omotePausedIds || []).includes(String(id).replace(/#ura$/, ''))))); }
 function num(v, d) { const n = Number(v); return Number.isFinite(n) ? n : d; }
 function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
@@ -321,7 +324,7 @@ async function getCallGroup(env, id) {
   if (isGroupId(id)) { const g = await getGroup(env, id); return { ...g, ura: true, key: g.id + URA }; }
   const g = await getOGroup(env, id); return { ...g, ura: false, key: g.id };
 }
-const gcStopped = (st, g) => (g.ura ? !!st.uraPaused : !!(st.omotePaused || g.paused)); // 止めているか（裏は裏の一括停止だけ）
+const gcStopped = (st, g) => (g.ura ? uraStop(st, g.id) : !!(st.omotePaused || g.paused)); // 止めているか（裏は裏の一括停止だけ。第88版：例外のグループは動く）
 const gcName = (c, g) => (g.ura ? c.uraName || c.name : c.name);
 async function getOGroup(env, id) {
   if (!isOGroupId(id)) throw new HttpError(404, '通話グループが見つかりません');
@@ -507,7 +510,7 @@ async function route(key, url, body, env, ctx, req) {
       if (!(ura ? uraPhoneChar(c) : phoneChar(c))) throw new HttpError(400, 'このキャラには声の名前がないので、電話は使えません');
       const st = await getSettings(env);
       if (!phoneOn(st)) throw new HttpError(400, '電話はオフになっています（設定）');
-      if (ura && st.uraPaused) throw new HttpError(409, '裏は止めています（電話もできません）');
+      if (ura && uraStop(st, c.id)) throw new HttpError(409, '裏は止めています（電話もできません）');
       if (body.force) await clearStaleCalls(env); // アプリは通話していない＝残っている通話は切れたもの（第54版）
       const calls = await listCalls(env);
       const busy = busyCall(calls);
@@ -743,7 +746,7 @@ async function route(key, url, body, env, ctx, req) {
       const g = await getCallGroup(env, body.groupId);
       const st = await getSettings(env);
       if (!phoneOn(st)) throw new HttpError(400, '電話はオフになっています（設定）');
-      if (g.ura && st.uraPaused) throw new HttpError(409, '裏は止めています（設定で再開できます）');
+      if (g.ura && uraStop(st, g.id)) throw new HttpError(409, '裏は止めています（設定で再開できます）');
       if (!g.ura && st.omotePaused) throw new HttpError(409, OMOTE_PAUSED_MSG);
       if (!g.ura && g.paused) throw new HttpError(409, 'このグループは止めています（グループの設定で再開できます）');
       const chars = await loadChars(env);
@@ -1305,7 +1308,7 @@ async function route(key, url, body, env, ctx, req) {
       const { base, world, key } = splitCid(body.charId);
       if (isGroupId(base)) { // 裏のグループ
         const { group } = await getOwner(env, base, world);
-        if ((await getSettings(env)).uraPaused) return json({ messages: [], paused: true });
+        if (uraStop(await getSettings(env), base)) return json({ messages: [], paused: true });
         const hist = await aiRecent(env, key, 60);
         const last = hist[hist.length - 1];
         if (body.cont && hist.length) return json({ messages: await keep(ctx, groupReply(env, group, [...hist, contMsg()], key)) }); // ずっと話す（ノベル画面）：メッセージは増やさず「続けて」と伝える
@@ -1318,7 +1321,7 @@ async function route(key, url, body, env, ctx, req) {
       const stamp = world === 'omote' ? lastUserStamp(hist, Date.now()) : null; // スタンプへの返事
       const cont = world === 'ura' && body.cont && last; // ずっと話す（ノベル画面の裏）：ユーザーが黙っていても続ける
       if (!last || (last.sender !== 'me' && !cont && !(stamp && (STAMPS[stamp].cont || stamp === '😴')))) return json({ messages: [] });
-      if (world === 'ura' && (await getSettings(env)).uraPaused) return json({ messages: [], paused: true }); // 裏は止めている（再開したら返す）
+      if (world === 'ura' && uraStop(await getSettings(env), base)) return json({ messages: [], paused: true }); // 裏は止めている（再開したら返す）
       if (cont) return json({ messages: await keep(ctx, generateAndStore(env, c, { mode: 'reply' }, [...hist, contMsg()], await getRead(env, key), world)) });
       if (world === 'omote' && omoteStop(await getSettings(env), base)) return json({ messages: [], paused: true }); // 表は止めている（再開したら返す）
       // 表：その子が今していることによって、すぐ返す／あとで返す（あとで返す分はサーバーが毎分確認して送る）
@@ -1363,9 +1366,9 @@ async function route(key, url, body, env, ctx, req) {
 
     case 'POST /reply/decide': { // 表：すぐ返すかどうかだけ先に決める（アプリが「既読」「入力中…」を出すため）
       const { base, world, key } = splitCid(body.charId);
-      if (isGroupId(base)) return json({ now: !(await getSettings(env)).uraPaused });
+      if (isGroupId(base)) return json({ now: !uraStop(await getSettings(env), base) });
       const c = await getChar(env, base);
-      if (world === 'ura' && (await getSettings(env)).uraPaused) return json({ now: false, paused: true });
+      if (world === 'ura' && uraStop(await getSettings(env), base)) return json({ now: false, paused: true });
       if (world === 'omote' && omoteStop(await getSettings(env), base)) return json({ now: false, paused: true });
       if (world !== 'omote' || !delayOn(await getSettings(env))) return json({ now: true });
       const hist = await aiRecent(env, key, 60);
@@ -1415,6 +1418,12 @@ async function route(key, url, body, env, ctx, req) {
       if ('delayEnabled' in s) v.delayEnabled = !!s.delayEnabled;
       if ('uraPaused' in s) v.uraPaused = !!s.uraPaused; // 裏の自動（TLの投稿・反応、トークの返事）を止める
       if ('omotePaused' in s) v.omotePaused = !!s.omotePaused; // 表のAIを止める（返事・話しかけ・くらし・TL・災害の連絡・会う場面）
+      if (Array.isArray(s.uraAllowIds)) v.uraAllowIds = [...new Set(s.uraAllowIds.map(String).filter((x) => /^[\w-]{1,64}$/.test(x)))].slice(0, 200); // 第88版：裏を止めていても動かすトーク・グループ
+      if (s.allowUra && typeof s.allowUra === 'object' && /^[\w-]{1,64}$/.test(String(s.allowUra.id || ''))) { // 1つだけ足す／はずす（ほかの例外を上書きしない）
+        const ids = new Set(Array.isArray(v.uraAllowIds) ? v.uraAllowIds : []);
+        if (s.allowUra.on) ids.add(String(s.allowUra.id)); else ids.delete(String(s.allowUra.id));
+        v.uraAllowIds = [...ids].slice(0, 200);
+      }
       if (Array.isArray(s.omotePausedIds)) v.omotePausedIds = [...new Set(s.omotePausedIds.map(String).filter((x) => /^[\w-]{1,64}$/.test(x)))].slice(0, 200);
       if (s.pauseChar && typeof s.pauseChar === 'object' && /^[\w-]{1,64}$/.test(String(s.pauseChar.id || ''))) { // 1人だけ止める／再開する（ほかの子の設定を上書きしない）
         const ids = new Set(Array.isArray(v.omotePausedIds) ? v.omotePausedIds : []);
@@ -1714,7 +1723,7 @@ async function tick(env, minute) {
       try { if (await extractMemories(env, c, settings, now)) done.push(c.name + ':記憶'); } catch (e) { await log(env, `記憶（${c.name}）: ${e.message}`); }
     }
   }
-  if (!settings.uraPaused) for (const c of allChars.filter(due)) { // 裏の着信（第70版）
+  if (!settings.uraPaused || (settings.uraAllowIds || []).length) for (const c of allChars.filter(due)) { // 裏の着信（第70版）
     if (await maybeRingUra(env, c, settings, now).catch((e) => { log(env, `裏の電話（${c.name}）: ${e.message}`); return false; })) done.push(c.name + ':裏の着信');
   }
   for (const c of chars) {
@@ -2650,7 +2659,7 @@ const phoneChar = (c) => !!(c && !c.uraOnly && c.voice);
 const uraPhoneChar = (c) => !!(c && c.voice);
 const callKey = (cl) => cl.charId + (cl.ura ? URA : '');
 const callCharOf = (env, cl) => (cl.ura ? getChar(env, cl.charId) : omoteChar(env, cl.charId));
-const callStop = (st, cl) => (cl.ura ? !!st.uraPaused : !cl.morning && !cl.remind && omoteStop(st, cl.charId)); // モーニングコール・予定のお知らせは、止めている子でも話す
+const callStop = (st, cl) => (cl.ura ? uraStop(st, cl.charId) : !cl.morning && !cl.remind && omoteStop(st, cl.charId)); // モーニングコール・予定のお知らせは、止めている子でも話す
 const callNm = (c, cl) => (cl && cl.ura ? c.uraName || c.name : c.name);
 function phoneQuiet(ts, st) { // 電話に出られない時間（「通知と同じ」なら静かな時間と同じ）
   if (st.phoneQuietMode === 'off') return false;
@@ -2759,7 +2768,7 @@ async function startIncoming(env, c, st, now, why, ura = false) {
 }
 // 裏の着信（第70版）：裏のトークで会ったことのある子が、頻度の設定（uraCallFreq）でかけてくる。静かな時間・出られない時間・裏を止めているあいだはかけてこない
 async function maybeRingUra(env, c, st, now) {
-  if (!phoneOn(st) || st.phoneAllOff || st.uraPaused || !uraPhoneChar(c)) return false;
+  if (!phoneOn(st) || st.phoneAllOff || uraStop(st, c.id) || !uraPhoneChar(c)) return false;
   const per = CALL_FREQ[c.uraCallFreq || 'rare'] ?? CALL_FREQ.rare;
   if (!per || phoneQuiet(now, st) || isQuiet(now, st)) return false;
   const rs = await kvGet(env, 'uring:' + c.id, {}), today = jstDay(now);
@@ -2809,7 +2818,7 @@ async function runCalls(env) {
     await env.DB.prepare('DELETE FROM kv WHERE k=?').bind(r.k).run();
     const ura = r.k.endsWith(URA), c = chars.find((x) => x.id === r.k.slice(9).replace(URA, ''));
     if (!c || !p || !phoneOn(st) || st.phoneAllOff || phoneQuiet(now, st)) continue;
-    if (ura ? st.uraPaused || !uraPhoneChar(c) : !phoneChar(c) || omoteStop(st, c.id)) continue;
+    if (ura ? uraStop(st, c.id) || !uraPhoneChar(c) : !phoneChar(c) || omoteStop(st, c.id)) continue;
     await startIncoming(env, c, st, now, 'callback', ura).catch((e) => log(env, `折り返しの電話（${c.name}）: ${e.message}`));
   }
 }
@@ -2882,7 +2891,7 @@ ${await callTalk(env, c, 14) || '（なし）'}
   catch (e) { await log(env, `電話に出るか（${c.name}）: ${e.message}`); return { answer: true, after: 'none', line: '' }; }
 }
 async function decideAnswerUra(env, c, st, now) { // 裏：物語の流れと性格で出るかを決める（現実の時刻・くらしは使わない）
-  if (st.uraPaused) return { answer: false, after: 'none', line: '' };
+  if (uraStop(st, c.id)) return { answer: false, after: 'none', line: '' };
   const nm = c.uraName || c.name;
   const sys = `あなたは${nm}として、ユーザーから電話がかかってきたときに、出るかどうかを決めます。
 # キャラクター: ${nm}
@@ -3737,7 +3746,7 @@ async function finishGroupCall(env, cl, { by = 'me', est = null } = {}) {
   let sum = '';
   const said = cl.nokeep ? [] : cl.transcript.filter((m) => !m.old); // 続きから話したときの前回のセリフは入れない。寝落ち通話で「引き継がない」なら何も残さない（第66版）
   const stS = await getSettings(env);
-  if (said.filter((m) => m.who !== 'me').length >= 2 && !(g.ura ? stS.uraPaused : stS.omotePaused)) {
+  if (said.filter((m) => m.who !== 'me').length >= 2 && !(g.ura ? uraStop(stS, g.id) : stS.omotePaused)) {
     const chars = await loadChars(env);
     const nameOf = (id) => { const c = chars.find((x) => x.id === id); return c ? gcName(c, g) : '（いなくなった人）'; };
     const text = said.slice(-120).map((m) => (m.scene ? '（状況）' + trunc(sceneOf(m), 200) : (m.who === 'me' ? 'ユーザー: ' : nameOf(m.who) + ': ') + trunc(m.text, 200))).join('\n');

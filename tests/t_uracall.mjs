@@ -91,6 +91,11 @@ await call('POST', '/call/decline', { id: cl.id });
 // 裏を止めていたらかけられない
 await call('POST', '/settings', { settings: { uraPaused: true } });
 e = 0; try { await call('POST', '/call/start', { charId: a.id, ura: true }); } catch (x) { e = x.status; } ok(e === 409, 'ura paused → no ura calls');
+await call('POST', '/settings', { settings: { allowUra: { id: a.id, on: true } } }); // 第88版：例外の子とは電話できる
+e = 0; let ca = null; try { ca = await call('POST', '/call/start', { charId: a.id, ura: true }); } catch (x) { e = x.status; }
+ok(!e && ca && ca.call && ca.call.ura, 'allowed ura char can be called while ura is paused');
+if (ca && ca.call) await call('POST', '/call/end', { id: ca.call.id });
+await call('POST', '/settings', { settings: { allowUra: { id: a.id, on: false } } });
 await call('POST', '/settings', { settings: { uraPaused: false } });
 
 // ---- 裏のグループの寝落ち通話

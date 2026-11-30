@@ -964,6 +964,9 @@ body.ura #list.tlMode{background:#efe9f0}
       <div id="stOmotePauseChars"></div>
       <div class="hint">チェックした子だけ、表の返事・話しかけ・TL・くらし・電話・災害の連絡・会う場面を止めます。ほかの子はいつもどおり動きます。上の「表のAIを止める」は全員まとめて止めます。キャラの編集画面からも切り替えられます。</div>
       <label class="chk" style="margin-top:8px"><input type="checkbox" id="stUraPause"> 裏の自動を止める（TLへの投稿・いいね・コメント、トークの返事）</label>
+      <div class="t" style="margin-top:12px">裏を止めていても動かすトーク・グループ（例外）</div>
+      <div id="stUraAllow"></div>
+      <div class="hint">チェックしたトーク・グループだけは、裏を止めていてもいつもどおり返事をします（電話・会う場面も動きます）。裏のタイムライン（投稿・反応）は止めたままです。グループを入れても、メンバーの1対1のトークは止めたままです。トークの画面の上の［▶］でも入れられます。</div>
       <div class="hint">止めているあいだ、裏では Grok を使いません。トークで送ったメッセージには、再開したときに返事が来ます。止めているあいだに予定されていた TL の反応は、再開したあとに届きます。</div>
     </div>
 
@@ -1179,7 +1182,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第87版（2026-11-27 03:40:00 更新・声づくり（別のページ）を追加・設定に入口）' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第88版（2026-12-01 03:10:00 更新・裏を止めていても、例外のトーク・グループだけ動かす）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1432,7 +1435,7 @@ async function requestReply(charId, opt = {}) {
       if (charPaused(charId)) { toast(`${(charById(charId) || {}).name || 'この子'}は止めています。再開すると返事が来ます`); return; } // この子だけ止めている（第48版） // 表を止めているあいだは返事をしない（再開したら返す）
       const dd = await api('POST', '/reply/decide', { charId });
       if (!dd.now) return;
-    } else if (S.settings.uraPaused) { // 裏を止めているあいだは返事をしない（再開したら返す）
+    } else if (uraStopApp(charId)) { // 裏を止めているあいだは返事をしない（再開したら返す）。第88版：例外のトーク・グループは返す
       toast('裏は止めています。再開すると返事が来ます');
       return;
     }
@@ -1746,13 +1749,33 @@ function renderCost() {
 function renderPause() {   // 表・裏それぞれの「AIを止める」（今見ている側の帯を出す）
   const ura = S.world === 'ura', p = !!(ura ? S.settings.uraPaused : S.settings.omotePaused);
   $('uraPauseBar').classList.toggle('paused', p);
+  const na = (S.settings.uraAllowIds || []).length;
   $('uraPauseText').textContent = ura
-    ? (p ? '裏は停止中（TLの投稿・反応、トークの返事を止めています）' : '裏の自動：動いています')
+    ? (p ? `裏は停止中（TLの投稿・反応、トークの返事を止めています${na ? `。例外の${na}件は動いています` : ''}）` : '裏の自動：動いています')
     : (p ? '表は停止中（返事・話しかけ・TL・くらし・会う場面のAIを止めています）' : '表の自動：動いています');
   $('uraPauseBtn').textContent = p ? '再開する' : '止める';
   if ($('stUraPause')) $('stUraPause').checked = !!S.settings.uraPaused;
   if ($('stOmotePause')) $('stOmotePause').checked = !!S.settings.omotePaused;
-  renderCharPauseList(); renderCharPauseBar();
+  renderCharPauseList(); renderUraAllowList(); renderCharPauseBar();
+}
+// ---- 第88版：裏を一括で止めていても、settings.uraAllowIds に入っているトーク（キャラ）・グループだけは動かす（TL は止めたまま）
+function uraAllowed(id) { return !!id && (S.settings.uraAllowIds || []).includes(baseId(id)); }
+function uraStopApp(id) { return !!S.settings.uraPaused && !uraAllowed(id); }
+const uraTarget = () => (S.world === 'ura' && S.current ? groupById(S.current) || charById(S.current) || null : null);
+const uraLabel = (x) => (x ? (isUraGroup(x) ? x.name || 'グループ' : x.uraName || x.name) : '');
+function renderUraAllowList() {
+  const box = $('stUraAllow'); if (!box) return;
+  const list = [...S.chars.map((c) => ({ id: c.id, name: c.uraName || c.name })), ...(S.groups || []).filter(isUraGroup).map((g) => ({ id: g.id, name: '👥 ' + (g.name || 'グループ') }))];
+  box.innerHTML = list.length ? list.map((x) => `<label class="chk"><input type="checkbox" data-uallow="${esc(x.id)}"${uraAllowed(x.id) ? ' checked' : ''}> ${esc(x.name)}</label>`).join('') : '<div class="hint">（まだいません）</div>';
+}
+async function setUraAllowed(id, on) {
+  const x = groupById(id) || charById(id); if (!x) return;
+  try {
+    const r = await api('POST', '/settings', { settings: { allowUra: { id: baseId(id), on } } });
+    S.settings = r.settings; renderPause();
+    toast(on ? `${uraLabel(x)}は、裏を止めていても動かします` : `${uraLabel(x)}も止めました`);
+    if (on && S.settings.uraPaused) { const k = baseId(id) + URA, arr = S.msgs[k] || []; if (needsReply(arr)) scheduleReply(k); } // 止めているあいだに送ったメッセージへ返事
+  } catch (e) { toast(e.message); renderPause(); }
 }
 // ---- 表のAIをキャラごとに止める（第48版）。サーバーの settings.omotePausedIds に入っている子は止まる
 function charPaused(id) { return !!id && (S.settings.omotePausedIds || []).includes(String(id).replace(/#ura$/, '')); }
@@ -1763,14 +1786,23 @@ function renderCharPauseList() {
 }
 function renderCharPauseBar() {
   const bar = $('charPauseBar'); if (!bar) return;
+  const b = $('btnPauseChar');
+  if (S.world === 'ura') { // 第88版：裏を止めているときだけ、このトーク・グループを例外にして動かす／もう一度止める
+    const x = uraTarget(), on = !!(x && S.settings.uraPaused && uraAllowed(x.id));
+    bar.style.display = on ? '' : 'none'; bar.classList.toggle('paused', !on);
+    if (on) { $('charPauseText').textContent = `裏は停止中ですが、${uraLabel(x)}は動かしています（TLは止めたまま）`; $('charPauseBtn').textContent = 'ここも止める'; }
+    if (b) { const can = !!(x && S.settings.uraPaused); b.style.display = can ? '' : 'none'; b.textContent = on ? '⏸' : '▶'; b.title = on ? `${uraLabel(x)}も止める` : `裏を止めたまま、${uraLabel(x)}だけ動かす`; b.setAttribute('aria-label', b.title); b.classList.toggle('pausedNow', !on); }
+    return;
+  }
+  bar.classList.add('paused'); $('charPauseBtn').textContent = '再開する';
   const c = !groupById(S.current) && S.world !== 'ura' && charById(S.current);
   const on = !!(c && !c.uraOnly && charPaused(c.id));
   bar.style.display = on ? '' : 'none';
   if (on) $('charPauseText').textContent = `${c.name}は停止中（返事・話しかけ・TL・電話などを止めています）`;
-  const b = $('btnPauseChar'); // 第84版：トーク画面の上から、この子だけ止める・再開する（もう一度押すと再開）
+  // 第84版：トーク画面の上から、この子だけ止める・再開する（もう一度押すと再開）
   if (b) { const can = !!(c && !c.uraOnly && S.world !== 'ura'); b.style.display = can ? '' : 'none'; b.textContent = on ? '▶' : '⏸'; b.title = on ? `${c && c.name}を再開する` : `${c && c.name}を止める`; b.setAttribute('aria-label', b.title); b.classList.toggle('pausedNow', on); }
 }
-$('btnPauseChar').onclick = () => { const c = !groupById(S.current) && S.world !== 'ura' && charById(S.current); if (!c || c.uraOnly) return; const on = charPaused(c.id); $('btnPauseChar').disabled = true; setCharPaused(c.id, !on).finally(() => { $('btnPauseChar').disabled = false; }); };
+$('btnPauseChar').onclick = () => { if (S.world === 'ura') { const x = uraTarget(); if (!x || !S.settings.uraPaused) return; $('btnPauseChar').disabled = true; setUraAllowed(x.id, !uraAllowed(x.id)).finally(() => { $('btnPauseChar').disabled = false; }); return; } const c = !groupById(S.current) && S.world !== 'ura' && charById(S.current); if (!c || c.uraOnly) return; const on = charPaused(c.id); $('btnPauseChar').disabled = true; setCharPaused(c.id, !on).finally(() => { $('btnPauseChar').disabled = false; }); };
 async function setCharPaused(id, on) {
   const c = charById(id); if (!c) return;
   try {
@@ -2656,7 +2688,8 @@ $('stOmotePause').onchange = () => setPaused('omote', $('stOmotePause').checked)
 $('stUraPause').onchange = () => setUraPaused($('stUraPause').checked);
 $('stOmotePauseChars').addEventListener('change', (e) => { const t = e.target.closest('[data-cpause]'); if (t) setCharPaused(t.dataset.cpause, t.checked); });
 $('edPause').onchange = () => { if (edit && edit.id) setCharPaused(edit.id, $('edPause').checked); };
-$('charPauseBtn').onclick = () => { if (S.current) setCharPaused(S.current, false); };
+$('charPauseBtn').onclick = () => { if (!S.current) return; if (S.world === 'ura') { const x = uraTarget(); if (x) setUraAllowed(x.id, false); return; } setCharPaused(S.current, false); };
+$('stUraAllow').addEventListener('change', (e) => { const t = e.target.closest('[data-uallow]'); if (t) setUraAllowed(t.dataset.uallow, t.checked); });
 $('costSave').onclick = async () => {
   const cost = {};
   [['costGeminiIn', 'geminiIn'], ['costGeminiOut', 'geminiOut'], ['costGrokIn', 'grokIn'], ['costGrokOut', 'grokOut'], ['costImage', 'image']].forEach(([id, k]) => { if ($(id).value !== '') cost[k] = Number($(id).value); });
@@ -3869,7 +3902,7 @@ async function speakLines0(cur, lines, faces) {
 async function startOutgoing(c, test, opt) { // test：必ず出るテスト発信（第49版）。ふだんなら出たか・理由・今の様子をトーストで出す。opt：{ sleep, keep } 寝落ち通話（第66版・選ぶ画面のあとなので聞かない）
   if (CALL.cur) return;
   const ura = !!(opt && opt.ura), nm = ura ? dispName(c, 'ura') : c.name; // 裏の1対1（第70版）
-  if (ura ? S.settings.uraPaused : S.settings.omotePaused || charPaused(c.id)) { toast(`${ura ? '裏' : S.settings.omotePaused ? '表' : c.name}は止めています（電話もできません）`); return; }
+  if (ura ? uraStopApp(c.id) : S.settings.omotePaused || charPaused(c.id)) { toast(`${ura ? '裏' : S.settings.omotePaused ? '表' : c.name}は止めています（電話もできません）`); return; }
   const sl = opt && opt.sleep ? { sleep: true, keep: opt.keep !== false } : null;
   if (!sl && !confirm(test ? `テスト：${nm}さんに電話をかけます（必ず出ます）。よろしいですか？` : `${nm}さん${ura ? '（裏）' : ''}に電話をかけますか？`)) return;
   ac();
@@ -4766,7 +4799,7 @@ async function startGroupCall(g, test, from, old, picked, opt) { // opt：{ slee
   if (CALL.cur) return;
   if (S.settings.phoneEnabled === false) { toast('電話はオフになっています（設定）'); return; }
   const ura = isUraGroup(g);
-  if (ura ? S.settings.uraPaused : S.settings.omotePaused) { toast(ura ? '裏は止めています（設定で再開できます）' : '表は止めています（電話もできません）'); return; }
+  if (ura ? uraStopApp(g.id) : S.settings.omotePaused) { toast(ura ? '裏は止めています（設定で再開できます）' : '表は止めています（電話もできません）'); return; }
   if (!ura && g.paused) { toast('このグループは止めています（グループの設定で再開できます）'); return; }
   const ms = g.members.map((id) => charById(id)).filter((c) => c && c.voice);
   if (!ms.length) { toast(ura ? '声の名前があるメンバーがいません（キャラ編集の「電話の声」に声の名前を入れると、グループ通話に入れます）' : '声の名前があるメンバーがいません'); return; }

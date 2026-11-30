@@ -62,6 +62,28 @@ ok(heldAfter === heldBefore, 'ura TL reactions wait while paused');
 const up2 = await call('POST', '/tl/post', { world: 'ura', text: '止めている間の投稿' });
 await X.runTlJobs(env, 5);
 ok(DB.raw.prepare("SELECT count(*) n FROM tl_jobs WHERE post_id=?").get(up2.post.id).n === 0, 'no reactions planned for posts during pause');
+// 第88版：裏を止めていても、例外のトークだけは返事をする（TL は止めたまま）
+await call('POST', '/settings', { settings: { allowUra: { id: c.id, on: true } } });
+let sa = (await call('GET', '/sync?since=0')).settings;
+ok(sa.uraPaused === true && sa.uraAllowIds.join() === c.id, 'allow list saved (one id)');
+const ra = await call('POST', '/reply', { charId: c.id + '#ura' });
+ok(!ra.paused && ra.messages.length > 0, 'allowed ura chat replies while ura is paused');
+ok((await call('POST', '/reply/decide', { charId: c.id + '#ura' })).now === true, 'decide: allowed chat answers now');
+await call('POST', '/send', { charId: c2.id + '#ura', text: 'もしもし' });
+ok((await call('POST', '/reply', { charId: c2.id + '#ura' })).paused === true, 'other ura chats stay paused');
+Math.random = () => 0.0001;
+ok(!(await X.shouldCharPost(env, c, 'ura', Date.now(), sa)), 'allowed char still does not post on ura TL');
+Math.random = R;
+const heldA = DB.raw.prepare("SELECT count(*) n FROM tl_jobs WHERE world='ura'").get().n;
+await X.runTlJobs(env, 20);
+ok(DB.raw.prepare("SELECT count(*) n FROM tl_jobs WHERE world='ura'").get().n === heldA, 'ura TL reactions still held with an exception');
+await call('POST', '/settings', { settings: { allowUra: { id: c2.id, on: true } } });
+await call('POST', '/settings', { settings: { allowUra: { id: c.id, on: false } } });
+sa = (await call('GET', '/sync?since=0')).settings;
+ok(sa.uraAllowIds.join() === c2.id, 'toggle one without touching others');
+await call('POST', '/send', { charId: c.id + '#ura', text: 'まだ？' });
+ok((await call('POST', '/reply', { charId: c.id + '#ura' })).paused === true, 'removed from the list → paused again');
+await call('POST', '/settings', { settings: { uraAllowIds: [] } });
 // resume → held jobs run, reply works
 await call('POST', '/settings', { settings: { uraPaused: false } });
 await X.runTlJobs(env, 20);

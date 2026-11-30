@@ -53,7 +53,7 @@ await call('POST', '/send', { charId: c.id, text: '次の話' }); await forceRan
 ok(!lastAI().user.includes('[IMG]') && lastAI().user.includes('（写真を送りました）'), 'old photo not re-sent to AI');
 
 // life context in prompt: weather/season/weekday
-ok(lastAI().sys.includes('日進町') && lastAI().sys.includes('雨') && lastAI().sys.includes('季節：秋'), 'weather + season in prompt');
+ok(lastAI().sys.includes('日進町') && lastAI().sys.includes('雨') && lastAI().sys.includes('季節：' + (((m) => (m === 12 || m <= 2 ? '冬' : m <= 5 ? '春' : m <= 8 ? '夏' : '秋'))(new Date(Date.now() + 9 * 3600e3).getUTCMonth() + 1))), 'weather + season in prompt');
 
 // photo flavor (char sends food photo)
 answer = { photo: '焼きたてのブリヌイ', msgs: ['見てください', '焼けました'] };

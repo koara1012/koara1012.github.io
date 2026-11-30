@@ -49,6 +49,8 @@ header.bar .ib:active{background:rgba(255,255,255,.15)}
 .row .pv.typing{color:var(--accent)}
 .row .rt{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 .row .tm{color:var(--sub);font-size:11px}
+.row .run{flex:none;font-size:11px;font-weight:700;color:#fff;background:#2f9e5b;border-radius:10px;padding:2px 7px;white-space:nowrap} /* 第89版：裏を止めているとき、動いているトーク・グループ */
+.row.stopped{opacity:.5}
 .bdg{background:var(--badge);color:#fff;font-size:11px;font-weight:700;min-width:20px;height:20px;border-radius:10px;
   display:grid;place-items:center;padding:0 6px}
 .empty{padding:40px 24px;text-align:center;color:var(--sub);line-height:1.8}
@@ -1182,7 +1184,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第88版（2026-12-01 03:10:00 更新・裏を止めていても、例外のトーク・グループだけ動かす）' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第89版（2026-12-01 03:20:00 更新・裏を止めているとき、一覧で動いているトーク・グループが一目で分かる）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1519,6 +1521,8 @@ function listTime(ts) {
 }
 const visibleMsgs = (id) => (S.msgs[id] || []).filter((m) => !S.hidden.has(m.id));
 
+// 第89版：裏を止めているとき、一覧で「動いている（例外）」行に印、止まっている行は薄く
+const uraRunTag = (id) => (S.world === 'ura' && S.settings.uraPaused ? (uraAllowed(id) ? { cls: '', tag: '<div class="run">▶ 動いています</div>' } : { cls: ' stopped', tag: '' }) : { cls: '', tag: '' });
 function renderList() {
   const el = $('list');
   el.classList.toggle('tlMode', S.mode === 'tl');
@@ -1556,9 +1560,10 @@ function renderList() {
     const lastTxt = last ? (last.retracted ? '送信を取り消しました' : last.kind === 'call' ? '📞 不在着信' : last.kind === 'vm' ? '📞 留守番電話' : last.kind === 'callout' ? '📞 発信（応答なし）' : last.kind === 'callog' ? `📞 通話 ${durText((last.meta || {}).dur)}` : last.kind === 'voice' ? '🎤 ボイスメッセージ' : (last.image || last.localImg) && !last.text ? '写真' : last.text) : '';
     const so = !ura && (S.status || {})[c.id] || {};
     const pv = S.typingFor === k ? '入力中…' : last ? (last.sender === 'me' ? 'あなた: ' : last.sender === 'narr' ? '＊' : '') + lastTxt.replace(/\s+/g, ' ') : empty;
-    return `<div class="row" role="button" tabindex="0" data-id="${esc(c.id)}"><div class="avw">${avatarHTML(c)}${so.emoji ? `<span class="avb">${esc(so.emoji)}</span>` : ''}</div>
+    const ut = uraRunTag(c.id);
+    return `<div class="row${ut.cls}" role="button" tabindex="0" data-id="${esc(c.id)}"><div class="avw">${avatarHTML(c)}${so.emoji ? `<span class="avb">${esc(so.emoji)}</span>` : ''}</div>
       <div class="mid"><div class="nm">${esc(dispName(c))}${so.msg ? `<span class="stm">${esc(so.msg)}</span>` : ''}</div><div class="pv ${S.typingFor === k ? 'typing' : ''}">${esc(pv)}</div></div>
-      <div class="rt"><div class="tm">${last && !ura ? listTime(last.at) : ''}</div>${n ? `<div class="bdg">${n > 99 ? '99+' : n}</div>` : ''}</div>
+      <div class="rt">${ut.tag}<div class="tm">${last && !ura ? listTime(last.at) : ''}</div>${n ? `<div class="bdg">${n > 99 ? '99+' : n}</div>` : ''}</div>
       <button class="edbtn" data-edit="${esc(c.id)}" aria-label="${esc(dispName(c))}を編集">✎</button>
     </div>`;
   }).join('') + `<div class="foot">${esc(APP_VERSION)}</div>`;
@@ -1585,9 +1590,10 @@ function groupRowHTML(g, last) {
   const k = keyOf(g.id, 'ura');
   const lastTxt = last ? (last.image && !last.text ? '写真' : last.text) : '';
   const pv = S.typingFor === k ? '入力中…' : last ? (last.sender === 'me' ? 'あなた: ' : last.sender === 'narr' ? '＊' : speakerName(last.speaker) + ': ') + lastTxt.replace(/\s+/g, ' ') : g.synopsis ? 'あらすじ：' + g.synopsis.replace(/\s+/g, ' ') : 'まだ始まっていません';
-  return `<div class="row" role="button" tabindex="0" data-id="${esc(g.id)}"><div class="avw">${groupAvatarHTML(g)}</div>
+  const ut = uraRunTag(g.id);
+  return `<div class="row${ut.cls}" role="button" tabindex="0" data-id="${esc(g.id)}"><div class="avw">${groupAvatarHTML(g)}</div>
     <div class="mid"><div class="nm">${esc(g.name)}<span class="stm">${g.members.length}人</span></div><div class="pv ${S.typingFor === k ? 'typing' : ''}">${esc(pv)}</div></div>
-    <div class="rt"></div>
+    <div class="rt">${ut.tag}</div>
     <button class="edbtn" data-gedit="${esc(g.id)}" aria-label="${esc(g.name)}を編集">✎</button>
   </div>`;
 }
@@ -1772,7 +1778,7 @@ async function setUraAllowed(id, on) {
   const x = groupById(id) || charById(id); if (!x) return;
   try {
     const r = await api('POST', '/settings', { settings: { allowUra: { id: baseId(id), on } } });
-    S.settings = r.settings; renderPause();
+    S.settings = r.settings; renderPause(); renderList();
     toast(on ? `${uraLabel(x)}は、裏を止めていても動かします` : `${uraLabel(x)}も止めました`);
     if (on && S.settings.uraPaused) { const k = baseId(id) + URA, arr = S.msgs[k] || []; if (needsReply(arr)) scheduleReply(k); } // 止めているあいだに送ったメッセージへ返事
   } catch (e) { toast(e.message); renderPause(); }
@@ -1817,7 +1823,7 @@ async function setPaused(world, p) {
   const key = world === 'ura' ? 'uraPaused' : 'omotePaused', nm = world === 'ura' ? '裏' : '表';
   try {
     const r = await api('POST', '/settings', { settings: { [key]: p } });
-    S.settings = r.settings; renderPause();
+    S.settings = r.settings; renderPause(); renderList();
     toast(p ? `${nm}を止めました` : `${nm}を再開しました`);
     if (!p) { // 止めているあいだに送ったメッセージへ、返事をもらう
       for (const c of S.chars) { const k = world === 'ura' ? c.id + URA : c.id; const arr = S.msgs[k] || []; if (needsReply(arr)) scheduleReply(k); }

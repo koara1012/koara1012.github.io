@@ -160,8 +160,17 @@ ok(await page.evaluate(() => { const b = $('btnPauseChar'); return b.style.displ
 await page.click('#btnPauseChar'); await page.waitForTimeout(500);
 ok(await page.evaluate((id) => uraAllowed(id) && $('charPauseBar').style.display !== 'none' && $('btnPauseChar').textContent === '⏸' && /例外の1件/.test($('uraPauseText').textContent), g.id), 'group allowed: bar + ⏸ + count');
 ok((await wapi('GET', '/sync?since=0')).settings.uraAllowIds.includes(g.id), 'server has the exception');
+await page.evaluate(() => { store.set('list.kind.ura', 'group'); renderList(); }); // 第89版：一覧で一目で分かる
+ok(await page.evaluate((id) => { const r = document.querySelector(`#list .row[data-id="${id}"]`); return !!r && !!r.querySelector('.run') && !r.classList.contains('stopped'); }, g.id), 'list: running group has a badge');
+await page.evaluate(() => { store.set('list.kind.ura', 'solo'); renderList(); });
+ok(await page.evaluate(() => { const rs = [...document.querySelectorAll('#list .row')]; return rs.length > 0 && rs.every((x) => x.classList.contains('stopped') && !x.querySelector('.run')); }), 'list: stopped chats are dimmed, no badge');
+await page.evaluate((id) => setUraAllowed(id, true), a.id); await page.waitForTimeout(400);
+ok(await page.evaluate((id) => !!document.querySelector(`#list .row[data-id="${id}"] .run`), a.id), 'list updates right after allowing a chat');
+await page.click('#btnBack').catch(() => {}); await page.waitForTimeout(400); await page.evaluate(() => { store.set('list.kind.ura', 'solo'); renderList(); }); await page.screenshot({ path: '/tmp/ura_list.png' });
+await page.evaluate((id) => openChat(id, 'ura'), g.id); await page.waitForTimeout(300);
 await page.click('#charPauseBtn'); await page.waitForTimeout(500);
 ok(await page.evaluate((id) => !uraAllowed(id) && $('charPauseBar').style.display === 'none', g.id), 'ここも止める removes it');
+await page.evaluate((id) => setUraAllowed(id, false), a.id); await page.waitForTimeout(300);
 await page.evaluate(() => setUraPaused(false)); await page.waitForTimeout(300);
 ok(await page.evaluate(() => $('btnPauseChar').style.display === 'none'), 'button hidden when ura runs');
 await browser.close();

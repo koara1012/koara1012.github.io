@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第88版（2026-12-01 03:10:00 更新・裏を止めていても、例外のトーク・グループだけ動かす）';
+const VERSION = '第89版（2026-12-01 03:20:00 更新・裏を止めているとき、一覧で動いているトーク・グループが一目で分かる）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備

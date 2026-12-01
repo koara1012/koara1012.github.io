@@ -1,0 +1,98 @@
+// 第91版：通話の勉強会（📞の前に選ぶ・1対1／グループ・表／裏）と、通話中の［🎲 遊ぶ］（しりとり・なぞなぞ・どっちが好き？・クイズ）
+import W from './worker.mjs';
+import { makeDB } from './fake.mjs';
+const DB = makeDB();
+const env = { DB, APP_TOKEN: 'pw', GEMINI_API_KEY: 'g', XAI_API_KEY: 'x' };
+const waits = []; const ctx = { waitUntil: (p) => waits.push(p) };
+const flush = async () => { while (waits.length) await waits.shift(); };
+const call = async (m, p, b) => { const r = await W.fetch(new Request('https://w' + p, { method: m, headers: { 'X-App-Token': 'pw' }, body: b ? JSON.stringify(b) : undefined }), env, ctx); const d = await r.json(); await flush(); if (!r.ok) throw Object.assign(new Error(p + ' ' + JSON.stringify(d)), { status: r.status }); return d; };
+let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log(c ? 'ok' : 'FAIL', m); };
+const ai = []; const G = { lines: [{ speaker: 'アカリ', text: 'ねえ、聞いてる？' }, { speaker: 'ウラ', text: 'うん、聞いてるよ。' }], ramble: [{ speaker: 'トリビア', text: 'ところでカタツムリの歯は一万本以上あるらしくて' }, { speaker: 'トリビア', text: 'しかも生え変わるんだって' }] };
+globalThis.fetch = async (u, i) => {
+  u = String(u);
+  if (!u.includes('googleapis') && !u.includes('x.ai')) return new Response('{}');
+  const body = JSON.parse(i.body); const grok = u.includes('x.ai');
+  const sys = grok ? body.messages[0].content : body.systemInstruction.parts[0].text, sch = JSON.stringify(grok ? body.response_format : body.generationConfig.responseSchema);
+  const user = grok ? body.messages.slice(1).map((x) => typeof x.content === 'string' ? x.content : '').join('\n') : body.contents.map((c) => c.parts.map((p) => p.text || '').join('|')).join('\n');
+  ai.push({ sys, sch, user, grok });
+  let out;
+  if (sch.includes('wait_user')) out = { lines: G.lines, wait_user: false, ...(sch.includes('ramble') ? { ramble: G.ramble } : {}) };
+  else if (sch.includes('"ramble"')) out = { ramble: ['次はタコの心臓の話なんだけど', '三つあるんだよ'] };
+  else if (sch.includes('"members"')) out = { members: [] };
+  else if (sch.includes('leave_voicemail')) out = { leave_voicemail: false, voicemail: '', send_line: false, line: '' };
+  else if (sch.includes('"after"')) out = { answer: true, reason: '', after: 'none', line: '' };
+  else if (sch.includes('"hangup"')) out = { messages: ['……うん、そうなんだ。'], hangup: false, ...(sch.includes('"wake"') ? { wake: '' } : {}), ...(sch.includes('reminders') ? { reminders: [] } : {}) };
+  else if (sch.includes('"summary"')) out = { summary: '雨宿りしながら話した。' };
+  else out = { messages: ['うん'] };
+  return new Response(JSON.stringify(grok ? { choices: [{ message: { content: JSON.stringify(out) } }] } : { candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] }));
+};
+await call('POST', '/settings', { settings: { delayEnabled: false, lifeEnabled: false, quietEnabled: false } });
+const a = (await call('POST', '/char', { char: { name: '朱里', uraName: 'アカリ', prompt: '表の設定', uraCharPrompt: '裏の設定', voice: 'akari' } })).char;
+const u = (await call('POST', '/char', { char: { name: 'ウラ', prompt: 'p', uraOnly: true, voice: 'ura' } })).char;
+const t = (await call('POST', '/char', { char: { name: 'トリビア', prompt: '豆知識が好き', uraOnly: true, voice: 'tri' } })).char;
+await call('POST', '/send', { charId: a.id, text: 'こんにちは' }); await call('POST', '/reply', { charId: a.id });
+
+
+const hang = () => ai.filter((x) => x.sch.includes('"hangup"')).at(-1);
+const grp = () => ai.filter((x) => x.sch.includes('wait_user')).at(-1);
+// ①表の1対1：勉強会でかける
+let r = await call('POST', '/call/start', { charId: a.id, study: { subject: '中学の数学・一次関数' } });
+ok(r.call.study && r.call.study.subject === '中学の数学・一次関数', 'call/start keeps study');
+r = await call('POST', '/call/connect', { id: r.call.id });
+const id1 = r.call.id;
+ok(hang().sys.includes('# 今は勉強会') && hang().sys.includes('中学の数学・一次関数') && hang().sys.includes('耳で聞いて分かる'), 'first line knows it is a study call');
+await call('POST', '/call/say', { id: id1, text: 'よろしく' });
+ok(hang().sys.includes('# 今は勉強会'), 'study lasts');
+ok(hang().sys.includes('遊び（しりとり・なぞなぞ'), 'general: can play when invited');
+// ②［🎲 遊ぶ］しりとり → 反応・続く・やめる
+ai.length = 0;
+let d = await call('POST', '/call/say', { id: id1, game: 'shiritori' });
+ok(d.lines.length && d.mode && d.mode.game === 'shiritori' && d.mode.study.subject === '中学の数学・一次関数', 'game start: reply + mode');
+ok(hang().sys.includes('# 今は遊んでいる：しりとり') && hang().user.includes('【状況・指示】しりとりをして遊ぼう'), 'shiritori rule + marker');
+await call('POST', '/call/say', { id: id1, text: 'りんご' });
+ok(hang().sys.includes('今は遊んでいる：しりとり'), 'game lasts');
+d = await call('POST', '/call/say', { id: id1, game: 'quiz' });
+ok(d.mode.game === 'quiz' && hang().sys.includes('今は遊んでいる：クイズ') && !hang().sys.includes('今は遊んでいる：しりとり'), 'switch game');
+ai.length = 0;
+d = await call('POST', '/call/say', { id: id1, game: 'quiz' });
+ok(!d.mode && ai.filter((x) => x.sch.includes('"hangup"')).length === 1, 'same game again: just a normal turn');
+d = await call('POST', '/call/say', { id: id1, game: 'nope' });
+ok(d.mode && d.mode.game === '' && hang().user.includes('クイズはここまで') && !hang().sys.includes('今は遊んでいる'), 'unknown/empty game stops');
+d = await call('POST', '/call/say', { id: id1, study: null });
+ok(d.mode && d.mode.study === null && !hang().sys.includes('# 今は勉強会') && hang().user.includes('勉強会はここまで'), 'stop study in call');
+d = await call('POST', '/call/say', { id: id1, study: { subject: '英単語' } });
+ok(d.mode.study.subject === '英単語' && hang().sys.includes('内容：英単語'), 'start study in call');
+for (const g of ['riddle', 'which']) { d = await call('POST', '/call/say', { id: id1, game: g }); ok(d.mode.game === g && hang().sys.includes('今は遊んでいる：' + (g === 'riddle' ? 'なぞなぞ' : 'どっちが好き？')), 'game ' + g); }
+ai.length = 0;
+let m = (await call('POST', '/call/end', { id: id1 })).message;
+ok(ai.find((x) => x.sch.includes('"summary"')).user.includes('（状況）'), 'summary sees mode changes');
+// ③寝落ち通話には勉強会は付かない
+r = await call('POST', '/call/start', { charId: a.id, sleep: true, study: { subject: 'x' } });
+ok(!r.call.study, 'sleep call ignores study');
+await call('POST', '/call/end', { id: r.call.id });
+// ④裏の1対1
+r = await call('POST', '/call/start', { charId: a.id, ura: true, study: { subject: '歴史' } });
+r = await call('POST', '/call/connect', { id: r.call.id });
+ok(hang().sys.includes('内容：歴史') && hang().grok, 'ura 1:1 study (Grok)');
+d = await call('POST', '/call/say', { id: r.call.id, game: 'riddle' });
+ok(d.mode.game === 'riddle' && hang().sys.includes('なぞなぞ'), 'ura 1:1 game');
+await call('POST', '/call/end', { id: r.call.id });
+// ⑤裏のグループ通話
+const g = (await call('POST', '/group', { group: { name: '屋上組', members: [a.id, u.id] } })).group;
+r = await call('POST', '/gcall/start', { groupId: g.id, test: true, study: { subject: '化学' } });
+ok(r.call.study && r.call.study.subject === '化学', 'gcall/start keeps study');
+r = await call('POST', '/gcall/connect', { id: r.call.id });
+ok(grp().sys.includes('# 今は勉強会') && grp().sys.includes('誰かが先生役'), 'group study rule');
+d = await call('POST', '/gcall/say', { id: r.call.id, game: 'shiritori' });
+ok(d.mode && d.mode.game === 'shiritori' && grp().sys.includes('順番を回す') && grp().user.includes('しりとりをして遊ぼう'), 'group game');
+await call('POST', '/gcall/end', { id: r.call.id });
+// ⑥表のグループ通話
+const og = (await call('POST', '/ogroup', { group: { name: '表の通話', members: [a.id] } }).catch(() => ({}))).group;
+if (og) {
+  r = await call('POST', '/gcall/start', { groupId: og.id, test: true, study: { subject: '地理' } });
+  r = await call('POST', '/gcall/connect', { id: r.call.id });
+  ok(grp().sys.includes('内容：地理'), 'omote group study rule');
+  await call('POST', '/gcall/end', { id: r.call.id });
+} else ok(true, '(omote group skipped)');
+console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
+process.exit(fails ? 1 : 0);

@@ -67,8 +67,8 @@ audio{width:100%;margin-top:8px}
 
   <div class="card">
     <div class="t">セリフ（このとおりに話します）</div>
-    <textarea id="text" maxlength="500" placeholder="例：……あの、今日はありがとうございました。"></textarea>
-    <div class="hint"><span id="textLen">0</span>/500字。（ ）《 》の中も、そのまま読みます。</div>
+    <textarea id="text" maxlength="2000" placeholder="例：……あの、今日はありがとうございました。"></textarea>
+    <div class="hint"><span id="textLen">0</span>/2000字。（ ）《 》の中も、そのまま読みます。長い文は、文の切れ目で分けて作り、1つの声につなぎます（そのぶん時間がかかります）。</div>
   </div>
 
   <div class="card">
@@ -121,8 +121,11 @@ audio{width:100%;margin-top:8px}
 <script>
 'use strict';
 // ===== 版（画面の一番上に出す）。直したら VERSION を上げ、VER_LOG の先頭に足す
-const VERSION = '第1版（2026-11-27 03:40:00 作成）';
+const VERSION = '第2版（2026-12-02 09:00:00 更新）';
 const VER_LOG = [
+  '第2版：セリフを2000字まで入れられるようにしました（前は500字）。',
+  '長い文（400字より長いとき）は、文の切れ目で分けて順番に作り、最後に1つの声（mp3/wav）につなぎます。作っている途中は「3/5 作っています」のように進み具合を出します。分けても、声・話し方・シードは同じものを使います。',
+  '— ここから下は第1版 —',
   '第1版：はじめて作りました。声を選んで、指定したセリフをそのまま話させます。',
   '「話し方」の欄（Irodori の caption）で、どのように話すかを指示できます。例のボタンと「話し方の効き」つき。',
   '速さ・形式（mp3/wav）・シード（同じ言い方をもう一度）を選べます。',
@@ -191,6 +194,46 @@ for (const id of ['text', 'caption', 'speed', 'fmt', 'capScale']) $('#' + id).ad
 $('#seedClear').onclick = () => { $('#seed').value = ''; };
 showVals();
 
+// ===== 長い文（第2版）：400字ごとを目安に文の切れ目で分ける。1つの頼みが長すぎると、声のサーバーの待ち時間の上限（約150秒）にかかるため
+const CHUNK = 400;
+function splitText(t) {
+  if (t.length <= CHUNK) return [t];
+  const sents = t.match(/[^。！？!?…\n]*(?:[。！？!?…]+[」』）)]*|\n+|$)/g).filter((x) => x.trim());
+  const out = []; let cur = '';
+  const push = (x) => { if (x.trim()) out.push(x.trim()); };
+  for (let x of sents) {
+    while (x.length > CHUNK) { // 1文が長すぎる → 読点、なければ字数で切る
+      let k = x.lastIndexOf('、', CHUNK); if (k < CHUNK / 2) k = CHUNK - 1;
+      const head = x.slice(0, k + 1); x = x.slice(k + 1);
+      if (cur && (cur + head).length > CHUNK) { push(cur); cur = ''; }
+      push(cur + head); cur = '';
+    }
+    if ((cur + x).length > CHUNK) { push(cur); cur = x; } else cur += x;
+  }
+  push(cur);
+  return out;
+}
+function joinWav(bufs) { // 同じ形式の wav をつなぐ（fmt はひとつめのものを使う）
+  const parse = (b) => { const v = new DataView(b); let p = 12, fmt = null, data = null; while (p + 8 <= b.byteLength) { const id = String.fromCharCode(v.getUint8(p), v.getUint8(p + 1), v.getUint8(p + 2), v.getUint8(p + 3)); let n = v.getUint32(p + 4, true); if (id === 'data' && (n === 0 || n === 0xffffffff || p + 8 + n > b.byteLength)) n = b.byteLength - p - 8; if (id === 'fmt ') fmt = new Uint8Array(b, p + 8, n); if (id === 'data') { data = new Uint8Array(b, p + 8, n); break; } p += 8 + n + (n & 1); } if (!fmt || !data) throw new Error('wav を読めませんでした'); return { fmt, data }; };
+  const ps = bufs.map(parse), fmt = ps[0].fmt, total = ps.reduce((a, x) => a + x.data.length, 0);
+  const out = new Uint8Array(12 + 8 + fmt.length + 8 + total), v = new DataView(out.buffer), w = (o, s) => { for (let i = 0; i < 4; i++) out[o + i] = s.charCodeAt(i); };
+  w(0, 'RIFF'); v.setUint32(4, out.length - 8, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, fmt.length, true); out.set(fmt, 20);
+  let p = 20 + fmt.length; w(p, 'data'); v.setUint32(p + 4, total, true); p += 8;
+  for (const x of ps) { out.set(x.data, p); p += x.data.length; }
+  return out;
+}
+function joinMp3(bufs) { // mp3 はフレームが独立しているので、つなぐだけ（2つめからは頭の ID3 タグ、最後以外は末尾の ID3v1 を外す）
+  const parts = bufs.map((b, i) => {
+    let u = new Uint8Array(b);
+    if (i > 0 && u.length > 10 && u[0] === 0x49 && u[1] === 0x44 && u[2] === 0x33) { const n = ((u[6] & 0x7f) << 21) | ((u[7] & 0x7f) << 14) | ((u[8] & 0x7f) << 7) | (u[9] & 0x7f); u = u.subarray(10 + n + (u[5] & 0x10 ? 10 : 0)); }
+    if (i < bufs.length - 1 && u.length > 128 && u[u.length - 128] === 0x54 && u[u.length - 127] === 0x41 && u[u.length - 126] === 0x47) u = u.subarray(0, u.length - 128);
+    return u;
+  });
+  const out = new Uint8Array(parts.reduce((a, x) => a + x.length, 0)); let p = 0;
+  for (const x of parts) { out.set(x, p); p += x.length; }
+  return out;
+}
+
 // ===== 作る
 let busy = false, cur = null;
 function stat(t, err) { const e = $('#stat'); e.textContent = t; e.classList.toggle('err', !!err); }
@@ -208,26 +251,33 @@ async function make(newSeed) {
   const irodori = { seed: +seed };
   if (caption) { irodori.caption = caption; if (capScale) irodori.cfg_scale_caption = capScale; }
   busy = true; $('#make').disabled = $('#again').disabled = true;
-  const t0 = Date.now();
-  stat('作っています…');
+  const t0 = Date.now(), parts = splitText(text);
+  stat(parts.length > 1 ? `作っています…（長い文なので ${parts.length} つに分けて作ります）` : '作っています…');
   const slow = setTimeout(() => stat('声のサーバー（GPU）を起こしています…（しばらく使っていなかったときは30秒〜1分）'), 8000);
   try {
-    let r;
-    try {
-      r = await fetch(s.url + '/v1/audio/speech', { method: 'POST', signal: AbortSignal.timeout(140000),
-        headers: Object.assign({ 'Content-Type': 'application/json' }, auth(s)),
-        body: JSON.stringify({ model: 'irodori-tts', input: text, voice, response_format: fmt, speed, irodori }) });
-    } catch (e) { throw new Error(e.name === 'TimeoutError' ? '140秒たっても返事が来ませんでした' : '声のサーバーにつながりません（住所・電波を確かめてください）'); }
-    if (!r.ok) {
-      const t = await r.text().catch(() => '');
-      throw new Error(`声のサーバー ${r.status}：${t.slice(0, 200)}${r.status === 401 ? '（合言葉が違います）' : /caption/i.test(t) ? '（話し方の欄が受け付けられませんでした。短くするか、効きを「おまかせ」に）' : ''}`);
+    const bufs = [];
+    for (let i = 0; i < parts.length; i++) {
+      if (i > 0) { clearTimeout(slow); stat(`${i + 1}/${parts.length} 作っています…`); }
+      let r;
+      try {
+        r = await fetch(s.url + '/v1/audio/speech', { method: 'POST', signal: AbortSignal.timeout(140000),
+          headers: Object.assign({ 'Content-Type': 'application/json' }, auth(s)),
+          body: JSON.stringify({ model: 'irodori-tts', input: parts[i], voice, response_format: fmt, speed, irodori }) });
+      } catch (e) { throw new Error((parts.length > 1 ? `${i + 1}/${parts.length} つめで、` : '') + (e.name === 'TimeoutError' ? '140秒たっても返事が来ませんでした' : '声のサーバーにつながりません（住所・電波を確かめてください）')); }
+      if (!r.ok) {
+        const t = await r.text().catch(() => '');
+        throw new Error(`${parts.length > 1 ? `${i + 1}/${parts.length} つめで、` : ''}声のサーバー ${r.status}：${t.slice(0, 200)}${r.status === 401 ? '（合言葉が違います）' : /caption/i.test(t) ? '（話し方の欄が受け付けられませんでした。短くするか、効きを「おまかせ」に）' : ''}`);
+      }
+      const b = await r.arrayBuffer();
+      if (b.byteLength < 100) throw new Error(`${parts.length > 1 ? `${i + 1}/${parts.length} つめの` : ''}声のデータが空でした`);
+      bufs.push(b);
     }
-    const blob = new Blob([await r.arrayBuffer()], { type: fmt === 'wav' ? 'audio/wav' : 'audio/mpeg' });
-    if (blob.size < 100) throw new Error('声のデータが空でした');
-    const item = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), voice, text, caption, seed, speed, fmt, capScale, ms: Date.now() - t0, blob };
+    const bytes = bufs.length === 1 ? bufs[0] : fmt === 'wav' ? joinWav(bufs) : joinMp3(bufs);
+    const blob = new Blob([bytes], { type: fmt === 'wav' ? 'audio/wav' : 'audio/mpeg' });
+    const item = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), voice, text, caption, seed, speed, fmt, capScale, ms: Date.now() - t0, parts: parts.length, blob };
     await histAdd(item);
     showOut(item, true);
-    stat(`できました（${((Date.now() - t0) / 1000).toFixed(1)}秒）`);
+    stat(`できました（${((Date.now() - t0) / 1000).toFixed(1)}秒${parts.length > 1 ? `・${parts.length} つをつなぎました` : ''}）`);
   } catch (e) {
     stat('作れませんでした：' + e.message, true);
   } finally {

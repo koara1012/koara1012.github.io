@@ -16,14 +16,17 @@ await pg.route('https://tts.test/**', async (r) => {
   const q = r.request(), u = q.url();
   if (q.headers().authorization !== 'Bearer kk') return r.fulfill({ status: 401, body: 'bad' });
   if (u.endsWith('/v1/audio/voices')) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: [{ id: 'akari' }, { id: 'iroha' }] }) });
-  if (u.endsWith('/v1/audio/speech')) { reqs.push(JSON.parse(q.postData())); return r.fulfill({ contentType: 'audio/mpeg', body: Buffer.alloc(2000, 1) }); }
+  if (u.endsWith('/v1/audio/speech')) { const j = JSON.parse(q.postData()); reqs.push(j);
+    if (j.response_format === 'wav') { const n = 1000, b = Buffer.alloc(44 + n, reqs.length % 250); b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVE', 8); b.write('fmt ', 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(24000, 24); b.writeUInt32LE(48000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n, 40); return r.fulfill({ contentType: 'audio/wav', body: b }); }
+    return r.fulfill({ contentType: 'audio/mpeg', body: Buffer.alloc(2000, 1) }); }
   r.fulfill({ status: 404, body: '' });
 });
 await pg.goto('https://koara1012.github.io/chat/koe.html');
 await pg.evaluate(() => localStorage.setItem('novel.settings', JSON.stringify({ ttsUrl: 'https://tts.test/', ttsKey: 'kk' })));
 await pg.reload();
 await pg.waitForFunction(() => document.querySelectorAll('#voice option').length >= 3);
-ok((await pg.textContent('#verName')).includes('第1版'), 'version shown at the top');
+ok((await pg.textContent('#verName')).includes('第2版'), 'version shown at the top');
+ok((await pg.getAttribute('#text', 'maxlength')) === '2000', 'text up to 2000');
 ok((await pg.$$eval('#voice option', (o) => o.map((x) => x.value))).join() === 'akari,iroha,none', 'voices from the app settings');
 ok((await pg.textContent('#srvSrc')).includes('トークアプリの設定'), 'uses the app settings');
 await pg.selectOption('#voice', 'iroha');
@@ -49,6 +52,19 @@ ok((await pg.inputValue('#text')) === '今日の19時に生放送だよー！' &
 await pg.reload();
 await pg.waitForFunction(() => document.querySelectorAll('#hist .item').length === 3);
 ok((await pg.inputValue('#voice')) === 'iroha' && (await pg.inputValue('#text')).includes('生放送'), 'remembers voice and form after reload');
+// 第2版：長い文は分けて作り、1つにつなぐ
+const long = ('今日は本当にありがとうございました。'.repeat(120)).slice(0, 2000);
+await pg.selectOption('#voice', 'iroha'); await pg.selectOption('#fmt', 'wav'); await pg.fill('#text', long); await pg.fill('#seed', '');
+const nBefore = reqs.length;
+await pg.click('#make');
+await pg.waitForFunction(() => document.querySelector('#stat').textContent.includes('できました'), null, { timeout: 15000 });
+const sent = reqs.slice(nBefore);
+ok(sent.length >= 5 && sent.every((x) => x.input.length <= 400) && sent.map((x) => x.input).join('') === long, 'long text (2000字) split into ' + sent.length + ' requests, nothing lost');
+ok(new Set(sent.map((x) => x.irodori.seed)).size === 1 && sent.every((x) => x.voice === 'iroha'), 'same seed and voice for every part');
+ok((await pg.textContent('#stat')).includes(sent.length + ' つをつなぎました'), 'status says joined');
+const wavLen = await pg.evaluate(async () => { const b = await cur.blob.arrayBuffer(); const v = new DataView(b); return [b.byteLength, v.getUint32(40, true), String.fromCharCode(...new Uint8Array(b, 0, 4))]; });
+ok(wavLen[0] === 44 + 1000 * sent.length && wavLen[1] === 1000 * sent.length && wavLen[2] === 'RIFF', 'joined wav is one valid file');
+await pg.fill('#text', '短い'); await pg.selectOption('#fmt', 'mp3');
 await pg.selectOption('#voice', 'none'); await pg.fill('#caption', ''); await pg.click('#make');
 ok((await pg.textContent('#stat')).includes('話し方の欄'), 'voice none needs a caption');
 await pg.screenshot({ path: '/tmp/koe.png', fullPage: true });

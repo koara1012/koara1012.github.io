@@ -97,6 +97,31 @@ html,body{margin:0;height:100%;background:#000;color:#fff;overflow:hidden;
 #contBtn.on{background:#5aa9e6;border-color:#a9d8ff;color:#06223a;font-weight:700}
 #contStop{position:absolute;z-index:4;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 8px);display:none;font:14px var(--ff);padding:7px 16px;border-radius:18px;border:1px solid #a9d8ff;background:rgba(20,40,60,.9);color:#fff}
 #contStop.show{display:block}
+/* 統合 第29回：選択肢モード・勉強会 */
+#modes{position:absolute;z-index:3;top:calc(var(--sy) + var(--S)*136);right:max(calc(env(safe-area-inset-right) + 6px), calc(var(--sx) + var(--S)*12));display:flex;gap:calc(var(--S)*10);align-items:center}
+.mb{font:calc(var(--S)*21) var(--ff);padding:calc(var(--S)*8) calc(var(--S)*16);border-radius:calc(var(--S)*26);border:calc(var(--S)*2) solid #b7a9bb;background:rgba(59,47,64,.88);color:#f3c9f2;white-space:nowrap}
+.mb.on{background:#e57ee2;border-color:#fff;color:#fff}
+.mb[hidden]{display:none}
+#studyTag{position:absolute;z-index:3;top:calc(var(--sy) + var(--S)*48);left:max(calc(env(safe-area-inset-left) + 6px), calc(var(--sx) + var(--S)*20));font:calc(var(--S)*19) var(--ff);color:#fff;background:rgba(40,30,12,.8);border:1px solid #e9a23b;border-radius:calc(var(--S)*8);padding:calc(var(--S)*4) calc(var(--S)*10);max-width:calc(var(--S)*560);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:none}
+#studyTag.show{display:block}
+#choiceOv{position:absolute;z-index:4;left:50%;transform:translateX(-50%);top:calc(var(--sy) + var(--S)*186);width:calc(var(--S)*780);max-width:94vw;display:none;flex-direction:column;gap:calc(var(--S)*10);align-items:stretch}
+#choiceOv.show{display:flex}
+.chB{font:calc(var(--S)*27) var(--ff);line-height:1.3;padding:calc(var(--S)*10) calc(var(--S)*22);border-radius:calc(var(--S)*10);border:calc(var(--S)*2) solid #f3c9f2;background:rgba(30,22,34,.88);color:#fff;text-align:center;box-shadow:0 calc(var(--S)*3) calc(var(--S)*10) rgba(0,0,0,.45)}
+.chB:active{background:#e57ee2}
+.chB.sub{font-size:calc(var(--S)*21);padding:calc(var(--S)*7) calc(var(--S)*16);background:rgba(59,47,64,.8);border-color:#b7a9bb;color:#f3c9f2;align-self:center}
+.chNote{font:calc(var(--S)*23) var(--ff);color:#fff;text-align:center;text-shadow:0 0 6px #000,0 0 3px #000}
+#studyOv{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:20;align-items:center;justify-content:center}
+#studyOv.show{display:flex}
+.sbox{width:min(560px,92vw);max-height:90vh;overflow:auto;background:rgba(30,24,34,.97);border:1px solid #6e5a74;border-radius:14px;padding:14px;color:#fff;font:15px var(--ff)}
+.sbox h3{margin:0 0 8px;font-size:17px}
+.sbox input[type=text]{width:100%;box-sizing:border-box;font:16px var(--ff);padding:10px 12px;border-radius:8px;border:1px solid #6e5a74;background:#1a161d;color:#fff;-webkit-user-select:text;user-select:text}
+.sbox .hist{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.sbox .hist button{font:13px var(--ff);padding:5px 10px;border-radius:14px;border:1px solid #6e5a74;background:#2a2230;color:#f3c9f2}
+.sbox .row{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.sbox .row button{flex:1;font:15px var(--ff);padding:10px;border-radius:10px;border:1px solid #6e5a74;background:#3b2f40;color:#fff}
+.sbox .row button.p{background:#e57ee2;border-color:#fff}
+.sbox .note{font-size:12.5px;color:#cbb8cf;margin-top:8px;line-height:1.5}
+.sbox label{display:flex;gap:8px;align-items:center;margin-top:10px}
 #dirBtn.on{background:#e9a23b;border-color:#ffd38a;color:#2a1b05;font-weight:700}
 .ibox input{flex:1;min-width:0;font:16px var(--ff);padding:10px 12px;border-radius:8px;border:1px solid #6e5a74;background:#1a161d;color:#fff;-webkit-user-select:text;user-select:text}
 button.b{font:14px var(--ff);padding:8px 13px;border-radius:8px;border:1px solid #8a7290;background:#3b2f40;color:#fff;cursor:pointer;white-space:nowrap}
@@ -178,6 +203,9 @@ body.rotmode #rotwrap{transform:var(--RT)}
   </div>
   <div id="ver"></div>
   <button id="contStop">■ 止める（ずっと話しています）</button>
+  <div id="modes"><button class="mb" id="mChoice" title="選択肢モード：4つの選択肢から選んで話す">選択肢</button><button class="mb" id="mStudy" title="勉強会モード">📖勉強会</button><button class="mb" id="mFour" hidden title="勉強会の問題に、4つの選択肢から答える">4択</button></div>
+  <div id="studyTag"></div>
+  <div id="choiceOv"></div>
 </div>
 
 <div id="blog"><div class="bl">
@@ -191,6 +219,16 @@ body.rotmode #rotwrap{transform:var(--RT)}
   <button class="b" id="contBtn" title="止めるまで、キャラたちが自分たちで話し続ける">🔁ずっと</button>
   <input id="msg" type="text" enterkeyhint="send" autocomplete="off" placeholder="話しかける…">
   <button class="b p" id="send">送信</button><button class="b" id="cancel">やめる</button>
+</div></div>
+
+<div id="studyOv"><div class="sbox">
+  <h3>📖 勉強会</h3>
+  <div>何を勉強しますか？（科目・内容・難しさ）</div>
+  <input id="stSubject" type="text" maxlength="120" placeholder="例：中学の数学・一次関数・やさしめ" autocomplete="off">
+  <div class="hist" id="stHist"></div>
+  <label><input type="checkbox" id="stFour"> 4択で答える（4つの選択肢から選ぶ）</label>
+  <div class="note">勉強会のあいだ、キャラが先生役や一緒に勉強する仲間になって、説明したり問題を出したりします。終えるまで、このトークは勉強会のままです。</div>
+  <div class="row"><button class="p" id="stStart">始める</button><button id="stEnd" hidden>勉強会を終える</button><button id="stCancel">やめる</button></div>
 </div></div>
 
 <div id="menu">
@@ -319,13 +357,18 @@ body.rotmode #rotwrap{transform:var(--RT)}
 <script>
 'use strict';
 /* ====== 版 ====== */
-const VERSION = { no: 28, at: '2026-11-14 13:15:00' };
+const VERSION = { no: 29, at: '2026-12-02 01:30:00' };
 const VERSION_TEXT = `${/\/lab\//.test(location.pathname) ? '試作・' : ''}統合 第${VERSION.no}回（${VERSION.at} 更新・akari.html 第6回がもと）`;
 
 /* ====== 改善ログ（他のAIへの引き継ぎ用）======
    改善のたびに「## 第〜回」を先頭側へ追記し、概要も最新に保つ */
 const DEV_LOG = `# 朱里ノベル 統合の試作（lab/novel.html） 改善ログ
 ※ 本番 akari.html 第6回をもとにした試作。保存先は本番と分けている（localStorage lab.settings / lab.logs、IndexedDB akariLab）。
+## 統合 第29回（2026-12-02 01:30:00・LINE風 第90版）
+- 右上のボタンの下に［選択肢］［📖勉強会］［4択］を追加（トークごとに覚える：room.choice・room.study={subject,four}）。
+- 選択肢モード：返事を見せ終わったら、あなたが次に言う・することの候補を4つ出し、選ぶとそのまま送る（打ち込み・🎤なし）。表・裏・ふつう・LINE参照のどれでも。候補はサーバー POST /novel/choices（保存しない）。［ほかの選択肢］で作り直し。
+- 勉強会：［📖勉強会］で内容（科目・難しさ）を入れて始める。前に入れたものは10件まで覚えて押すだけで選べる。返事を作るたびに「今は勉強会」と伝える（裏は /reply・会う場面は /meet/say に study を渡す。ふつうはこの画面のプロンプトに足す）。始める／内容を変える／終えるときは【状況・指示】を1つ送る。
+- 4択：勉強会の問題に、4つの答えの候補（正解1つ）から選ぶ。［分からない（ヒントをもらう）］［問題を出してもらう］。選択肢モードと4択はどちらか一方だけ。
 ## 統合 第28回（2026-11-14 13:15:00）
 - 素材（立ち絵・背景・表情パーツ・フォント・タップ音・BGM）を LINE風アプリのサーバー経由で R2 に自動で預ける（syncAssets）。会話・設定を預けたあとに続けて動く。中身の指紋（sha256）で比べ、同じものは二度送らない（送った id→指紋は localStorage K.assetSent に覚える）。サーバーは POST /assets/need → 無いものだけ POST /assets/put（中身そのもの・指紋が合わなければ受け取らない）。古い素材は R2 に残る（消さない）。
 - 「サーバーから素材を戻す」（restoreAssets）：今のキャラ・背景などが使う素材のうち、この端末に無いものだけ GET /assets/get で戻す（指紋を確かめてから保存）。新しい iPhone では「サーバーに預けた会話・設定から戻す」→「サーバーから素材を戻す」の順。
@@ -1127,10 +1170,10 @@ async function playPage(){
   if (pageIdx < pages.length - 1){
     state = 'pageDone'; showHint('next');
     if (S.auto || contMode) afterVoice(() => { autoTimer = setTimeout(() => { if (state === 'pageDone') advance('auto'); }, 1000 + [...p.text].length*60); });
-  } else { state = 'idle'; showHint('end'); if (contMode) afterVoice(() => contSchedule(1500 + [...p.text].length*60)); }
+  } else { state = 'idle'; showHint('end'); if (contMode) afterVoice(() => contSchedule(1500 + [...p.text].length*60)); onIdle(); }
 }
 function showLines(lines){ ttsStop(); pages = paginate(lines); pageIdx = 0; if (!pages.length) return; ttsPrefetch(lines); return playPage(); }
-function showStatic(p){ typeTok++; speaking = false; clearTimeout(autoTimer); const st = p.who === '' ? null : (stageOf(p.who) || STAGE[0]); bringFront(st); setFace(st, p.face); showName(p.who); textEl.textContent = p.text; state = 'idle'; showHint('end'); }
+function showStatic(p){ typeTok++; speaking = false; clearTimeout(autoTimer); const st = p.who === '' ? null : (stageOf(p.who) || STAGE[0]); bringFront(st); setFace(st, p.face); showName(p.who); textEl.textContent = p.text; state = 'idle'; showHint('end'); onIdle(); }
 function jumpEnd(){ if (!pages.length || state === 'thinking' || state === 'error') return; ttsStop(); pageIdx = pages.length - 1; showStatic(pages[pageIdx]); }
 function advance(src){   // src: 'tap'（画面タップ）/'skip'（▷|）/'auto'（オート）
   clearTimeout(autoTimer);
@@ -1139,7 +1182,7 @@ function advance(src){   // src: 'tap'（画面タップ）/'skip'（▷|）/'au
   if (state === 'typing'){ if (src === 'tap') playSE(); skipType = true; return; }
   if (state === 'pageDone'){ if (src === 'tap') playSE(); pageIdx++; playPage(); return; }
   if (state === 'error'){ if (src !== 'auto') send(null); return; }
-  if (state === 'idle' && src === 'tap'){ if (!ROOM){ openMenu('pRoom'); return; } openInput(); }
+  if (state === 'idle' && src === 'tap'){ if (!ROOM){ openMenu('pRoom'); return; } if (choiceOn()){ onIdle(); return; } openInput(); }   // 選択肢モードのときは打ち込まない（第29回）
 }
 
 /* ====== AIとの会話 ====== */
@@ -1153,7 +1196,7 @@ function systemPrompt(ms){
   const extra = ex ? (ms.length > 1
     ? `\n\n# このトークの設定（全員共通。各キャラクターの設定と食い違うところは、このトークの中ではこちらを優先する。口調・一人称など食い違わないところは各キャラクターの設定のまま）\n${ex}`
     : `\n\n# このトークでの追加設定（キャラクター設定と食い違うところは、このトークの中ではこちらを優先する）\n${ex}`) : '';
-  return systemPromptBase(ms) + '\n' + DIR_RULE + extra + (ROOM && ROOM.kind === 'ref' && REF_CTX ? '\n\n' + REF_CTX : '');
+  return systemPromptBase(ms) + '\n' + DIR_RULE + extra + (ROOM && ROOM.kind === 'ref' && REF_CTX ? '\n\n' + REF_CTX : '') + (ROOM && ROOM.study ? '\n\n# 今は勉強会\n' + studyText(ROOM.study, ms.length > 1).replace(DIR, '') : '');
 }
 const promptOf = c => c.prompt || (ROOM && ROOM.kind === 'ref' && c.lineId && REF_PROMPT[c.lineId]) || '';   // LINE参照：ノベルのキャラ設定が空なら LINE風のキャラ設定を使う
 function systemPromptBase(ms){
@@ -1315,7 +1358,7 @@ function parseReply(c){
 }
 let thinkTimer = 0;
 function startThinking(){
-  ttsWarm();
+  ttsWarm(); $('#choiceOv').classList.remove('show');
   state = 'thinking'; showHint(null); typeTok++; speaking = false;
   let n = 0; textEl.textContent = '…'; clearInterval(thinkTimer);
   thinkTimer = setInterval(() => { n = (n+1)%3; textEl.textContent = '…'.repeat(n+1); }, 450);
@@ -1443,7 +1486,7 @@ async function sendUra(text, cont){
   try{
     const out = text || (cont ? null : room._pending);
     if (out){ room._pending = out; await srv('POST', '/send', { charId:room.target, text:out }); room._pending = null; }
-    const r = await srv('POST', '/reply', { charId:room.target, ...(cont && !out ? { cont:true } : {}) });   // ずっと話す：サーバー（第44版）に「続けて」と頼む（メッセージは増やさない）
+    const r = await srv('POST', '/reply', { charId:room.target, ...(cont && !out ? { cont:true } : {}), ...(room.study ? { study:room.study } : {}) });   // ずっと話す：サーバー（第44版）に「続けて」と頼む（メッセージは増やさない）
     if (room !== ROOM) return;
     if (r.paused){ stopCont(true); clearInterval(thinkTimer); state = 'idle'; showName(''); textEl.textContent = '（裏は今お休み中です。LINE風アプリの設定で再開できます）'; showHint('end'); return; }
     const msgs = r.messages || [];
@@ -1498,7 +1541,7 @@ async function sendMeet(text, cont){
   if (text) HIST.push({ role:'user', text, t:Date.now() });
   startThinking();
   try{
-    const r = await srv('POST', '/meet/say', { charId:room.target, text:text || '', ...(cont && !text ? { cont:true } : {}) });
+    const r = await srv('POST', '/meet/say', { charId:room.target, text:text || '', ...(cont && !text ? { cont:true } : {}), ...(room.study ? { study:room.study } : {}) });
     if (room !== ROOM) return;
     if (r.paused){ stopCont(true); clearInterval(thinkTimer); state = 'idle'; showName(''); textEl.textContent = '（表のAIは今お休み中です。LINE風アプリで再開すると、続きを話せます）'; showHint('end'); return; }
     const lines = meetToHist(r.lines || [], room).flatMap(h => h.lines || []);
@@ -1604,6 +1647,7 @@ async function openRoom(id){
   await buildStage();
   $('#msg').placeholder = ROOM ? `${ROOM.name}に話しかける…` : '話しかける…';
   $('#endMeet').hidden = !(ROOM && ROOM.kind === 'omote');
+  drawModes(); CH.key = ''; $('#choiceOv').classList.remove('show');
   if (!ROOM){ showName(null); $('#nameplate').classList.add('hide'); textEl.textContent = CHARS.length ? '（右上の〈 →「トーク」で、話すトークを選んでください）' : '（右上の〈 →「キャラ」でキャラを作ってください）'; state = 'idle'; showHint(null); return; }
   const noBase = STAGE.filter(s => !s.c.base).map(s => s.c.name);
   const last = [...HIST].reverse().find(h => h.role === 'chars');
@@ -1611,6 +1655,121 @@ async function openRoom(id){
   else if (last){ pages = paginate(last.lines); pageIdx = pages.length - 1; showStatic(pages[pageIdx]); }
   else { showName(null); $('#nameplate').classList.add('hide'); textEl.textContent = noBase.length ? `（${noBase.join('、')}の立ち絵がまだありません。右上の〈 →「キャラ」で入れてください）` : '（タップして話しかけてください）'; state = 'idle'; showHint('end'); }
 }
+
+/* ====== 選択肢モード・勉強会（統合 第29回 / LINE風 第90版） ======
+   選択肢：返事を見せ終わったら、あなたが次に言う・することの候補を4つ出し、選ぶとそのまま送る（打ち込み・🎤なし）。表・裏・ふつうのトークどれでも。
+   勉強会：始める前に［📖勉強会］で内容を決めておく。返事を作るたびに「今は勉強会」と伝える（裏・会う場面はサーバー、ふつうはこの画面のプロンプト）。
+   4択：勉強会の問題に、4つの答えの候補から選んで答える（打ち込みなし）。選択肢と4択は、どちらか一方だけ。
+   候補はサーバー POST /novel/choices（保存しない・表は Gemini、裏は Grok）。トークごとに room.choice・room.study={subject,four} を覚える */
+function studyText(st, group){
+  return `${DIR}今は勉強会の時間。内容：${st.subject}。${group ? '登場人物のうち誰かが先生役になり、ほかの人は一緒に勉強する仲間として' : '先生役・一緒に勉強する仲間として、'}キャラクターらしい話し方のまま、この内容を教える。
+- 説明は短く分かりやすく。1回の返事で出す問題は1問だけにして、相手の答えを待つ。
+- 相手が答えたら、正しいかどうかと、その理由を分かりやすく伝え、ほめたり励ましたりしてから、次の説明か問題へ進む。分からないと言われたら、ヒントや、もっとやさしい説明をする。
+- 難しさは、内容の指定に合わせる。事実や答えをまちがえない。雑談は少しだけにして、勉強に戻る。${st.four ? '\n- 問題は、答えが1つに決まる、4つの選択肢から選べる問題にする（選択肢は画面に別に出るので、台詞の中に選択肢を書かない）。' : ''}`;
+}
+const CH = { key:'', list:null, loading:false, err:'' };
+const choiceKind = () => (ROOM && ROOM.study && ROOM.study.four ? 'study' : 'talk');
+const choiceOn = () => !!(ROOM && (ROOM.choice || (ROOM.study && ROOM.study.four)));
+function choiceLines(){
+  const out = [];
+  for (const h of HIST.slice(-16)){
+    if (h.role === 'user') out.push({ who:'あなた', text: h.text.startsWith(DIR) ? '（状況）' + h.text.slice(DIR.length) : h.text });
+    else for (const l of h.lines || []) out.push({ who: l.who ? ((charById(l.who) || {}).name || '') : '', text:l.text });
+  }
+  return out.slice(-30);
+}
+function choiceKey(){
+  const h = [...HIST].reverse().find(x => x.role === 'chars'), l = h && h.lines[h.lines.length-1];
+  return `${ROOM ? ROOM.id : ''}:${choiceKind()}:${HIST.length}:${l ? (l.sid || '') + l.text.slice(0,40) : ''}`;
+}
+async function loadChoices(force){
+  if (!choiceOn()) return;
+  const k = choiceKey(); if (!force && CH.key === k && (CH.list || CH.loading || CH.err)) return;
+  Object.assign(CH, { key:k, list:null, err:'', loading:true }); drawChoices();
+  const room = ROOM;
+  try{
+    const lines = choiceLines();
+    if (!lines.length){ CH.list = []; }
+    else {
+      const r = await srv('POST', '/novel/choices', { charId: room.kind === 'ura' || room.kind === 'omote' ? room.target : '', world: room.kind === 'ura' ? 'ura' : 'omote', kind:choiceKind(), lines, ...(room.study ? { study:room.study } : {}) });
+      if (CH.key !== k) return;
+      if (r.paused) CH.err = 'AIは今お休み中です'; else CH.list = r.choices || [];
+    }
+  }catch(e){ if (CH.key !== k) return; CH.err = e.message; log('warn', '選択肢を作れませんでした：' + e.message, lastResp ? `HTTP ${lastResp.status}\n${lastResp.body}` : ''); }
+  CH.loading = false; drawChoices();
+}
+function drawChoices(){
+  const ov = $('#choiceOv');
+  if (!(choiceOn() && state === 'idle' && !contMode && !previewChar)){ ov.classList.remove('show'); return; }
+  const study = choiceKind() === 'study'; let h = '';
+  if (CH.loading) h = `<div class="chNote">${study ? '答えの選択肢' : '選択肢'}を考えています…</div>`;
+  else if (CH.err) h = `<div class="chNote">選択肢を作れませんでした（${esc(CH.err.slice(0,60))}）</div><button class="chB sub" data-ch="retry">もう一度考える</button>`;
+  else if (CH.list && CH.list.length) h = CH.list.map((t,i) => `<button class="chB" data-ch="${i}">${esc(t)}</button>`).join('') + (study ? `<button class="chB sub" data-ch="ask">分からない（ヒントをもらう）</button>` : `<button class="chB sub" data-ch="retry">ほかの選択肢</button>`);
+  else if (CH.list) h = study ? `<div class="chNote">まだ問題が出ていません</div><button class="chB sub" data-ch="next">問題を出してもらう</button>`
+    : (HIST.length ? `<div class="chNote">選択肢が出ませんでした</div><button class="chB sub" data-ch="retry">もう一度考える</button>` : `<div class="chNote">まだ会話がありません</div><button class="chB sub" data-ch="begin">話しかけてもらう</button>`);
+  else h = '';
+  ov.innerHTML = h; ov.classList.toggle('show', !!h);
+}
+function onIdle(){ if (!choiceOn()) { $('#choiceOv').classList.remove('show'); return; } showHint(null); drawChoices(); loadChoices(); }
+$('#choiceOv').addEventListener('click', e => {
+  e.stopPropagation();
+  const b = e.target.closest('[data-ch]'); if (!b || state !== 'idle') return;
+  const a = b.dataset.ch;
+  if (a === 'retry') return loadChoices(true);
+  $('#choiceOv').classList.remove('show'); stopCont(true);
+  if (a === 'next') return send(DIR + '次の問題を出してください。');
+  if (a === 'ask') return send('……分からないです。ヒントをください。');
+  if (a === 'begin') return send(null, { cont:true });
+  const t = CH.list && CH.list[+a]; if (t){ playSE(); send(t); }
+});
+function drawModes(){
+  const st = ROOM && ROOM.study;
+  $('#modes').style.display = ROOM ? '' : 'none';
+  $('#mChoice').classList.toggle('on', !!(ROOM && ROOM.choice));
+  $('#mStudy').classList.toggle('on', !!st); $('#mStudy').textContent = st ? '📖勉強会中' : '📖勉強会';
+  $('#mFour').hidden = !st; $('#mFour').classList.toggle('on', !!(st && st.four));
+  $('#studyTag').textContent = st ? `📖 ${st.subject}${st.four ? '（4択）' : ''}` : ''; $('#studyTag').classList.toggle('show', !!st);
+}
+async function setChoiceMode(on, four){   // four：勉強会の4択を切り替える
+  if (!ROOM) return;
+  if (four){ if (!ROOM.study) return; ROOM.study.four = on; if (on) ROOM.choice = false; }
+  else { ROOM.choice = on; if (on && ROOM.study) ROOM.study.four = false; }
+  await saveRooms(); drawModes(); CH.key = '';
+  $('#inputOv').classList.remove('show');
+  toast(four ? (on ? '4択で答えます（打ち込みはなしです）' : '4択をやめました（打ち込んで答えます）') : (on ? '選択肢モードにしました（打ち込み・🎤はなしです）' : '選択肢モードをやめました'), false, 2600);
+  if (choiceOn() && state === 'idle') onIdle(); else $('#choiceOv').classList.remove('show');
+}
+$('#mChoice').onclick = e => { e.stopPropagation(); setChoiceMode(!(ROOM && ROOM.choice), false); };
+$('#mFour').onclick = e => { e.stopPropagation(); setChoiceMode(!(ROOM && ROOM.study && ROOM.study.four), true); };
+const STUDY_HIST = (IS_LAB ? 'lab.' : 'novel.') + 'studyHist';
+function studyHist(){ try{ return JSON.parse(lsGet(STUDY_HIST) || '[]') || []; }catch(e){ return []; } }
+$('#mStudy').onclick = e => {
+  e.stopPropagation(); if (!ROOM){ toast('先にトークを開いてください', true, 3000); return; }
+  const st = ROOM.study;
+  $('#stSubject').value = st ? st.subject : ''; $('#stFour').checked = !!(st && st.four);
+  $('#stHist').innerHTML = studyHist().map(x => `<button data-sh="${esc(x)}">${esc(x)}</button>`).join('');
+  $('#stStart').textContent = st ? '内容を変える' : '始める'; $('#stEnd').hidden = !st;
+  $('#studyOv').classList.add('show');
+};
+$('#stHist').onclick = e => { const b = e.target.closest('[data-sh]'); if (b) $('#stSubject').value = b.dataset.sh; };
+$('#stCancel').onclick = () => $('#studyOv').classList.remove('show');
+$('#studyOv').addEventListener('click', e => { if (e.target.id === 'studyOv') $('#studyOv').classList.remove('show'); });
+$('#stStart').onclick = async () => {
+  const subject = $('#stSubject').value.replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (!subject){ toast('何を勉強するか入れてください', true, 3000); return; }
+  const four = $('#stFour').checked, was = ROOM.study;
+  lsSet(STUDY_HIST, JSON.stringify([subject, ...studyHist().filter(x => x !== subject)].slice(0, 10)));
+  ROOM.study = { subject, four }; if (four) ROOM.choice = false;
+  await saveRooms(); drawModes(); CH.key = ''; $('#studyOv').classList.remove('show'); stopCont(true);
+  log('info', `勉強会：${was ? '内容を変えました' : '始めました'}（${subject}${four ? '・4択' : ''}）`);
+  if (state !== 'thinking') send(DIR + (was ? `勉強の内容を「${subject}」に変える。` : `今から勉強会を始める。内容は「${subject}」。`) + '最初の説明か問題から始める。');
+};
+$('#stEnd').onclick = async () => {
+  if (!ROOM || !ROOM.study) return;
+  ROOM.study = null; await saveRooms(); drawModes(); CH.key = ''; $('#studyOv').classList.remove('show');
+  log('info', '勉強会：終えました'); toast('勉強会を終えました', false, 2500);
+  if (state !== 'thinking') send(DIR + '勉強会はここまで。おつかれさまの気持ちを込めて、いつもの会話に戻る。');
+};
 
 /* ====== 入力欄 ====== */
 /* 「状況・指示」モード：会話ではなく、ナレーター風に状況の説明や「こうしてほしい」を送る。文の先頭に DIR を付けて送り、

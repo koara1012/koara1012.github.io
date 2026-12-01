@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第89版（2026-12-01 03:20:00 更新・裏を止めているとき、一覧で動いているトーク・グループが一目で分かる）';
+const VERSION = '第90版（2026-12-02 01:30:00 更新・ノベル画面の選択肢モード・勉強会・4択）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -496,12 +496,32 @@ async function route(key, url, body, env, ctx, req) {
       if (!(await kvGet(env, 'meetlog:' + c.id, [])).length) lines = await meetReply(env, c, true);
       return json({ appt: a, lines, log: await kvGet(env, 'meetlog:' + c.id, []) });
     }
+    case 'POST /novel/choices': { // 第90版：ノベル画面の選択肢（あなたが次に言う・することの候補／勉強会の4択の答えの候補）。保存しない
+      const world = body.world === 'ura' ? 'ura' : 'omote', kind = body.kind === 'study' ? 'study' : 'talk';
+      const st = await getSettings(env), base = String(body.charId || '').replace(/#ura$/, '');
+      if (world === 'ura' ? uraStop(st, base) : base ? omoteStop(st, base) : st.omotePaused) return json({ choices: [], paused: true });
+      const lines = (Array.isArray(body.lines) ? body.lines : []).slice(-30).map((l) => `${String((l && l.who) || '').slice(0, 30) || '（描写）'}: ${trunc(String((l && l.text) || '').replace(/\s+/g, ' '), 300)}`).join('\n');
+      if (!lines) return json({ choices: [] });
+      const study = studyOf(body.study);
+      const sys = kind === 'study'
+        ? `あなたは、勉強会の問題の答えの選択肢を作る係です。会話の最後に出された問題への答えの候補を、ちょうど4つ作る。
+- 正解はちょうど1つ。残りの3つは、まちがえやすい、それらしい答え。順番はばらばら（正解をいつも同じ位置にしない）。
+- 答えだけを短く（各30字以内）。記号（A〜D・番号）は付けない。${study ? `\n- 勉強の内容：${study.subject}` : ''}
+- 最後の発言に、まだ答えていない問題が無ければ choices は []。`
+        : `あなたは、ノベルゲームの選択肢を作る係です。会話を読んで、「あなた」（ユーザー）が次に言うこと・することの候補を、ちょうど4つ作る。
+- 4つは、方向のちがうもの（例：素直に答える・からかう／ふざける・照れる／ためらう・話を進める行動）。どれも自然で、物語が動くもの。
+- 台詞はかぎかっこなしで書く。行動だけのときは（ ）で書く（例：（そっと手を差し出す））。台詞と行動を両方入れてもよい。
+- 各40字以内。相手の名前を呼ぶときは、会話の中の呼び方に合わせる。性的な内容や、相手を傷つける内容にしない。${study ? `\n- 今は勉強会（${study.subject}）。勉強に関係する答え・質問を中心にする。` : ''}`;
+      const r = await aiJson(env, world, sys, lines, { type: 'object', properties: { choices: { type: 'array', items: { type: 'string' } } }, required: ['choices'], additionalProperties: false }, 'novel_choices');
+      const choices = [...new Set((Array.isArray(r && r.choices) ? r.choices : []).map((x) => String(x || '').replace(/^\s*(?:[A-DＡ-Ｄ①-④1-4][.．:：)）、]\s*)/, '').trim().slice(0, 80)).filter(Boolean))].slice(0, 4);
+      return json({ choices });
+    }
     case 'POST /meet/say': { // 会っている場面で話す（text が空なら、返事だけもう一度）
       const c = await omoteChar(env, body.charId);
       const text = String(body.text || '').trim().slice(0, 2000);
       if (text) { const lg = await kvGet(env, 'meetlog:' + c.id, []); lg.push({ who: 'me', text }); await kvSet(env, 'meetlog:' + c.id, lg.slice(-MEET_LOG_MAX)); }
       if (omoteStop(await getSettings(env), c.id)) return json({ lines: [], paused: true }); // 話したことは残す（再開したら返事）
-      return json({ lines: await meetReply(env, c, false, !text && body.cont) });
+      return json({ lines: await meetReply(env, c, false, !text && body.cont, studyOf(body.study)) });
     }
     // ---- 電話（第47版）
     case 'POST /call/start': { // ユーザーからかける：出るかどうかを先に決める（アプリは呼び出し音の間に GPU を起こす）
@@ -1311,9 +1331,10 @@ async function route(key, url, body, env, ctx, req) {
         if (uraStop(await getSettings(env), base)) return json({ messages: [], paused: true });
         const hist = await aiRecent(env, key, 60);
         const last = hist[hist.length - 1];
-        if (body.cont && hist.length) return json({ messages: await keep(ctx, groupReply(env, group, [...hist, contMsg()], key)) }); // ずっと話す（ノベル画面）：メッセージは増やさず「続けて」と伝える
+        const gst = studyOf(body.study), gx = gst ? [studyMsg(gst, true)] : []; // 第90版：勉強会（ノベル画面）
+        if (body.cont && hist.length) return json({ messages: await keep(ctx, groupReply(env, group, [...hist, ...gx, contMsg()], key)) }); // ずっと話す（ノベル画面）：メッセージは増やさず「続けて」と伝える
         if (!(body.start && !hist.length) && (!last || last.sender !== 'me' || last.kind)) return json({ messages: [] }); // start：あらすじから物語を始める。通話の記録（kind）には返事しない（第59版）
-        return json({ messages: await keep(ctx, groupReply(env, group, hist, key)) });
+        return json({ messages: await keep(ctx, groupReply(env, group, [...hist, ...gx], key)) });
       }
       const c = (await getOwner(env, base, world)).char;
       const hist = await aiRecent(env, key, 60);
@@ -1322,7 +1343,8 @@ async function route(key, url, body, env, ctx, req) {
       const cont = world === 'ura' && body.cont && last; // ずっと話す（ノベル画面の裏）：ユーザーが黙っていても続ける
       if (!last || (last.sender !== 'me' && !cont && !(stamp && (STAMPS[stamp].cont || stamp === '😴')))) return json({ messages: [] });
       if (world === 'ura' && uraStop(await getSettings(env), base)) return json({ messages: [], paused: true }); // 裏は止めている（再開したら返す）
-      if (cont) return json({ messages: await keep(ctx, generateAndStore(env, c, { mode: 'reply' }, [...hist, contMsg()], await getRead(env, key), world)) });
+      const ust = world === 'ura' ? studyOf(body.study) : null, ux = ust ? [studyMsg(ust, false)] : []; // 第90版：勉強会（ノベル画面の裏）
+      if (cont) return json({ messages: await keep(ctx, generateAndStore(env, c, { mode: 'reply' }, [...hist, ...ux, contMsg()], await getRead(env, key), world)) });
       if (world === 'omote' && omoteStop(await getSettings(env), base)) return json({ messages: [], paused: true }); // 表は止めている（再開したら返す）
       // 表：その子が今していることによって、すぐ返す／あとで返す（あとで返す分はサーバーが毎分確認して送る）
       const d = { mode: 'reply' };
@@ -1337,7 +1359,7 @@ async function route(key, url, body, env, ctx, req) {
           d.late = t.pend;
         }
       }
-      const msgs = await (world === 'ura' ? keep(ctx, generateAndStore(env, c, d, hist, await getRead(env, key), world)) : generateAndStore(env, c, d, hist, await getRead(env, key), world));
+      const msgs = await (world === 'ura' ? keep(ctx, generateAndStore(env, c, d, [...hist, ...ux], await getRead(env, key), world)) : generateAndStore(env, c, d, hist, await getRead(env, key), world));
       return json({ messages: msgs });
     }
 
@@ -2128,6 +2150,16 @@ const OMOTE_PAUSED_MSG = '表のAIは止めています（LINE風アプリで再
 // ノベル画面の「ずっと話す」：保存はしない、AIに渡すだけのユーザーの発言（【状況・指示】なので台詞ではないと伝わる）
 const CONT_TEXT = '【状況・指示】ユーザーは何も言わずに見守っている。登場人物たちは、そのまま自然に会話や場面を続ける。同じことのくり返しにならないよう、話題や場面を少しずつ進める。ユーザーに返事を求めて待たない。';
 const contMsg = () => ({ sender: 'me', text: CONT_TEXT, at: Date.now() });
+// 第90版：ノベル画面の勉強会モード。返事を作るときだけ、AIに「今は勉強会」と伝える（保存しない）
+function studyOf(v) { if (!v || typeof v !== 'object') return null; const subject = String(v.subject || '').replace(/\s+/g, ' ').trim().slice(0, 120); return subject ? { subject, four: !!v.four } : null; }
+function studyText(st, group) {
+  return `【状況・指示】今は勉強会の時間。内容：${st.subject}。${group ? '登場人物のうち誰かが先生役になり、ほかの人は一緒に勉強する仲間として' : '先生役・一緒に勉強する仲間として、'}キャラクターらしい話し方のまま、この内容を教える。
+- 説明は短く分かりやすく。1回の返事で出す問題は1問だけにして、ユーザーの答えを待つ。
+- ユーザーが答えたら、正しいかどうかと、その理由を分かりやすく伝え、ほめたり励ましたりしてから、次の説明か問題へ進む。分からないと言われたら、ヒントや、もっとやさしい説明をする。
+- 難しさは、内容の指定に合わせる。指定がなければ、ユーザーの答え方を見て調整する。事実や答えをまちがえない。
+- 雑談は少しだけにして、勉強に戻る。${st.four ? '\n- 問題は、答えが1つに決まる、4つの選択肢から選べる問題にする（選択肢はアプリが別に出すので、台詞の中に選択肢を書かない）。' : ''}`;
+}
+const studyMsg = (st, group) => ({ sender: 'me', text: studyText(st, group), at: Date.now() });
 // ノベル画面の［📝状況］：ユーザーが台詞ではなく、状況の説明や演出の指示を送ったとき（先頭に【状況・指示】）
 const DIR_RULE = '- ユーザーの発言のうち「【状況・指示】」で始まるものは、ユーザーの台詞ではなく、場面の状況の説明や「こうしてほしい」という演出の指示（ナレーション）。その状況になったものとして自然に場面を進め、指示があればそれに沿う。指示があったことや「【状況・指示】」という言葉そのものには触れない。\n';
 async function callAI(env, world, system, contents, maxSplit, opts) {
@@ -2594,7 +2626,7 @@ ${faceRuleSingle(faces)}${DIR_RULE}- ユーザーの発言のうち（ ）で書
 ${start ? '\n# 今回\nユーザーが待ち合わせ場所に来たところ。会えた瞬間の場面から始める（ユーザーが次に話せる余地を残す）。\n' : ''}
 出力は {"messages": ["吹き出し1", "吹き出し2"]} の形のJSONのみ。`;
 }
-async function meetReply(env, c, start, cont = false) {
+async function meetReply(env, c, start, cont = false, study = null) {
   const st = await getSettings(env), now = Date.now();
   const a = await kvGet(env, 'appt:' + c.id, null);
   const lg = await kvGet(env, 'meetlog:' + c.id, []);
@@ -2609,6 +2641,7 @@ async function meetReply(env, c, start, cont = false) {
     if (t && t.role === role) t.parts[0].text += '\n' + line; else turns.push({ role, parts: [{ text: line }] });
   }
   if (!turns.length || turns[turns.length - 1].role !== 'user') turns.push({ role: 'user', parts: [{ text: start ? '（待ち合わせ場所に着いた）' : cont ? CONT_TEXT : '（続けてください）' }] });
+  if (study) turns[turns.length - 1].parts[0].text += '\n' + studyText(study, false); // 第90版：勉強会
   const wb = await worldBlock(env, c.prompt + '\n' + lg.slice(-20).map((m) => m.text).join('\n'));
   const texts = (await callAI(env, 'omote', wb + buildMeetSystem(c, a, lifeInfo, talk, faces, start), turns, 6)).flatMap((t) => t.split(/\n(?=\s*[＊*])/));
   const out = [];

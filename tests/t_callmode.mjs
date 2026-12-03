@@ -94,5 +94,34 @@ if (og) {
   ok(grp().sys.includes('内容：地理'), 'omote group study rule');
   await call('POST', '/gcall/end', { id: r.call.id });
 } else ok(true, '(omote group skipped)');
+
+// ---- 第93版：ふつうの通話でも、黙っていたら確かめて（ask）、それでも返事がなければお別れを言う（bye）。切るのはアプリ（by: idle）
+r = await call('POST', '/call/start', { charId: a.id });
+r = await call('POST', '/call/connect', { id: r.call.id });
+const idA = r.call.id;
+d = await call('POST', '/call/say', { id: idA, text: '', check: 'ask' });
+ok(hang().sys.includes('3分ほど') && hang().sys.includes('聞こえてますか') && !hang().sys.includes('寝落ち通話') && d.lines.length === 1 && !d.hangup, 'normal call: ask (1 line, no hangup)');
+d = await call('POST', '/call/say', { id: idA, text: '', check: 'bye' });
+ok(hang().sys.includes('また今度') && hang().sys.includes('このあと電話は切れる'), 'normal call: bye');
+m = (await call('POST', '/call/end', { id: idA, by: 'idle' })).message;
+ok(m && m.meta && m.meta.by === 'idle', 'ended by idle');
+r = await call('POST', '/call/start', { charId: a.id, ura: true });
+r = await call('POST', '/call/connect', { id: r.call.id });
+await call('POST', '/call/say', { id: r.call.id, text: '', check: 'ask' });
+ok(hang().grok && hang().sys.includes('聞こえてますか'), 'ura 1:1 call: ask');
+await call('POST', '/call/end', { id: r.call.id, by: 'idle' });
+r = await call('POST', '/gcall/start', { groupId: g.id, test: true });
+r = await call('POST', '/gcall/connect', { id: r.call.id });
+d = await call('POST', '/gcall/say', { id: r.call.id, text: '', check: 'ask' });
+ok(grp().sys.includes('だれか1人が') && grp().sys.includes('聞こえてますか') && d.lines.length <= 1, 'group call: ask');
+d = await call('POST', '/gcall/say', { id: r.call.id, text: '', check: 'bye' });
+ok(grp().sys.includes('また今度'), 'group call: bye');
+m = (await call('POST', '/gcall/end', { id: r.call.id, by: 'idle' })).message;
+ok(m && m.meta && m.meta.by === 'idle', 'group ended by idle');
+r = await call('POST', '/call/start', { charId: a.id });
+r = await call('POST', '/call/connect', { id: r.call.id });
+await call('POST', '/call/say', { id: r.call.id, text: 'こんにちは' });
+ok(!hang().sys.includes('聞こえてますか'), 'no check → no rule');
+await call('POST', '/call/end', { id: r.call.id });
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
 process.exit(fails ? 1 : 0);

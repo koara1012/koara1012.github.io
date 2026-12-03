@@ -98,6 +98,31 @@ if (og && og.group) {
   ok(await page.evaluate(() => /勉強会でかける/.test($('gcPickBox').textContent)), 'group 📞 has study');
   await page.evaluate(() => $('gcPick').classList.remove('on'));
 }
+
+// 第93版：ふつうの通話で3分黙っていたら確かめ、さらに1分で切る（時間は進めたことにする）
+await page.evaluate((id) => openChat(id, 'omote'), a.id); await page.waitForTimeout(300);
+await page.evaluate((id) => startOutgoing(charById(id), true), a.id);
+await page.waitForFunction(() => CALL.cur && CALL.cur.answeredAt && !CALL.cur.busy, null, { timeout: 30000 });
+await page.waitForTimeout(1500);
+const nAsk = SYS.length;
+await page.evaluate(() => { CALL.cur.lastUser = Date.now() - 2.5 * 60000; });
+await page.waitForTimeout(2600);
+ok(!SYS.slice(nAsk).some((x) => x.includes('聞こえてますか')), 'not yet at 2.5 min');
+await page.evaluate(() => { CALL.cur.lastUser = Date.now() - 3.05 * 60000; });
+await page.waitForFunction(() => CALL.cur && CALL.cur.sleepStage === 'asked', null, { timeout: 15000 }).catch(() => {});
+ok(SYS.slice(nAsk).some((x) => x.includes('聞こえてますか')) && await page.evaluate(() => CALL.cur && CALL.cur.sleepStage === 'asked'), 'asked after 3 min');
+await page.evaluate(() => { CALL.cur.askedAt = Date.now() - 50000; });
+await page.waitForTimeout(2600);
+ok(await page.evaluate(() => !!CALL.cur && CALL.cur.sleepStage === 'asked'), 'not hung up before 1 min');
+await page.evaluate(() => { sleepUser(CALL.cur); }); // 返事をしたら、数え直し
+ok(await page.evaluate(() => CALL.cur.sleepStage === null && Date.now() - CALL.cur.lastUser < 3000), 'answering resets');
+await page.evaluate(() => { CALL.cur.lastUser = Date.now() - 3.05 * 60000; });
+await page.waitForFunction(() => CALL.cur && CALL.cur.sleepStage === 'asked', null, { timeout: 15000 }).catch(() => {});
+await page.evaluate(() => { CALL.cur.askedAt = Date.now() - 61000; });
+await page.waitForFunction(() => !CALL.cur, null, { timeout: 40000 }).catch(() => {});
+ok(SYS.some((x) => x.includes('また今度')) && await page.evaluate(() => !CALL.cur), 'said bye and hung up after 1 more min');
+const lastLog = (await wapi('GET', '/sync?since=0')).messages.filter((m) => m.kind === 'callog').at(-1);
+ok(lastLog && lastLog.meta && lastLog.meta.by === 'idle', 'callog says idle');
 await browser.close();
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
 process.exit(fails ? 1 : 0);

@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第92版（2026-12-03 15:30:00 更新・裏のトーク・通話で表の記憶を使う（キャラごと））';
+const VERSION = '第93版（2026-12-04 06:50:00 更新・ふつうの通話・グループ通話でも、3分黙っていたら確かめ、さらに1分で切る）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -633,7 +633,7 @@ async function route(key, url, body, env, ctx, req) {
       const cl = await kvGet(env, 'call:' + String(body.id || ''), null);
       if (!cl) return json({ message: null });
       const c = await callCharOf(env, cl);
-      const m = await keep(ctx, finishCall(env, cl, c, { by: body.by === 'char' ? 'char' : body.by === 'sleep' && cl.sleep ? 'sleep' : 'me', est: body.est || null })); // sleep：寝落ちで切れた
+      const m = await keep(ctx, finishCall(env, cl, c, { by: body.by === 'char' ? 'char' : body.by === 'sleep' && cl.sleep ? 'sleep' : body.by === 'idle' ? 'idle' : 'me', est: body.est || null })); // sleep：寝落ちで切れた
       return json({ message: m });
     }
     case 'GET /call': {
@@ -867,7 +867,7 @@ async function route(key, url, body, env, ctx, req) {
       if (!cl || !cl.group) return json({ message: null });
       if (cl.status === 'dialing') { await delCall(env, cl.id); return json({ message: null }); }
       gcallCut(cl, body.heard);
-      const m = await keep(ctx, finishGroupCall(env, cl, { by: body.by === 'sleep' && cl.sleep ? 'sleep' : 'me', est: body.est || null }));
+      const m = await keep(ctx, finishGroupCall(env, cl, { by: body.by === 'sleep' && cl.sleep ? 'sleep' : body.by === 'idle' ? 'idle' : 'me', est: body.est || null }));
       return json({ message: m });
     }
     case 'POST /meet/end': { // 会うのを終える：会った内容をまとめて、表の記憶へ
@@ -3114,7 +3114,7 @@ async function callReply(env, cl, c, check = '', photo = null) {
   const lines = fl.map((x) => x.text);
   if (!lines.length) throw new Error('返答が空でした');
   if (looksRefused(lines)) throw new AiRefused();
-  const hangup = !cl.sleep && (!!(r && r.hangup) || (cl.answeredAt && now - cl.answeredAt > CALL_MAX_MS + 3 * MIN)); // 寝落ち通話はキャラから切らない（切るのはアプリ）
+  const hangup = !cl.sleep && check !== 'ask' && (!!(r && r.hangup) || (cl.answeredAt && now - cl.answeredAt > CALL_MAX_MS + 3 * MIN)); // 第93版：確かめているときは切らない // 寝落ち通話はキャラから切らない（切るのはアプリ）
   let promise = null;
   if (wake) promise = await mcFromAI(env, c, r && r.wake, { keep: !cl.nokeep, src: cl.sleep ? 'sleep' : 'call' }).catch((e) => { log(env, 'モーニングコールの約束: ' + e.message); return null; });
   let rems = null;
@@ -3139,14 +3139,18 @@ async function uraCallReply(env, cl, c, check = '') { // 裏の1対1の電話（
   const lines = (Array.isArray(r && r.messages) ? r.messages : []).map((t) => String(t || '').replace(/^\s*[＊*].*$/gm, '').replace(/^「([\s\S]*)」$/, '$1').trim()).filter(Boolean).slice(0, 3);
   if (!lines.length) throw new Error('返答が空でした');
   if (looksRefused(lines)) throw new AiRefused();
-  const hangup = !cl.sleep && (!!(r && r.hangup) || (cl.answeredAt && now - cl.answeredAt > CALL_MAX_MS + 3 * MIN));
+  const hangup = !cl.sleep && check !== 'ask' && (!!(r && r.hangup) || (cl.answeredAt && now - cl.answeredAt > CALL_MAX_MS + 3 * MIN)); // 第93版：確かめているときは切らない
   return { lines: check === 'ask' ? lines.slice(0, 1) : lines, hangup };
 }
 const CALL_SUM_SCHEMA = MEET_SUM_SCHEMA;
 // 寝落ち通話（第66版・表の1対1と表のグループ通話だけ）：cl.sleep。cl.nokeep＝記憶を引き継がない（この通話のことは、まとめ・記憶・会話の文字に残さない。これまでの記憶は使う）
 // check：'ask'＝しばらく返事がないので「まだ聞いてますか？」と確かめる／'bye'＝それでも返事がないので、おやすみを言う（このあとアプリが切る）
 function sleepRules(cl, check, group) {
-  if (!cl.sleep) return '';
+  if (!cl.sleep) { // 第93版：ふつうの通話（表・裏、1対1・グループ）で、ユーザーが3分黙っていたら確かめ、それでも1分返事がなければお別れを言って切る（切るのはアプリ）
+    if (check === 'ask') return `\n# 今回（最優先）\nユーザーがしばらく（3分ほど）何も話していない。聞こえているか、まだそこにいるか、${group ? 'だれか1人が、' : ''}「もしもし？　聞こえてますか？」のように、その子らしい言い方で短く1言だけ確かめる（1セリフ）。責めない。\n`;
+    if (check === 'bye') return `\n# 今回（最優先）\n確かめても返事がない。手が離せないか、電波が悪いのかもしれない。「……また今度、話しましょうね」のように、${group ? '1〜2人が、' : ''}その子らしい言い方で短くお別れを言う（${group ? '合わせて1〜2セリフ' : '1〜2セリフ'}。これが最後の言葉で、このあと電話は切れる）。責めない。\n`;
+    return '';
+  }
   let s = `\n# 寝落ち通話\nユーザーは寝る前に、そのまま寝落ちするつもりで通話をつないでいる。夜らしく、穏やかに、ゆっくり、少し小さめの声のつもりで話す（にぎやかにしすぎない・盛り上げすぎない・目が覚めるような話題は避ける）。${group ? '' : 'キャラから電話を切ろうとしない（hangup は false）。'}\n`;
   if (check === 'ask') s += `\n# 今回（最優先）\nユーザーがしばらく黙っている。眠ってしまったかもしれない。起こさないくらいの小さな声で、「……まだ聞いてますか？」のように、${group ? 'だれか1人が、' : ''}その子らしい言い方で短く1言だけ確かめる（1セリフ）。\n`;
   if (check === 'bye') s += `\n# 今回（最優先）\n確かめても返事がない。ユーザーは眠ってしまったようだ。「……寝ちゃったみたいですね。おやすみなさい」のように、${group ? '1〜3人が、' : ''}その子らしい言い方で、そっと短くおやすみを言う（${group ? '合わせて1〜3セリフ' : '1〜2セリフ'}。これが最後の言葉）。\n`;
@@ -3500,7 +3504,7 @@ ${items}
 // AI に渡す履歴は aiRecent で読む（/sync など、画面に返すものは recent のまま）
 const aiHidden = (m) => !!(m && m.kind && m.meta && m.meta.nokeep); // 記憶を引き継がない寝落ち通話・モーニングコール（第70版）の記録・不在・留守電・ボイスメッセージ
 async function aiRecent(env, key, n) { return (await recent(env, key, n + 4)).filter((m) => !aiHidden(m)).slice(-n); }
-const sleepCheck = (cl, v) => (cl.sleep && (v === 'ask' || v === 'bye') ? v : '');
+const sleepCheck = (cl, v) => (v === 'ask' || v === 'bye' ? v : ''); // 第93版：寝落ち通話だけでなく、ふつうの通話・グループ通話でも（黙っていたら確かめて、切る）
 async function finishCall(env, cl, c, { by = 'me', est = null } = {}) {
   await delCall(env, cl.id);
   if (cl.status !== 'active') return null;

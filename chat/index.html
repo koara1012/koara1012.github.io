@@ -1193,7 +1193,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第92版（2026-12-03 15:30:00 更新・裏のトーク・通話で表の記憶を使う（キャラごと））' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第93版（2026-12-04 06:50:00 更新・ふつうの通話・グループ通話でも、3分黙っていたら確かめ、さらに1分で切る）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -4022,7 +4022,7 @@ async function endCall(by) {
   cur.ending = true;
   const now = Date.now();
   const gpuMs = (now - (cur.gpuStart || now)) + MODAL_IDLE_S * 1000, usd = gpuMs / 3600e3 * GPU_USD_PER_H;
-  if (by === 'char' || by === 'sleep') { setStat('通話終了'); await sleep(900); }
+  if (by === 'char' || by === 'sleep' || by === 'idle') { setStat('通話終了'); await sleep(900); }
   closeCallScreen();
   if (!cur.id || !cur.answeredAt) return;
   try {
@@ -4733,23 +4733,30 @@ async function sendMode(m) {
   try { const d = await api('POST', '/call/say', { id: cur.id, video: !!cur.video, ...m }); applyMode(cur, d.mode); await callAfterSay(cur, d); }
   catch (e) { cur.busy = false; setStat('通話中'); toast(e.message); hfSoon(500); }
 }
-function sleepUser(cur) { if (cur && cur.sleep && cur.sleepStage !== 'final') { cur.lastUser = Date.now(); cur.sleepStage = null; cur.sleepDue = false; } } // あなたが返事をした（おやすみを言い始めたあとは戻さない）
+// 第93版：ふつうの通話（表・裏、1対1・グループ）でも、あなたが3分黙っていたら「聞こえてますか？」と確かめ、さらに1分返事がなければ、お別れを言って切る。寝落ち通話は今までどおり（設定の分数・30秒）
+const IDLE_ASK_MIN = 3, IDLE_BYE_MS = 60000;
+function sleepUser(cur) { if (cur && cur.sleepStage !== 'final') { cur.lastUser = Date.now(); cur.sleepStage = null; cur.sleepDue = false; } } // あなたが返事をした（おやすみを言い始めたあとは戻さない）
 function sleepBegin(cur) { // 通話がつながった
-  if (!cur || !cur.sleep) return;
+  if (!cur) return;
   cur.lastUser = Date.now(); cur.sleepStage = null;
+  if (!cur.sleep) { clearInterval(CALL.sleepT); CALL.sleepT = setInterval(sleepTick, 2000); return; } // 第93版：ふつうの通話は見張るだけ
   setInputMode('mic', true);
   clearInterval(CALL.sleepT); CALL.sleepT = setInterval(sleepTick, 2000);
   hfSoon(1500);
 }
 function sleepTick() {
-  const cur = CALL.cur; if (!cur || !cur.sleep || !cur.answeredAt || cur.ending) return;
-  const min = sleepMin(); if (!min) return;
+  const cur = CALL.cur; if (!cur || !cur.answeredAt || cur.ending) return;
+  const min = cur.sleep ? sleepMin() : IDLE_ASK_MIN; if (!min) return;
+  if (!cur.lastUser) cur.lastUser = cur.answeredAt;
   const now = Date.now(), quiet = !cur.busy && !voiceSrc && !rec && !hfBusyText;
+  if (!cur.sleep && ($('cvText').value.trim() || (CALL.screenMode === 'active' && document.activeElement === $('cvText')))) { cur.lastUser = now; return; } // 文字を打っているあいだは待つ
   if (!cur.sleepStage) { if (now - cur.lastUser >= min * 60000) { if (quiet) sleepCheckRun('ask'); else cur.sleepDue = true; } return; }
-  if (cur.sleepStage === 'asked' && now - cur.askedAt >= 30000 && quiet) sleepCheckRun('bye');
+  if (cur.sleepStage === 'asked' && now - cur.askedAt >= (cur.sleep ? 30000 : IDLE_BYE_MS) && quiet) sleepCheckRun('bye');
 }
-async function sleepCheckRun(kind) { // 'ask'：まだ聞いてますか？／'bye'：おやすみ → 切る
-  const cur = CALL.cur; if (!cur || !cur.sleep || cur.ending) return;
+async function sleepCheckRun(kind) { // 'ask'：まだ聞いてますか？／'bye'：おやすみ（ふつうの通話は「また今度」）→ 切る
+  const cur = CALL.cur; if (!cur || cur.ending) return;
+  const how = cur.sleep ? 'sleep' : 'idle';
+  if (!cur.sleep) logDiag(kind === 'ask' ? `通話：${IDLE_ASK_MIN}分返事がないので確かめます` : '通話：確かめても返事がないので切ります');
   cur.sleepDue = false; cur.sleepStage = kind; clearTimeout(cur.contTimer);
   try {
     const d = await api('POST', cur.group ? '/gcall/say' : '/call/say', { id: cur.id, text: '', check: kind, video: !!cur.video });
@@ -4757,16 +4764,16 @@ async function sleepCheckRun(kind) { // 'ask'：まだ聞いてますか？／'b
     if (kind === 'bye') { // 第67版：おやすみが届いたら、もう切ると決める。マイクを止め、声が流れ終わらなくても必ず切る
       cur.sleepStage = 'final'; hfStop();
       const len = (d.lines || []).reduce((a, x) => a + String(x.text || x || '').length, 0);
-      cur.sleepHard = setTimeout(() => { if (CALL.cur === cur) endCall('sleep'); }, Math.min(60000, 15000 + len * 400));
+      cur.sleepHard = setTimeout(() => { if (CALL.cur === cur) endCall(how); }, Math.min(60000, 15000 + len * 400));
     }
     if (cur.group) await gcPlay(d.lines || [], false); else await speakLines(d.lines || [], d.faces);
-  } catch (e) { logDiag('寝落ち通話の確認: ' + e.message); if (kind === 'bye' && CALL.cur === cur) cur.sleepStage = 'final'; }
+  } catch (e) { logDiag((cur.sleep ? '寝落ち通話' : '通話') + 'の確認: ' + e.message); if (kind === 'bye' && CALL.cur === cur) cur.sleepStage = 'final'; }
   if (CALL.cur !== cur) return;
   if (kind === 'ask') { if (cur.sleepStage !== 'ask') return; cur.sleepStage = 'asked'; cur.askedAt = Date.now(); hfSoon(300); return; }
   if (cur.sleepStage !== 'final') return;
   await sleep(1500);
   clearTimeout(cur.sleepHard);
-  if (CALL.cur === cur) endCall('sleep');
+  if (CALL.cur === cur) endCall(how);
 }
 function glogContinue(all) { // all：必ず全員出る（テスト通話と同じ。第61版）
   const g = glogGroup(); if (!g) return;
@@ -5110,7 +5117,7 @@ async function endGroupCall(by) {
   closeCallScreen();
   if (!cur.id || !cur.answeredAt) { if (cur.id) api('POST', '/gcall/end', { id: cur.id }).catch(() => {}); return; }
   try {
-    const d = await api('POST', '/gcall/end', { id: cur.id, heard, ...(by === 'sleep' ? { by } : {}), est: { usd, gpuMs } });
+    const d = await api('POST', '/gcall/end', { id: cur.id, heard, ...(by === 'sleep' || by === 'idle' ? { by } : {}), est: { usd, gpuMs } });
     if (d.message) { addMsg(d.message); renderAll(true); }
     toast(`グループ通話 ${durText(now - cur.answeredAt)}・GPU 約${Math.round(gpuMs / 60000) || 1}分・約$${usd.toFixed(3)}（約${yenOf(usd)}円）`, 5000);
   } catch (e) { toast(e.message); }

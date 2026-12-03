@@ -675,6 +675,11 @@ body.ura #list.tlMode{background:#efe9f0}
         <textarea id="edUraScene" style="min-height:80px" placeholder="例：雨の日の放課後、駅前のカフェで向かい合って座っている。"></textarea>
         <div class="hint">場面を変えたいときはここを書き換えて保存してください。</div>
       </div>
+      <div class="field" id="edUraMemBox">
+        <label class="t">表の記憶を使う（裏のトーク・通話）</label>
+        <div class="seg" id="edUraMem"><button data-v="1">使う</button><button data-v="0">使わない</button></div>
+        <div class="hint">「使う」にすると、裏のトーク（立ち絵の裏もふくむ）・裏のグループ・裏の電話（テスト・ふつう・グループ）で、この子は表の記憶を、同じ人として自分の思い出のように覚えています。入るのは、ユーザーについて覚えていること・最近の様子・内輪ネタ・相談・勧めたもの・出来事と、表のトークの最近のやり取り（20件）です。予定と約束は入れません。AI が読むだけで、画面には出ません。裏で話したことは表には入りません。裏のグループでは、この子だけが知っています。※裏は Grok で作るので、表の記憶が Grok にも送られます。</div>
+      </div>
       <div class="field">
         <label class="t">ナレーション（情景や動作の描写）</label>
         <div class="seg" id="edUraNarr"><button data-v="1">あり</button><button data-v="0">なし</button></div>
@@ -1188,7 +1193,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第91版（2026-12-02 02:40:00 更新・通話の勉強会（📞の前に選ぶ）・通話中の［🎲 遊ぶ］）' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第92版（2026-12-03 15:30:00 更新・裏のトーク・通話で表の記憶を使う（キャラごと））' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -2281,6 +2286,7 @@ function openEdit(id) {
   edit.uraOnly = c ? !!c.uraOnly : S.world === 'ura'; // 裏のタブから追加するときは「裏だけ」から
   if (c) loadLife(c.id);
   edit.uraNarration = c ? c.uraNarration !== false : true;
+  edit.uraUseOmoteMem = !!(c && c.uraUseOmoteMem); // 第92版
   edit.uraLength = c && c.uraLength ? c.uraLength : 'normal';
   $('edVoice').value = c ? c.voice || '' : '';
   edit.callFreq = c && c.callFreq ? c.callFreq : 'normal';
@@ -2319,6 +2325,8 @@ function syncEditLabels() {
   $('edTlPerV').textContent = per($('edTlPer').value);
   $('edUraTlPerV').textContent = per($('edUraTlPer').value);
   $('edUraNarr').querySelectorAll('button').forEach((b) => b.classList.toggle('on', (b.dataset.v === '1') === edit.uraNarration));
+  $('edUraMem').querySelectorAll('button').forEach((b) => b.classList.toggle('on', (b.dataset.v === '1') === !!edit.uraUseOmoteMem));
+  $('edUraMemBox').style.display = edit.uraOnly ? 'none' : ''; // 裏だけの子には表の記憶がない
   $('edUraLen').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === (edit.uraLength || 'normal')));
   $('edTyping').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === edit.typing));
   $('edJealous').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === (edit.jealous || 'auto')));
@@ -2368,7 +2376,7 @@ async function saveEdit() {
     id: edit.id || undefined, name, prompt: $('edPrompt').value,
     perDay: +$('edPerDay').value, nudgeRate: +$('edNudge').value, maxSplit: +$('edSplit').value, typing: edit.typing,
     uraName: $('edUraName').value.trim(), uraCharPrompt: $('edUraCharPrompt').value, uraPrompt: $('edUraPrompt').value, uraScene: $('edUraScene').value,
-    uraNarration: edit.uraNarration, uraLength: edit.uraLength || 'normal', uraMaxSplit: +$('edUraSplit').value,
+    uraNarration: edit.uraNarration, uraUseOmoteMem: !edit.uraOnly && !!edit.uraUseOmoteMem, uraLength: edit.uraLength || 'normal', uraMaxSplit: +$('edUraSplit').value,
     affinity: +$('edAff').value, snsActivity: +$('edAct').value, tlPerDay: +$('edTlPer').value, uraTlPerDay: +$('edUraTlPer').value,
     newsKeywords: $('edNewsKw').value.trim(), jealous: edit.jealous || 'auto', replySpeed: edit.replySpeed || 'auto',
     birthday: $('edBdM').value && $('edBdD').value ? $('edBdM').value + '-' + $('edBdD').value : '',
@@ -2915,6 +2923,7 @@ $('msgs').addEventListener('click', (e) => {
 ['edPerDay', 'edNudge', 'edSplit', 'edUraSplit'].forEach((id) => $(id).addEventListener('input', syncEditLabels));
 $('edUraLen').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { edit.uraLength = b.dataset.v; syncEditLabels(); } });
 $('edUraNarr').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { edit.uraNarration = b.dataset.v === '1'; syncEditLabels(); } });
+$('edUraMem').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { edit.uraUseOmoteMem = b.dataset.v === '1'; syncEditLabels(); } });
 $('edTyping').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { edit.typing = b.dataset.v; syncEditLabels(); } });
 $('edSpeed').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { edit.replySpeed = b.dataset.v; syncEditLabels(); } });
 $('edWorlds').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { edit.uraOnly = b.dataset.v === 'ura'; syncEditLabels(); } });

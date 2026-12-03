@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第91版（2026-12-02 02:40:00 更新・通話の勉強会（📞の前に選ぶ）・通話中の［🎲 遊ぶ］）';
+const VERSION = '第92版（2026-12-03 15:30:00 更新・裏のトーク・通話で表の記憶を使う（キャラごと））';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -244,6 +244,7 @@ function normChar(c) {
     jealous: ['yes', 'no'].includes(c.jealous) ? c.jealous : 'auto', // 嫉妬する：おまかせ（設定から判断）／する／しない
     birthday: validMD(c.birthday) ? c.birthday : '', // キャラの誕生日 "MM-DD"（空なら決めていない）
     uraOnly: !!c.uraOnly, // 裏だけに登場する（表のトーク・表のTL・くらしには出てこない）
+    uraUseOmoteMem: !!c.uraUseOmoteMem && !c.uraOnly, // 第92版：裏のトーク・通話で、表の記憶（予定・約束以外）と表のトークの最近のやり取りを使う（読むだけ。裏で話したことは表に入れない）
     voice: /^[\w.-]{1,40}$/.test(String(c.voice || '').trim()) ? String(c.voice).trim() : '', // 電話の声（Irodori-TTS の声の名前）。空なら電話を使わない
     callFreq: ['none', 'rare', 'normal', 'often'].includes(c.callFreq) ? c.callFreq : 'normal', // キャラからの着信の頻度
     vmsgFreq: ['none', 'rare', 'normal', 'often'].includes(c.vmsgFreq) ? c.vmsgFreq : 'rare', // キャラから気まぐれに送るボイスメッセージの頻度（第70版）
@@ -2299,7 +2300,7 @@ async function generateAndStore(env, c, d, hist, lastRead, world = 'omote') {
   if (ura) {
     const wb = await worldBlock(env, c.prompt + '\n' + (c.uraCharPrompt || '') + '\n' + (c.uraScene || '') + '\n' + hist.slice(-20).map((m) => m.text).join('\n'));
     uraFaces = await facesOf(env, c.id);
-    texts = (await callAI(env, 'ura', wb + buildUraSystem(c, tlInfo, faceRuleSingle(uraFaces)), buildContents(hist, 'ura', {}, uraFaces), c.uraMaxSplit + 4, c.uraLength === 'long' ? { effort: 'medium' } : null))
+    texts = (await callAI(env, 'ura', wb + buildUraSystem(c, tlInfo, faceRuleSingle(uraFaces)) + await omoteMemBlock(env, [c]), buildContents(hist, 'ura', {}, uraFaces), c.uraMaxSplit + 4, c.uraLength === 'long' ? { effort: 'medium' } : null))
       .flatMap((t) => t.split(/\n(?=\s*[＊*])/)); // ナレーションとセリフが1つにまとまっていたら分ける
   } else {
     const st = await getSettings(env);
@@ -2479,7 +2480,7 @@ async function groupReply(env, g, hist, key) {
   const wb = await worldBlock(env, members.map((c) => c.prompt).join('\n') + '\n' + g.synopsis + '\n' + (g.prompt || '') + '\n' + Object.values(g.roles || {}).join('\n') + '\n' + hist.slice(-20).map((m) => m.text).join('\n'));
   const faces = {};
   for (const c of members) { const f = await facesOf(env, c.id); if (f) faces[c.id] = f; }
-  const r = await callAIObj(env, 'ura', wb + buildGroupSystem(g, members, st, start, faces), buildGroupContents(hist, members, st, faces), GROUP_SCHEMA, 'group_reply', g.length === 'long' ? { effort: 'medium' } : null);
+  const r = await callAIObj(env, 'ura', wb + buildGroupSystem(g, members, st, start, faces) + await omoteMemBlock(env, members, true), buildGroupContents(hist, members, st, faces), GROUP_SCHEMA, 'group_reply', g.length === 'long' ? { effort: 'medium' } : null);
   const byName = (w) => {
     const s = String(w || '').trim().replace(/^[【「]|[】」]$/g, '');
     return members.find((c) => s === (c.uraName || c.name) || s === c.name) || members.find((c) => s && (s.includes(c.uraName || c.name) || (c.uraName || c.name).includes(s)));
@@ -3134,7 +3135,7 @@ function callTurns(cl, check) {
 async function uraCallReply(env, cl, c, check = '') { // 裏の1対1の電話（第70版）
   const now = Date.now(), talk = await callTalk(env, c, 16, true);
   const wb = await worldBlock(env, c.prompt + '\n' + (c.uraCharPrompt || '') + '\n' + (c.uraScene || '') + '\n' + cl.transcript.slice(-20).map((m) => m.text).join('\n'));
-  const r = await callAIObj(env, 'ura', wb + buildUraCallSystem(c, cl, talk, now, check), callTurns(cl, check), CALL_SCHEMA, 'call_reply');
+  const r = await callAIObj(env, 'ura', wb + buildUraCallSystem(c, cl, talk, now, check) + await omoteMemBlock(env, [c]), callTurns(cl, check), CALL_SCHEMA, 'call_reply');
   const lines = (Array.isArray(r && r.messages) ? r.messages : []).map((t) => String(t || '').replace(/^\s*[＊*].*$/gm, '').replace(/^「([\s\S]*)」$/, '$1').trim()).filter(Boolean).slice(0, 3);
   if (!lines.length) throw new Error('返答が空でした');
   if (looksRefused(lines)) throw new AiRefused();
@@ -3702,7 +3703,7 @@ ${activityText(state, now, c.id)}${mem ? `\n### ${c.name}が覚えているユ�
   else if (!fresh && cl.from) turns[turns.length - 1].parts[0].text += '\n（ここで前回の通話は終わった。いま、続きでまたグループ通話がつながった）';
   const gmem = await kvGet(env, 'gmem:' + g.id, []);
   const wb = await worldBlock(env, (g.prompt || '') + '\n' + (g.ura ? (g.synopsis || '') + '\n' + ms.map((c) => c.prompt).join('\n') + '\n' : '') + cl.transcript.slice(-20).map((m) => m.text).join('\n'));
-  const sys = g.ura ? buildUraGroupCallSystem(g, ms, info, gmem, cl, now, cont, st, await uraGroupTalk(env, g, chars)) : buildGroupCallSystem(g, ms, info, gmem, cl, now, cont);
+  const sys = g.ura ? buildUraGroupCallSystem(g, ms, info, gmem, cl, now, cont, st, await uraGroupTalk(env, g, chars)) + await omoteMemBlock(env, ms, true) : buildGroupCallSystem(g, ms, info, gmem, cl, now, cont);
   const rbs = rambleChars(cl, g, ms), rlog = rbs.length ? await rambleLog(env, cl.id) : {};
   addPhotoPart(turns, photo); // 写真はこの番だけ見せる（第83版）
   const faces = {}; // カメラがオン：立ち絵の表情（表の会う場面の表情）
@@ -4945,6 +4946,36 @@ const MEM_LABEL = { fact: 'ユーザーのこと', plan: 'ユーザーの予定'
 async function loadMemories(env, cid, limit = 200) {
   const { results } = await env.DB.prepare('SELECT * FROM memories WHERE char_id=? ORDER BY id DESC LIMIT ?').bind(cid, limit).all();
   return results;
+}
+// 第92版：裏で使う表の記憶（キャラごとに「表の記憶を使う」）。予定・約束は入れない（ユーザーの決定）。表のトークの最近のやり取り（20件）も AI だけが見る。
+// 裏のキャラも同じ人として、表の思い出を自分のこととして話す（ユーザーの決定A）。グループでは、その子だけが知っている（ほかの子は、会話に出たことだけ知る）
+function omoteMemText(mems, today) {
+  const facts = mems.filter((m) => m.kind === 'fact').slice(0, 30);
+  const states = mems.filter((m) => m.kind === 'user_state' && dayDiff(jstDay(m.created), today) <= 4).slice(0, 4);
+  const others = mems.filter((m) => m.status === 'open' && ['consult', 'recommend', 'event'].includes(m.kind)).slice(0, 10);
+  const jokes = mems.filter((m) => m.kind === 'joke').slice(0, 5);
+  const lines = [];
+  if (facts.length) lines.push('## ユーザーについて覚えていること', ...facts.map((m) => '- ' + m.text));
+  if (others.length) lines.push('## 表で話したこと（相談・勧めたもの・出来事）', ...others.map((m) => `- [${MEM_LABEL[m.kind] || m.kind}] ${m.text}`));
+  if (states.length) lines.push('## 最近のユーザーの様子', ...states.map((m) => `- ${m.text}（${fmtDay(jstDay(m.created))}）`));
+  if (jokes.length) lines.push('## 二人のあいだの内輪ネタ（話の流れにぴったり合うときだけ。無理に使わない）', ...jokes.map((m) => '- ' + m.text));
+  return lines.join('\n');
+}
+async function omoteMemBlock(env, chars, group = false) {
+  const on = (chars || []).filter((c) => c && c.uraUseOmoteMem && !c.uraOnly).slice(0, 6);
+  if (!on.length) return '';
+  const today = jstDay(Date.now()); let out = '';
+  for (const c of on) {
+    const txt = omoteMemText(await loadMemories(env, c.id, 120), today);
+    const recent = await callTalk(env, c, 20).catch(() => '');
+    if (!txt && !recent) continue;
+    const nm = c.uraName || c.name, same = nm === c.name ? '' : `（表の名前は「${c.name}」）`;
+    out += `\n\n# ${group ? `${nm}だけが知っている、` : ''}表の世界での記憶${same}\n`
+      + (group ? `${nm}は、表の世界でユーザーと過ごした思い出を、自分のこととして覚えている。ほかの登場人物はこのことを知らない（${nm}が会話の中で話したことだけを知る）。` : 'あなたは、表の世界でユーザーと過ごした思い出を、自分のこととして覚えている（同じ人として）。')
+      + '話の流れに合えば、自分の思い出として自然に話してよい。ここに書いていない表の出来事を作らない。\n'
+      + (txt ? txt + '\n' : '') + (recent ? `## 表のトークの最近のやり取り\n${recent}\n` : '');
+  }
+  return out;
 }
 function memoryText(mems, today, withJokes = false) {
   const open = mems.filter((m) => m.status === 'open' && m.kind !== 'fact' && m.kind !== 'user_state' && m.kind !== 'joke').slice(0, 15);

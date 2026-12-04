@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第93版（2026-12-04 06:50:00 更新・ふつうの通話・グループ通話でも、3分黙っていたら確かめ、さらに1分で切る）';
+const VERSION = '第94版（2026-12-05 07:30:00 更新・Grok のモデルが止まっているときは予備のモデルで返事を作る）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -2094,6 +2094,11 @@ async function grokText(env, model, system, contents, schema, schemaName, opts) 
       model = FALLBACK_GROK_MODEL; effort = null; data = null; continue;
     }
     if (![429, 500, 502, 503, 504].includes(r.status) || isBillingError(r.status, lastErr)) { await aiAlertFail(env, 'grok', r.status, lastErr); throw new Error(lastErr); }
+    // 第94版：今のモデルが止まっている（500/502/503/504 が3回続いた）ときは、予備のモデルに替えて続ける（2026-12-05 裏のグループ通話で grok-4.7 が「Service temporarily unavailable. The model did not respond」）
+    if (attempt >= 2 && r.status !== 429 && model !== FALLBACK_GROK_MODEL) {
+      await log(env, `Grok: ${model} が応答しないため、この返事は ${FALLBACK_GROK_MODEL} で作りました（${lastErr.slice(0, 120)}）`);
+      model = FALLBACK_GROK_MODEL; effort = null; data = null; continue;
+    }
     await new Promise((res) => setTimeout(res, 1500 * (attempt + 1)));
     data = null;
   }

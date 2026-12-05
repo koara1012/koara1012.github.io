@@ -1176,7 +1176,7 @@ body.ura #list.tlMode{background:#efe9f0}
   <div id="cvMode" hidden title="押すと、やめられます"></div>
   <div id="cvSub"></div>
   <div id="cvInput" hidden>
-    <div class="cvModes"><button id="cvModeText">⌨ 文字</button><button id="cvModeMic">🎤 声</button><button id="cvHfBtn">🎧 オート OFF</button><button id="cvSceneBtn">📝 状況</button><button id="cvGameBtn">🎲 遊ぶ</button><button id="cvCamBtn" hidden>📹 カメラ OFF</button><button id="cvAuto" hidden>💬 勝手に話す</button></div>
+    <div class="cvModes"><button id="cvModeText">⌨ 文字</button><button id="cvModeMic">🎤 声</button><button id="cvHfBtn">🎧 オート OFF</button><button id="cvSceneBtn">📝 状況</button><button id="cvGameBtn">🎲 遊ぶ</button><button id="cvRmbBtn" hidden>🗣 しゃべり続ける</button><button id="cvCamBtn" hidden>📹 カメラ OFF</button><button id="cvAuto" hidden>💬 勝手に話す</button></div>
     <div id="cvSceneRow" hidden><textarea id="cvSceneText" maxlength="400" placeholder="今の状況（例：急に雨が降ってきた／二人とも布団の中）。通話が終わるまでずっと効きます"></textarea><div class="cvSceneBtns"><button id="cvSceneX">閉じる</button><button id="cvSceneClear">消す</button><button id="cvSceneSend">決める</button></div></div>
     <div id="cvTextRow"><input type="text" id="cvText" placeholder="話しかける" autocomplete="off"><button id="cvSend">送る</button></div>
     <div id="cvMicRow" hidden><button id="cvMic">🎤 話す</button><button id="cvMicX" class="off">✕ やめる</button><div id="cvHeard"></div></div>
@@ -1193,7 +1193,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第94版（2026-12-05 07:30:00 更新・Grok のモデルが止まっているときは予備のモデルで返事を作る）' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第95版（2026-12-05 13:10:00 更新・通話の確かめはキャラが話し終わってから3分・通話中に［🗣 しゃべり続ける］）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -4750,7 +4750,10 @@ function sleepTick() {
   if (!cur.lastUser) cur.lastUser = cur.answeredAt;
   const now = Date.now(), quiet = !cur.busy && !voiceSrc && !rec && !hfBusyText;
   if (!cur.sleep && ($('cvText').value.trim() || (CALL.screenMode === 'active' && document.activeElement === $('cvText')))) { cur.lastUser = now; return; } // 文字を打っているあいだは待つ
-  if (!cur.sleepStage) { if (now - cur.lastUser >= min * 60000) { if (quiet) sleepCheckRun('ask'); else cur.sleepDue = true; } return; }
+  if (!quiet) cur.quietSince = 0; else if (!cur.quietSince) cur.quietSince = now; // 第95版：キャラが話し終わって、静かになった時刻
+  if (!cur.sleep) { // 第95版：ふつうの通話は、「あなたが最後に話した時」と「キャラが話し終わった時」の遅いほうから3分（長いセリフを読み終わってすぐ確かめない）
+    if (!cur.sleepStage) { if (quiet && now - Math.max(cur.lastUser, cur.quietSince) >= min * 60000) sleepCheckRun('ask'); return; }
+  } else if (!cur.sleepStage) { if (now - cur.lastUser >= min * 60000) { if (quiet) sleepCheckRun('ask'); else cur.sleepDue = true; } return; } // 寝落ち通話は今までどおり（あなたが最後に話した時から）
   if (cur.sleepStage === 'asked' && now - cur.askedAt >= (cur.sleep ? 30000 : IDLE_BYE_MS) && quiet) sleepCheckRun('bye');
 }
 async function sleepCheckRun(kind) { // 'ask'：まだ聞いてますか？／'bye'：おやすみ（ふつうの通話は「また今度」）→ 切る
@@ -4872,7 +4875,7 @@ function gcScreen(g, mode) {
   callScreen({ id: g.id, name: g.name }, mode);
   $('callView').classList.add('grp');
   $('cvMembers').innerHTML = gcMembersHTML(CALL.cur); volMark();
-  $('cvAuto').hidden = mode !== 'active'; syncAutoBtn();
+  $('cvAuto').hidden = mode !== 'active'; syncAutoBtn(); syncRmbBtn();
 }
 function gcSub(id, text) {
   if (id === 'me' && String(text).startsWith(SCENE_PFX)) { subLine('scene', '📝 状況：' + String(text).slice(SCENE_PFX.length)); return; }
@@ -4940,7 +4943,7 @@ async function gcDial(g, test, r, warm, gpuT0, cancel) {
 function beginGroupActive(g, d) {
   const cur = CALL.cur; if (!cur) return;
   Object.assign(cur, { id: d.call.id, answeredAt: Date.now(), members: d.call.members, ramblers: d.call.ramblers || [] });
-  RMB.p = {}; rambleAdd(cur, d.ramble); // しゃべり続ける子（第81版・第82版で何人でも）
+  RMB.p = {}; rambleAdd(cur, d.ramble); syncRmbBtn(); // しゃべり続ける子（第81版・第82版で何人でも）
   gcScreen(g, 'active'); setStat('通話中'); startClock(cur.answeredAt);
   sleepBegin(cur);
   if ((cur.old || []).length) { // 続きから：前回の最後のほうを薄く出しておく
@@ -5052,6 +5055,32 @@ async function gcPlay0(lines, wait) {
   if (cur.sleepDue && !cur.sleepStage) { sleepCheckRun('ask'); return; } // 寝落ち通話：返事がないまま時間がたった
   if (gcAuto() && !cur.sleepStage) gcNext(wait ? 7000 : 700); // ［勝手に話す］オン：話を振られたときだけ少し待って、あとは話し続ける
 }
+// ［🗣 しゃべり続ける］（第95版・裏のグループ通話）：グループの設定だけでなく、通話中にも、出ている子ごとにオン・オフできる
+function syncRmbBtn() {
+  const cur = CALL.cur, b = $('cvRmbBtn'); if (!b) return;
+  const show = !!(cur && cur.group && cur.ura && CALL.screenMode === 'active'); b.hidden = !show; if (!show) return;
+  const n = rmbIds(cur).length; b.classList.toggle('on', n > 0); b.textContent = n ? `🗣 しゃべり続ける：${n}人` : '🗣 しゃべり続ける';
+}
+$('cvRmbBtn').onclick = () => {
+  const cur = CALL.cur; if (!(cur && cur.group && cur.answeredAt)) return;
+  const ids = (cur.members || []).filter((id) => { const c = charById(id); return c && c.voice; });
+  if (!ids.length) { toast('声のある子がいません'); return; }
+  const on = new Set(rmbIds(cur));
+  pickSheet('🗣 後ろでしゃべり続ける子', [...ids.map((id) => ({ v: id, label: `${on.has(id) ? '■' : '□'} ${dispName(charById(id), 'ura')}`, sub: on.has(id) ? '押すと、ふつうに話すようにします' : '押すと、ほかの子が話している後ろで、ずっと自分の話を続けます', color: on.has(id) ? '#8a5cc2' : '#6b7a8f' })),
+    ...(on.size ? [{ v: '', label: 'みんな、ふつうに話す', color: '#6b7a8f' }] : [])], async (v) => {
+    const list = v ? [{ who: v, on: !on.has(v) }] : [...on].map((who) => ({ who, on: false }));
+    for (const x of list) {
+      try {
+        const d = await api('POST', '/gcall/rambleset', { id: cur.id, ...x });
+        if (CALL.cur !== cur) return;
+        cur.ramblers = d.ramblers || [];
+        if (x.on) rambleAdd(cur, d.ramble); else { rambleStopOne(x.who); delete RMB.p[x.who]; }
+        logDiag(`しゃべり続ける子：${dispName(charById(x.who), 'ura')}を${x.on ? 'オン' : 'オフ'}`);
+      } catch (e) { toast(e.message); }
+    }
+    syncRmbBtn();
+  });
+};
 // ［勝手に話す］（第56版）：オンのあいだ、みんなで話し続ける（ときどきあなたに話題を振る）。オフなら、あなたが話したときだけ返事をする。端末ごとに覚える
 const gcAuto = () => store.get('gcall.auto', false);
 function syncAutoBtn() { const on = gcAuto(); $('cvAuto').classList.toggle('on', on); $('cvAuto').textContent = on ? '💬 勝手に話す：オン' : '💬 勝手に話す'; }

@@ -29,7 +29,7 @@ ok(lg && lg.v.includes('応答しないため'), 'logged');
 seen = []; let n = 0; down = new Set(); const f0 = globalThis.fetch;
 globalThis.fetch = async (u, i) => { if (n++ === 0) return new Response('{"error":"busy"}', { status: 503 }); return f0(u, i); };
 await X.grokText(env, 'grok-4.7', 'sys', contents, sch, 'x', {});
-ok(seen.map((x) => x.model).join() === 'grok-4.7', 'one 503 → same model');
+ok(seen.map((x) => x.model).join() === 'grok-4.7', 'one 503 → same model ' + seen.map((x) => x.model).join());
 globalThis.fetch = f0;
 // ③429（混雑）は予備に替えない
 seen = []; down = new Set(['grok-4.7']); code = 429; let err = '';

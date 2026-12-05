@@ -123,5 +123,24 @@ r = await call('POST', '/call/connect', { id: r.call.id });
 await call('POST', '/call/say', { id: r.call.id, text: 'こんにちは' });
 ok(!hang().sys.includes('聞こえてますか'), 'no check → no rule');
 await call('POST', '/call/end', { id: r.call.id });
+
+// ---- 第95版：通話中に、しゃべり続ける子をオン・オフ（裏のグループ通話）
+r = await call('POST', '/gcall/start', { groupId: g.id, test: true });
+r = await call('POST', '/gcall/connect', { id: r.call.id });
+const gid = r.call.id;
+ok(!(r.call.ramblers || []).length, 'no ramblers at start');
+let rs = await call('POST', '/gcall/rambleset', { id: gid, who: a.id, on: true });
+ok(rs.ramblers.join() === a.id && Array.isArray(rs.ramble[a.id]), 'turn on during the call (+ first ramble)');
+await call('POST', '/gcall/say', { id: gid, text: 'みんな' });
+ok(grp().sys.includes('# しゃべり続ける子'), 'ramble rule now in the prompt');
+let e409 = 0; try { await call('POST', '/gcall/rambleset', { id: gid, who: u.id, on: true }); } catch (x) { e409 = x.status; }
+ok(e409 === 409, 'cannot make everyone ramble');
+rs = await call('POST', '/gcall/rambleset', { id: gid, who: a.id, on: false });
+ok(rs.ramblers.length === 0 && Object.keys(rs.ramble).length === 0, 'turn off');
+await call('POST', '/gcall/say', { id: gid, text: 'ねえ' });
+ok(!grp().sys.includes('# しゃべり続ける子'), 'rule gone after off');
+let e400 = 0; try { await call('POST', '/gcall/rambleset', { id: gid, who: 'nobody', on: true }); } catch (x) { e400 = x.status; }
+ok(e400 === 400, 'not a member → 400');
+await call('POST', '/gcall/end', { id: gid });
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
 process.exit(fails ? 1 : 0);

@@ -105,10 +105,13 @@ await page.evaluate((id) => startOutgoing(charById(id), true), a.id);
 await page.waitForFunction(() => CALL.cur && CALL.cur.answeredAt && !CALL.cur.busy, null, { timeout: 30000 });
 await page.waitForTimeout(1500);
 const nAsk = SYS.length;
-await page.evaluate(() => { CALL.cur.lastUser = Date.now() - 2.5 * 60000; });
+await page.evaluate(() => { CALL.cur.lastUser = Date.now() - 2.5 * 60000; CALL.cur.quietSince = Date.now() - 2.5 * 60000; });
 await page.waitForTimeout(2600);
 ok(!SYS.slice(nAsk).some((x) => x.includes('聞こえてますか')), 'not yet at 2.5 min');
-await page.evaluate(() => { CALL.cur.lastUser = Date.now() - 3.05 * 60000; });
+await page.evaluate(() => { CALL.cur.lastUser = Date.now() - 3.05 * 60000; CALL.cur.quietSince = Date.now() - 10000; }); // 第95版：キャラが10秒前に話し終わったばかり
+await page.waitForTimeout(2600);
+ok(!SYS.slice(nAsk).some((x) => x.includes('聞こえてますか')), 'no ask 10s after the character finished (counts from the end of speech)');
+await page.evaluate(() => { CALL.cur.quietSince = Date.now() - 3.05 * 60000; });
 await page.waitForFunction(() => CALL.cur && CALL.cur.sleepStage === 'asked', null, { timeout: 15000 }).catch(() => {});
 ok(SYS.slice(nAsk).some((x) => x.includes('聞こえてますか')) && await page.evaluate(() => CALL.cur && CALL.cur.sleepStage === 'asked'), 'asked after 3 min');
 await page.evaluate(() => { CALL.cur.askedAt = Date.now() - 50000; });
@@ -116,13 +119,28 @@ await page.waitForTimeout(2600);
 ok(await page.evaluate(() => !!CALL.cur && CALL.cur.sleepStage === 'asked'), 'not hung up before 1 min');
 await page.evaluate(() => { sleepUser(CALL.cur); }); // 返事をしたら、数え直し
 ok(await page.evaluate(() => CALL.cur.sleepStage === null && Date.now() - CALL.cur.lastUser < 3000), 'answering resets');
-await page.evaluate(() => { CALL.cur.lastUser = Date.now() - 3.05 * 60000; });
+await page.evaluate(() => { CALL.cur.lastUser = Date.now() - 3.05 * 60000; CALL.cur.quietSince = Date.now() - 3.05 * 60000; });
 await page.waitForFunction(() => CALL.cur && CALL.cur.sleepStage === 'asked', null, { timeout: 15000 }).catch(() => {});
 await page.evaluate(() => { CALL.cur.askedAt = Date.now() - 61000; });
 await page.waitForFunction(() => !CALL.cur, null, { timeout: 40000 }).catch(() => {});
 ok(SYS.some((x) => x.includes('また今度')) && await page.evaluate(() => !CALL.cur), 'said bye and hung up after 1 more min');
 const lastLog = (await wapi('GET', '/sync?since=0')).messages.filter((m) => m.kind === 'callog').at(-1);
 ok(lastLog && lastLog.meta && lastLog.meta.by === 'idle', 'callog says idle');
+
+// 第95版：裏のグループ通話で、通話中に［🗣 しゃべり続ける］
+await page.evaluate((id) => openChat(id, 'ura'), g.id); await page.waitForTimeout(300);
+await page.evaluate((id) => startGroupCall(groupById(id), true), g.id);
+await page.waitForFunction(() => CALL.cur && CALL.cur.answeredAt && !CALL.cur.busy, null, { timeout: 30000 });
+ok(await page.evaluate(() => !$('cvRmbBtn').hidden && !rmbIds(CALL.cur).length), '🗣 button shown in ura group call');
+await page.click('#cvRmbBtn'); await page.waitForTimeout(200);
+await page.click('#gcPickBox [data-pk="0"]');
+await page.waitForFunction(() => rmbIds(CALL.cur).length === 1, null, { timeout: 15000 }).catch(() => {});
+ok(await page.evaluate(() => rmbIds(CALL.cur).length === 1 && /1人/.test($('cvRmbBtn').textContent) && $('cvRmbBtn').classList.contains('on')), 'turned on one rambler');
+await page.click('#cvRmbBtn'); await page.waitForTimeout(200);
+await page.click('#gcPickBox [data-pk="0"]');
+await page.waitForFunction(() => rmbIds(CALL.cur).length === 0, null, { timeout: 15000 }).catch(() => {});
+ok(await page.evaluate(() => rmbIds(CALL.cur).length === 0 && !$('cvRmbBtn').classList.contains('on')), 'turned off');
+await page.evaluate(() => endGroupCall()); await page.waitForTimeout(500);
 await browser.close();
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
 process.exit(fails ? 1 : 0);

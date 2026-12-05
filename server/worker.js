@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第94版（2026-12-05 07:30:00 更新・Grok のモデルが止まっているときは予備のモデルで返事を作る）';
+const VERSION = '第95版（2026-12-05 13:10:00 更新・通話の確かめはキャラが話し終わってから3分・通話中に［🗣 しゃべり続ける］）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -861,6 +861,20 @@ async function route(key, url, body, env, ctx, req) {
       const g = await getCallGroup(env, cl.group);
       if (gcStopped(await getSettings(env), g)) return json({ ramble: {} });
       return json({ ramble: { [who]: await keep(ctx, rambleMore(env, cl, g, who)) } }); // 第82版：一人ずつ（who）
+    }
+    case 'POST /gcall/rambleset': { // 第95版：通話中に、しゃべり続ける子をオン・オフ（裏のグループ通話）。{ id, who, on } → { ramblers, ramble }
+      const cl = await getCall(env, body.id);
+      const who = String(body.who || ''), on = !!body.on;
+      if (!cl.group || !cl.ura || cl.status !== 'active') throw new HttpError(409, '裏のグループ通話のあいだだけ使えます');
+      if (!cl.members.includes(who)) throw new HttpError(400, 'その子は通話に出ていません');
+      const g = await getCallGroup(env, cl.group), cur = callRamblers(cl).filter((id) => cl.members.includes(id));
+      if (on && !cur.includes(who)) {
+        if (cur.length + 1 >= cl.members.length) throw new HttpError(409, '全員がしゃべり続けると会話にならないので、ふつうに話す子を1人は残してください');
+        cl.ramblers = [...cur, who]; delete cl.rambler;
+      } else if (!on) { cl.ramblers = cur.filter((id) => id !== who); delete cl.rambler; }
+      await putCall(env, cl);
+      const ramble = on && !gcStopped(await getSettings(env), g) ? { [who]: await keep(ctx, rambleMore(env, cl, g, who)) } : {};
+      return json({ ramblers: callRamblers(cl), ramble });
     }
     case 'POST /gcall/end': { // 切った。グループの記憶にまとめ・グループのトークに記録（1対1には残さない）
       const cl = await kvGet(env, 'call:' + String(body.id || ''), null);

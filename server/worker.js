@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第97版（2026-12-06 22:40:00 更新・通話中の［🖼 写真］にひとこと添えられる）';
+const VERSION = '第98版（2026-12-07 01:00:00 更新・2台の iPhone で使えるように：着信・返事の二重・この iPhone の通知・設定の控え）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -22,6 +22,18 @@ const JST = 9 * 3600 * 1000;
 const TICK_MIN = 13;              // 1人あたりの見回りの間隔（分）。Cronは毎分鳴らし、キャラごとに13分の中で担当の分をずらして判定する
 const MAX_UNREAD = 8;             // 未読がこれ以上たまったら送らない
 const REPLY_WAIT = 90 * 1000;
+// 第98版：2台の iPhone で開いていても、同じトークへの返事を二重に作らない（kv の lk: を鍵にする。2分たったら古い鍵は外す）
+async function tryLock(env, name, ttl = 120000) {
+  const k = 'lk:' + name, now = Date.now();
+  await env.DB.prepare('DELETE FROM kv WHERE k=? AND CAST(v AS INTEGER) < ?').bind(k, now - ttl).run();
+  const r = await env.DB.prepare('INSERT INTO kv (k,v) VALUES (?,?) ON CONFLICT(k) DO NOTHING').bind(k, String(now)).run();
+  return !!(r && r.meta && r.meta.changes);
+}
+const unlock = (env, name) => env.DB.prepare('DELETE FROM kv WHERE k=?').bind('lk:' + name).run().catch(() => {});
+async function withReplyLock(env, key, fn) { // 返事を作っているあいだ鍵をかける。かかっていれば null（もう一方が作っている）
+  if (!(await tryLock(env, 'rep:' + key))) return null;
+  try { return await fn(); } finally { await unlock(env, 'rep:' + key); }
+}
 const URA = '#ura';              // 裏タブの会話は char_id にこれを付けて別に保存する     // ユーザーの送信後、アプリが返信を取りに来なかった場合にサーバーが代わりに返すまでの時間
 
 const CORS = {
@@ -569,9 +581,10 @@ async function route(key, url, body, env, ctx, req) {
     case 'POST /call/answer': { // キャラからの着信に出た
       const cl = await getCall(env, body.id);
       const c = await callCharOf(env, cl);
-      if (cl.status === 'active') return json({ call: callPublic(cl), lines: [], again: true });
+      const dev = String(body.dev || '').slice(0, 40); // 第98版：どの iPhone で出たか
+      if (cl.status === 'active') { if (dev && cl.answeredBy && cl.answeredBy !== dev) throw new HttpError(409, 'もう一方の iPhone で出ています'); return json({ call: callPublic(cl), lines: [], again: true }); }
       if (cl.dir !== 'in' || cl.status !== 'ringing' || Date.now() > cl.ringAt + CALL_RING_MS + CALL_GRACE_MS) throw new HttpError(410, '電話はもう切れました（不在着信になりました）');
-      cl.status = 'active'; cl.answeredAt = Date.now(); cl.lastAt = Date.now();
+      cl.status = 'active'; cl.answeredAt = Date.now(); cl.lastAt = Date.now(); if (dev) cl.answeredBy = dev;
       await putCall(env, cl);
       if (cl.morning) await kvDel(env, 'mc:run'); // モーニングコールに出た＝もうかけ直さない
       if (cl.remind) await kvDel(env, 'rem:run'); // 予定のお知らせに出た＝もうかけ直さない
@@ -1135,10 +1148,24 @@ async function route(key, url, body, env, ctx, req) {
       for (const [k, v] of Object.entries(p)) if (PREF_KEY_OK(k)) keep[k] = v;
       const txt = JSON.stringify({ at: Date.now(), prefs: keep });
       if (txt.length > 50000) throw new HttpError(413, '設定が大きすぎます');
-      await kvSet(env, body.lab ? 'dev:prefs:lab' : 'dev:prefs', JSON.parse(txt));
+      const base = body.lab ? 'dev:prefs:lab' : 'dev:prefs', dev = /^[\w-]{4,40}$/.test(String(body.dev || '')) ? String(body.dev) : '';
+      const rec = JSON.parse(txt); if (dev) { rec.dev = dev; rec.name = String(body.name || '').slice(0, 30); }
+      if (dev) { // 第98版：iPhone ごとに分けて預ける（2台で使っても上書きし合わない）
+        await kvSet(env, base + ':d:' + dev, rec);
+        const list = (await kvGet(env, base + ':devs', [])).filter((x) => x.dev !== dev);
+        await kvSet(env, base + ':devs', [{ dev, name: rec.name, at: rec.at }, ...list].slice(0, 6));
+      } else await kvSet(env, base, rec); // 古いアプリ
       return json({ ok: true, at: Date.now(), n: Object.keys(keep).length });
     }
-    case 'GET /device/prefs': return json(await kvGet(env, url.searchParams.get('lab') === '1' ? 'dev:prefs:lab' : 'dev:prefs', { at: 0, prefs: null }));
+    case 'GET /device/prefs': { // 第98版：dev を付けるとその iPhone の分。list=1 で預けている iPhone の一覧
+      const base = url.searchParams.get('lab') === '1' ? 'dev:prefs:lab' : 'dev:prefs', dev = String(url.searchParams.get('dev') || '');
+      if (url.searchParams.get('list') === '1') {
+        const list = await kvGet(env, base + ':devs', []), old = await kvGet(env, base, null);
+        return json({ devices: [...list, ...(old && old.prefs ? [{ dev: '', name: '（前の版で預けた分）', at: old.at }] : [])] });
+      }
+      if (/^[\w-]{4,40}$/.test(dev)) return json(await kvGet(env, base + ':d:' + dev, { at: 0, prefs: null }));
+      return json(await kvGet(env, base, { at: 0, prefs: null }));
+    }
 
     case 'POST /img/replace': { // キャラの写真（PNG）を、アプリで作ったJPEGに差し替えて軽くする
       if (await kvGet(env, 'bk:job', null)) return json({ skip: 'busy' }); // バックアップ中は後回し
@@ -1349,9 +1376,10 @@ async function route(key, url, body, env, ctx, req) {
         const hist = await aiRecent(env, key, 60);
         const last = hist[hist.length - 1];
         const gst = studyOf(body.study), gx = gst ? [studyMsg(gst, true)] : []; // 第90版：勉強会（ノベル画面）
-        if (body.cont && hist.length) return json({ messages: await keep(ctx, groupReply(env, group, [...hist, ...gx, contMsg()], key)) }); // ずっと話す（ノベル画面）：メッセージは増やさず「続けて」と伝える
+        if (body.cont && hist.length) { const m = await keep(ctx, withReplyLock(env, key, () => groupReply(env, group, [...hist, ...gx, contMsg()], key))); return json(m ? { messages: m } : { messages: [], busy: true }); } // ずっと話す（ノベル画面）：メッセージは増やさず「続けて」と伝える
         if (!(body.start && !hist.length) && (!last || last.sender !== 'me' || last.kind)) return json({ messages: [] }); // start：あらすじから物語を始める。通話の記録（kind）には返事しない（第59版）
-        return json({ messages: await keep(ctx, groupReply(env, group, [...hist, ...gx], key)) });
+        const gm = await keep(ctx, withReplyLock(env, key, () => groupReply(env, group, [...hist, ...gx], key))); // 第98版：もう一方の端末が作っていれば busy
+        return json(gm ? { messages: gm } : { messages: [], busy: true });
       }
       const c = (await getOwner(env, base, world)).char;
       const hist = await aiRecent(env, key, 60);
@@ -1361,7 +1389,7 @@ async function route(key, url, body, env, ctx, req) {
       if (!last || (last.sender !== 'me' && !cont && !(stamp && (STAMPS[stamp].cont || stamp === '😴')))) return json({ messages: [] });
       if (world === 'ura' && uraStop(await getSettings(env), base)) return json({ messages: [], paused: true }); // 裏は止めている（再開したら返す）
       const ust = world === 'ura' ? studyOf(body.study) : null, ux = ust ? [studyMsg(ust, false)] : []; // 第90版：勉強会（ノベル画面の裏）
-      if (cont) return json({ messages: await keep(ctx, generateAndStore(env, c, { mode: 'reply' }, [...hist, ...ux, contMsg()], await getRead(env, key), world)) });
+      if (cont) { const m = await keep(ctx, withReplyLock(env, key, async () => generateAndStore(env, c, { mode: 'reply' }, [...hist, ...ux, contMsg()], await getRead(env, key), world))); return json(m ? { messages: m } : { messages: [], busy: true }); }
       if (world === 'omote' && omoteStop(await getSettings(env), base)) return json({ messages: [], paused: true }); // 表は止めている（再開したら返す）
       // 表：その子が今していることによって、すぐ返す／あとで返す（あとで返す分はサーバーが毎分確認して送る）
       const d = { mode: 'reply' };
@@ -1376,8 +1404,13 @@ async function route(key, url, body, env, ctx, req) {
           d.late = t.pend;
         }
       }
-      const msgs = await (world === 'ura' ? keep(ctx, generateAndStore(env, c, d, [...hist, ...ux], await getRead(env, key), world)) : generateAndStore(env, c, d, hist, await getRead(env, key), world));
-      return json({ messages: msgs });
+      const gen = async () => { // 第98版：鍵をかけたあと、もう返事が付いていないか確かめ直す（もう一方の端末が作り終えていた）
+        const h2 = await aiRecent(env, key, 60), l2 = h2[h2.length - 1];
+        if (!l2 || (l2.id !== last.id && l2.sender !== 'me')) return [];
+        return generateAndStore(env, c, d, world === 'ura' ? [...h2, ...ux] : h2, await getRead(env, key), world);
+      };
+      const msgs = await (world === 'ura' ? keep(ctx, withReplyLock(env, key, gen)) : withReplyLock(env, key, gen));
+      return json(msgs ? { messages: msgs } : { messages: [], busy: true });
     }
 
     case 'POST /react': { // スタンプを付ける・外す（表のトークだけ。キャラのメッセージに）
@@ -1803,7 +1836,8 @@ async function tick(env, minute) {
         done.push(c.name + ':' + d.mode + (d.flavor ? '/' + d.flavor : '') + `（${Math.round((due - now) / MIN)}分後）`);
         continue;
       }
-      const msgs = await generateAndStore(env, c, d, hist, lastRead);
+      const msgs = await withReplyLock(env, c.id, () => generateAndStore(env, c, d, hist, lastRead)); // 第98版：アプリが作っている最中なら任せる
+      if (!msgs) continue;
       if (msgs.length) await pushToAll(env, c, msgs);
       await lifeAfterSend(env, c, d, now);
       done.push(c.name + ':' + d.mode + (d.flavor ? '/' + d.flavor : ''));

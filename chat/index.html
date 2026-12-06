@@ -900,6 +900,7 @@ body.ura #list.tlMode{background:#efe9f0}
     <div class="btns">
       <button class="btn" id="stPushOn">通知をオンにする</button>
       <button class="btn sub" id="stPushTest">テスト通知を送る</button>
+      <button class="btn sub" id="stPushOff">この iPhone の通知を止める</button>
     </div>
     <div class="card" id="stPushState"></div>
     <div class="field">
@@ -1147,6 +1148,8 @@ body.ura #list.tlMode{background:#efe9f0}
       <div class="hint" style="margin-top:0">電話の音・キャラごとの音量・寝落ちの分数・勝手に話す・ホームのタブなど、この iPhone にだけ保存している設定を、変えるたびにサーバーへ預けます（自動バックアップにも入ります）。合言葉とサーバーのURLは預けません。</div>
       <div class="hint" id="prefInfo"></div>
       <button class="btn sub" id="prefRestore" style="margin-top:6px">この iPhone の設定をサーバーから戻す</button>
+      <label class="t" style="margin-top:10px;display:block">この iPhone の名前（2台で使うとき、見分けるため）</label>
+      <input type="text" id="devNameIn" maxlength="30" placeholder="例：いつもの iPhone／予備の iPhone">
     </div>
 
     <div class="sec">困ったとき</div>
@@ -1193,7 +1196,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第97版（2026-12-06 22:40:00 更新・通話中の［🖼 写真］にひとこと添えられる）' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第98版（2026-12-07 01:00:00 更新・2台の iPhone で使えるように：着信・返事の二重・この iPhone の通知・設定の控え）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1457,6 +1460,7 @@ async function requestReply(charId, opt = {}) {
     const d = await api('POST', '/reply', { charId, ...(opt.start ? { start: true } : {}) });
     if (!isUraKey(charId)) setTimeout(() => sync(), 400); // キャラが付けたスタンプも早めに反映
     if (d.delayed) { setTyping(null); return; } // 相手が忙しくて、まだ読んでいない（あとで返事が届く）
+    if (d.busy) { [3000, 8000, 15000, 30000].forEach((ms) => setTimeout(() => sync(), ms)); return; } // 第98版：もう一方の iPhone が返事を作っている → できたら同期で届く（入力中…はそのまま）
     const fresh = d.messages.filter((m) => addMsg(m) || S.hidden.has(m.id));
     for (const m of fresh) S.hidden.add(m.id);
     queueReveal(fresh, Date.now() - t0 - 600);
@@ -1773,6 +1777,9 @@ function renderPause() {   // 表・裏それぞれの「AIを止める」（今
   if ($('stOmotePause')) $('stOmotePause').checked = !!S.settings.omotePaused;
   renderCharPauseList(); renderUraAllowList(); renderCharPauseBar();
 }
+// ---- 第98版：この iPhone の目印（2台で使うとき、着信・設定の控えを分けるため）。置き場所ごと（本番／試作）に1つ
+function devId() { let v = store.get('dev.id', ''); if (!/^[\w-]{8,40}$/.test(v)) { v = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); store.set('dev.id', v); } return v; }
+function devName() { return store.get('dev.name', '') || ''; }
 // ---- 第88版：裏を一括で止めていても、settings.uraAllowIds に入っているトーク（キャラ）・グループだけは動かす（TL は止めたまま）
 function uraAllowed(id) { return !!id && (S.settings.uraAllowIds || []).includes(baseId(id)); }
 function uraStopApp(id) { return !!S.settings.uraPaused && !uraAllowed(id); }
@@ -3041,6 +3048,19 @@ $('edDelete').onclick = async () => {
 };
 $('stSave').onclick = saveSettings;
 $('stPushOn').onclick = enablePush;
+$('stPushOff').onclick = async () => { // 第98版：この iPhone だけ通知を止める（ほかの iPhone には届く）
+  try {
+    const reg = swReg || (navigator.serviceWorker && await navigator.serviceWorker.getRegistration());
+    const sub = reg && reg.pushManager && await reg.pushManager.getSubscription();
+    if (!sub) { toast('この iPhone は、もともと通知の登録がありません'); refreshPushState(); return; }
+    if (!confirm('この iPhone の通知を止めますか？（ほかの iPhone には今までどおり届きます。［通知をオンにする］で戻せます）')) return;
+    await api('POST', '/unsubscribe', { endpoint: sub.endpoint }).catch(() => {});
+    await sub.unsubscribe().catch(() => {});
+    toast('この iPhone の通知を止めました'); refreshPushState();
+  } catch (e) { toast(e.message); }
+};
+$('devNameIn').value = devName();
+$('devNameIn').addEventListener('change', () => { store.set('dev.name', $('devNameIn').value.trim().slice(0, 30)); prefLast = ''; prefsSoon(); });
 $('stPushTest').onclick = async () => {
   try {
     const d = await api('POST', '/test-push');
@@ -3198,7 +3218,7 @@ async function prefsPush() {
   if (!S.cfg || !S.cfg.url || !S.cfg.token) return;
   const p = prefsNow(), sig = JSON.stringify(p);
   if (sig === prefLast) return;
-  await api('POST', '/device/prefs', { prefs: p, lab: IS_LAB || undefined });
+  await api('POST', '/device/prefs', { prefs: p, lab: IS_LAB || undefined, dev: devId(), name: devName() });
   prefLast = sig; store.set('prefs.sent', Date.now());
   if ($('prefInfo')) renderPrefInfo();
 }
@@ -3206,9 +3226,15 @@ function renderPrefInfo() { const t = store.get('prefs.sent', 0); $('prefInfo').
 { const set0 = store.set; store.set = (k, v) => { set0(k, v); if (PREF_KEYS.includes(k)) prefsSoon(); }; } // 変えたら4秒後に預ける
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && prefT) prefsPush().catch(() => {}); });
 setTimeout(() => prefsPush().catch(() => {}), 8000); // 開いたときも一度（前に預けた中身と違うときだけ送る）
-$('prefRestore').onclick = async () => {
+$('prefRestore').onclick = async () => { // 第98版：iPhone ごとに預けている。2台以上あれば、どれから戻すか選ぶ
   try {
-    const d = await api('GET', '/device/prefs' + (IS_LAB ? '?lab=1' : ''));
+    const q = (o) => '/device/prefs?' + new URLSearchParams({ ...(IS_LAB ? { lab: '1' } : {}), ...o });
+    const list = ((await api('GET', q({ list: '1' }))).devices || []).filter((x) => x.at);
+    if (!list.length) { toast('サーバーに預けた設定はまだありません'); return; }
+    const label = (x) => `${x.dev === devId() ? '📱 この iPhone' : '📱 ' + (x.name || 'ほかの iPhone')}（${fmtWhen(x.at)}）`;
+    const pick = list.length === 1 ? list[0] : await new Promise((res) => pickSheet('どの iPhone の設定を戻しますか？', list.map((x, i) => ({ v: String(i), label: label(x) })), (v) => res(list[+v])));
+    if (!pick) return;
+    const d = await api('GET', q(pick.dev ? { dev: pick.dev } : {}));
     const p = d.prefs || null;
     if (!p || !Object.keys(p).length) { toast('サーバーに預けた設定はまだありません'); return; }
     const names = Object.keys(p).map((k) => PREF_NAME[k]).filter(Boolean);
@@ -3971,7 +3997,7 @@ function showIncoming(call) {
 async function answerCall() {
   const cur = CALL.cur; if (!cur) return;
   ac(); stopTones(); clearTimeout(CALL.ringTo); setStat('接続中…');
-  try { const d = await api('POST', '/call/answer', { id: cur.id }); beginActive(d.call, d.lines, d.hangup); }
+  try { const d = await api('POST', '/call/answer', { id: cur.id, dev: devId() }); beginActive(d.call, d.lines, d.hangup); }
   catch (e) { setStat(e.message.includes('切れ') ? '電話は切れました' : e.message); await sleep(1800); closeCallScreen(); sync(); }
 }
 async function declineCall() {
@@ -4254,7 +4280,24 @@ function phoneAfterSync(d) {
   if (u && u !== S.settings.ttsUrl && u !== ttsUrlSent) { ttsUrlSent = u; api('POST', '/settings', { settings: { ttsUrl: u } }).catch(() => {}); }
   const ring = S.calls.find((x) => x.dir === 'in' && x.status === 'ringing');
   if (ring) showIncoming(ring);
+  ringGoneCheck();
 }
+// 第98版：着信の画面のあいだ、ほかの iPhone で出た・切れたら、こちらの着信はすぐ止める（3秒ごとに確かめる）
+function ringGoneCheck() {
+  const cur = CALL.cur; if (!cur || CALL.screenMode !== 'incoming' || cur.dir !== 'in') return;
+  const c = S.calls.find((x) => x.id === cur.id);
+  if (c && c.status === 'ringing') return;
+  ringStopOther(cur, c && c.status === 'active' ? 'もう一方の iPhone で出ました' : '電話は切れました');
+}
+async function ringStopOther(cur, msg) {
+  if (CALL.cur !== cur || CALL.screenMode !== 'incoming') return;
+  clearTimeout(CALL.ringTo); stopTones(); setStat(msg); CALL.seen.add(cur.id);
+  await sleep(1500); if (CALL.cur === cur && CALL.screenMode === 'incoming') closeCallScreen();
+}
+setInterval(async () => {
+  const cur = CALL.cur; if (!cur || CALL.screenMode !== 'incoming' || cur.dir !== 'in' || document.visibilityState !== 'visible') return;
+  try { const d = await api('GET', '/call?id=' + encodeURIComponent(cur.id)); if (!d.call || d.call.status !== 'ringing') ringStopOther(cur, d.call && d.call.status === 'active' ? 'もう一方の iPhone で出ました' : '電話は切れました'); } catch (_) {}
+}, 3000);
 async function openCallFromNotice(id) {
   try { const d = await api('GET', '/call?id=' + encodeURIComponent(id)); if (d.call && d.call.status === 'ringing') showIncoming(d.call); else toast('電話はもう切れました（不在着信）'); }
   catch (e) { toast(e.message); }

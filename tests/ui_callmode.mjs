@@ -161,6 +161,51 @@ ok(await page.evaluate(() => /前に撮った写真を見せました/.test($('c
 await page.evaluate(() => endCall('me')); await page.waitForTimeout(800);
 const talk = (await wapi('GET', '/sync?since=0')).messages.filter((m) => m.charId === a.id + '#ura');
 ok(!JSON.stringify(talk).includes('base64') && !talk.some((m) => m.kind === 'image' || m.image), 'photo not left in the talk');
+
+// 第98版：2台の iPhone：着信は両方に出るが、片方で出たらもう片方はすぐ止まる・二重に出られない
+const ctx2 = await browser.newContext({ viewport: { width: 375, height: 667 } });
+const p2 = await ctx2.newPage();
+p2.on('dialog', (d) => d.accept());
+p2.on('pageerror', (e) => { fails++; console.log('PAGE ERROR', e.message); });
+
+await p2.route('https://app.test/**', (r) => { const p = new URL(r.request().url()).pathname; try { r.fulfill({ body: readFileSync(REPO + p), contentType: p.endsWith('.html') ? 'text/html' : p.endsWith('.js') ? 'text/javascript' : 'application/octet-stream' }); } catch (_) { r.fulfill({ status: 404, body: '' }); } });
+await p2.route('https://tts.test/**', async (r) => {
+  const req = r.request();
+  if (req.url().includes('/health')) return r.fulfill({ body: '{"ok":true}' });
+  const b = JSON.parse(req.postData() || '{}'); ttsLog.push(b.voice + ':' + b.input);
+  await new Promise((res) => setTimeout(res, 150));
+  r.fulfill({ body: wav(Math.min(2.5, 0.5 + b.input.length * 0.05)), contentType: 'audio/wav' });
+});
+await p2.route('https://api.test/**', async (r) => {
+  const req = r.request();
+  const res = await W.fetch(new Request(req.url(), { method: req.method(), headers: { 'X-App-Token': 'pw', 'Content-Type': 'application/json' }, body: ['GET', 'HEAD'].includes(req.method()) ? undefined : req.postData() }), env, ctx);
+  while (waits.length) await waits.shift();
+  r.fulfill({ status: res.status, body: Buffer.from(await res.arrayBuffer()), headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*' } });
+});
+await p2.addInitScript(() => { localStorage.setItem('chat.cfg', JSON.stringify({ url: 'https://api.test', token: 'pw' })); localStorage.setItem('novel.settings', JSON.stringify({ ttsUrl: 'https://tts.test' })); });
+await p2.goto('https://app.test/chat/index.html'); await p2.waitForTimeout(1200);
+ok(await page.evaluate(() => devId()) !== await p2.evaluate(() => devId()), 'each iPhone has its own id');
+await page.evaluate(() => { CALL.cur = null; }); 
+await wapi('POST', '/mc/test', { who: 'pick', charId: a.id, force: true });
+await page.evaluate(() => sync()); await p2.evaluate(() => sync());
+await page.waitForFunction(() => CALL.screenMode === 'incoming', null, { timeout: 10000 }).catch(() => {});
+await p2.waitForFunction(() => CALL.screenMode === 'incoming', null, { timeout: 10000 }).catch(() => {});
+ok(await page.evaluate(() => CALL.screenMode === 'incoming') && await p2.evaluate(() => CALL.screenMode === 'incoming'), 'both iPhones ring');
+await page.evaluate(() => answerCall());
+await page.waitForFunction(() => CALL.cur && CALL.cur.answeredAt, null, { timeout: 15000 }).catch(() => {});
+await p2.waitForFunction(() => CALL.screenMode !== 'incoming' || /もう一方/.test($('cvStat') ? $('cvStat').textContent : document.body.textContent), null, { timeout: 8000 }).catch(() => {});
+ok(await p2.evaluate(() => CALL.screenMode !== 'incoming' || /もう一方の iPhone で出ました/.test(document.body.textContent)), 'other iPhone stops ringing');
+await p2.waitForTimeout(2000);
+ok(await p2.evaluate(() => !CALL.cur || CALL.screenMode !== 'incoming'), 'other iPhone closed the call screen');
+const tok = await p2.evaluate(async () => { try { await api('POST', '/call/answer', { id: (S.calls[0] || {}).id || 'x', dev: devId() }); return 'answered'; } catch (e) { return e.message; } });
+ok(/もう一方|切れ|見つかりません/.test(tok), 'other iPhone cannot join: ' + tok);
+await page.evaluate(() => endCall('me')); await page.waitForTimeout(800);
+// この iPhone の名前と、設定の控え
+await p2.evaluate(() => { $('devNameIn').value = '予備'; $('devNameIn').dispatchEvent(new Event('change')); });
+await p2.evaluate(() => prefsPush()); await page.evaluate(() => prefsPush());
+const devs = (await wapi('GET', '/device/prefs?list=1')).devices.filter((x) => x.dev);
+ok(devs.length === 2 && devs.some((x) => x.name === '予備'), 'prefs kept per iPhone (with name)');
+await ctx2.close();
 await browser.close();
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
 process.exit(fails ? 1 : 0);

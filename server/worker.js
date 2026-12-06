@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第95版（2026-12-05 13:10:00 更新・通話の確かめはキャラが話し終わってから3分・通話中に［🗣 しゃべり続ける］）';
+const VERSION = '第96版（2026-12-06 22:30:00 更新・通話中の［🖼 写真］：アルバムの写真を見せて感想をもらう（表・裏すべて））';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -3029,48 +3029,60 @@ function modeRule(cl, group) {
   return t + '\n';
 }
 const SUM_SCENE_NOTE = '「（状況）」の行は、ユーザーが書いた場面の状況の説明（台詞ではない）。どんな状況で話したかも、まとめに入れる。';
-const SUM_PHOTO_NOTE = '「（カメラで写真を撮って見せた：…）」は、ビデオ通話でユーザーが見せてくれた写真。何を見せてもらったかも、まとめに入れる。'; // 第83版
+const SUM_PHOTO_NOTE = '「（カメラで写真を撮って見せた：…）」は、ビデオ通話でユーザーが見せてくれた写真。「（アルバムの写真を見せた：…）」は、ユーザーが前に撮った写真を見せてくれたもの。何を見せてもらったかも、まとめに入れる。'; // 第83版
 const sceneMeta = (cl) => (!cl.nokeep && cl.scenes && cl.scenes.length ? { scenes: cl.scenes.slice(-5).map((x) => trunc(x, 100)) } : {}); // 記憶に残さない通話（テスト・引き継がない寝落ち通話）は残さない
 // ---- ビデオ通話（第83版・表の通話だけ。1対1・グループ・寝落ち・テスト・モーニングコール・予定のお知らせ）
 // アプリがカメラをオンにしているあいだ、話すたびに video:true を送る（cl.video）。シャッターを押すと photo（data URL の JPEG）を送り、その番の AI にだけ画像を見せる。
 // 写真そのものはどこにも残さない（transcript には「写真を見せた：〜」と文字だけ。〜は AI が書く photo_desc）。グループでは、そのとき通話に出ていた子（seen）だけが見たことにする。
 // カメラがオンのあいだは、表（会う場面）の表情（facesO）があれば、言葉ごとに《表情》を選ばせてアプリへ返す（立ち絵の表情）。ask_photo：キャラが「見せて」と頼んだ
 const PHOTO_TXT = '（カメラで、今いるところの写真を撮って見せた）', PHOTO_MAX = 2000000;
+// 第96版：通話中の［🖼 写真］：アルバム（カメラロール）にある、前に撮った写真を見せて感想をもらう（表・裏、1対1・グループ。body.album）。ビデオ通話とは別で、カメラはオンにしない。
+// 写真そのものはどこにも残さない（transcript・記録には「アルバムの写真を見せた：〜」と文字だけ）。トークにも残さない
+const ALBUM_TXT = '（アルバムから、前に撮った写真を選んで見せた）';
+const isPhotoMsg = (m) => !!(m && m.photo && (m.text === PHOTO_TXT || m.text === ALBUM_TXT));
 function callVideoIn(cl, body) { if (!cl.ura && body.video != null) cl.video = !!body.video; }
 function callPhotoIn(cl, body) { // → Gemini に渡す画像 { mimeType, data } か null
-  if (cl.ura || !body.photo) return null;
+  const album = !!body.album; // 第96版
+  if ((cl.ura && !album) || !body.photo) return null;
   const s = String(body.photo), k = s.indexOf(';base64,'); // 第85版：大きな文字列を正規表現で調べない（サーバーの計算時間を食うので、頭と長さだけ見る）
   const mime = k > 0 && k < 40 ? s.slice(5, k) : '', data = k > 0 ? s.slice(k + 8) : '';
   if (!s.startsWith('data:') || !/^image\/(jpeg|png|webp)$/.test(mime) || !data || data.length > PHOTO_MAX || data.length % 4 || !/^[A-Za-z0-9+/]+=*$/.test(data.slice(-64))) throw new HttpError(400, '写真を読み取れませんでした（大きすぎるか、形がちがいます）');
-  cl.video = true; cl.photos = (cl.photos || 0) + 1;
+  if (!album) cl.video = true;
+  cl.photos = (cl.photos || 0) + 1;
   const pid = String(body.pid || '').slice(0, 40); // アプリが付けた写真の番号（返事を受け取れなかったとき、あとで取りに来る）
-  cl.transcript.push({ who: 'me', photo: true, text: PHOTO_TXT, at: Date.now(), ...(pid ? { pid } : {}), ...(cl.group ? { seen: [...cl.members] } : {}) });
-  return { mimeType: mime, data, pid };
+  cl.transcript.push({ who: 'me', photo: true, text: album ? ALBUM_TXT : PHOTO_TXT, at: Date.now(), ...(pid ? { pid } : {}), ...(cl.group ? { seen: [...cl.members] } : {}) });
+  return { mimeType: mime, data, pid, ...(album ? { album: true } : {}) };
 }
 function photoDescIn(cl, desc) { // 写真に写っていたもの（記録・まとめ用。画像は残さない）
   const d = String(desc || '').replace(/\s+/g, ' ').trim().slice(0, 80);
-  const e = [...cl.transcript].reverse().find((m) => m.photo && m.text === PHOTO_TXT);
-  if (e) e.text = '（カメラで写真を撮って見せた' + (d ? '：' + d : '') + '）';
+  const e = [...cl.transcript].reverse().find(isPhotoMsg);
+  if (e) e.text = (e.text === ALBUM_TXT ? '（アルバムの写真を見せた' : '（カメラで写真を撮って見せた') + (d ? '：' + d : '') + '）';
 }
 function addPhotoPart(turns, photo) { // 第84版：画像の前に「添付した」と書いて、AI が画像を見落とさないように
   const t = turns[turns.length - 1];
-  if (photo && t && t.role === 'user') t.parts.push({ text: '（↓これが、ユーザーがいまカメラで撮って見せた写真）' }, { inlineData: { mimeType: photo.mimeType, data: photo.data } });
+  if (photo && t && t.role === 'user') t.parts.push({ text: photo.album ? '（↓これが、ユーザーがアルバムから選んで見せた、前に撮った写真）' : '（↓これが、ユーザーがいまカメラで撮って見せた写真）' }, { inlineData: { mimeType: photo.mimeType, data: photo.data } });
 }
 async function photoFailed(env, id, why) { // 第84版：写真の番の返事を作れなかった：写真を見せたことを取り消す（あとの番で「写真を見せたのに届いていない」と思わせない）
   const now = await kvGet(env, 'call:' + id, null);
-  if (now) { const i = now.transcript.map((m) => !!(m.photo && m.text === PHOTO_TXT)).lastIndexOf(true); if (i >= 0) { now.transcript.splice(i, 1); now.photos = Math.max(0, (now.photos || 1) - 1); await putCall(env, now); } }
+  if (now) { const i = now.transcript.map(isPhotoMsg).lastIndexOf(true); if (i >= 0) { now.transcript.splice(i, 1); now.photos = Math.max(0, (now.photos || 1) - 1); await putCall(env, now); } }
   await log(env, `ビデオ通話の写真：返事を作れませんでした（${String(why || '').slice(0, 160)}）`);
 }
 const PHOTO_KB = (photo) => Math.round(((photo && photo.data) || '').length * 0.75 / 1024);
+function albumRule(cl, photo) { // 第96版：アルバムの写真が届いた番
+  const g = !!cl.group;
+  return `\n# 写真を見せてもらった（最優先）\n- いま、ユーザーがアルバム（スマホに保存してある写真）から、前に撮った写真を1枚選んで見せてくれた（最後のユーザーの発言に、画像として付いている）。今その場の様子ではなく、前に撮ったもの。${g ? 'この写真を見られるのは、いま通話に出ている子だけ。' : ''}写真は必ず届いているので、「届いていない」「見えない」とは言わない。\n- 写っているものをよく見て、${g ? 'みんなが' : ''}キャラクターらしく感想を言う（見えたものを具体的に。写っていないものは言わない。よく分からないところや、いつ・どこで撮ったかは、たずねてよい）。\n- photo_desc に、写っているものを短く書く（記録用・40字以内。人の顔や名前は書かない）。\n`;
+}
+const photoSchema = (base, photo) => (photo ? { type: 'object', properties: { ...base.properties, photo_desc: { type: 'string' } }, required: [...Object.keys(base.properties), 'photo_desc'], additionalProperties: false } : base);
 function videoRule(cl, photo, faceRule) {
-  if (cl.ura) return '';
+  if (cl.ura) return photo && photo.album ? albumRule(cl, photo) : '';
   const g = !!cl.group;
   let s = '\n# ビデオ通話（ユーザーのカメラ）\n';
   if (cl.video) s += `- いまユーザーはカメラをオンにしている（ビデオ通話）。ユーザーは外カメラで自分のまわりを映していて、${g ? 'みんなの' : 'あなたの'}姿はユーザーの画面に映っている。ユーザーがシャッターを押したときだけ、その瞬間の写真が届く。
 - 写真が届いた番では、写っているものをよく見て、自然に反応して話題にする（見えたものを具体的に。写っていないものは言わない。よく分からないところは、たずねてよい）。写真が届いていない番は、新しい映像は見えていないものとして話す（前に見た写真のことは覚えている）。
 - もっと見たいもの・別のところを見たくなったら「それ撮って見せて」と頼んでよい（しつこくしない）。頼んだら ask_photo を true にする。\n`;
   else s += `- いまユーザーのカメラはオフ（声だけ）。ユーザーがご飯・外出・景色・買った物・部屋など、見てみたくなる話をしたら、「ビデオにして見せて」と頼んでよい（話の流れで自然なときだけ。しつこくしない）。頼んだら ask_photo を true にする。それ以外は false。\n`;
-  if (photo) s += `- いま写真が届いた（最後のユーザーの発言に、画像として付いている）。${g ? 'この写真を見られるのは、いま通話に出ている子だけ。' : ''}写真は必ず届いているので、「届いていない」「見えない」とは言わない。暗い・ぼやけている・何が写っているか分かりにくいときは、「暗くてよく見えないけど、〜かな？」のように、見えたままを正直に言う。photo_desc に、写っているものを20〜40字で書く（記録用。見たままを短く。暗くて分からなければ「暗くてよく分からない写真」）。\n`;
+  if (photo && photo.album) s += albumRule(cl, photo);
+  else if (photo) s += `- いま写真が届いた（最後のユーザーの発言に、画像として付いている）。${g ? 'この写真を見られるのは、いま通話に出ている子だけ。' : ''}写真は必ず届いているので、「届いていない」「見えない」とは言わない。暗い・ぼやけている・何が写っているか分かりにくいときは、「暗くてよく見えないけど、〜かな？」のように、見えたままを正直に言う。photo_desc に、写っているものを20〜40字で書く（記録用。見たままを短く。暗くて分からなければ「暗くてよく分からない写真」）。\n`;
   return s + (cl.video && faceRule ? faceRule : '');
 }
 function callFaceRule(faces) {
@@ -3109,7 +3121,7 @@ ${cl.transcript.length ? '' : cl.dir === 'in' ? '\n# 今回\nユーザーが電�
 出力は {"messages": ["言葉1", "言葉2"], "hangup": false${wake ? ', "wake": ""' : ''}} の形のJSON（予定の欄があれば "reminders" も）のみ。`;
 }
 async function callReply(env, cl, c, check = '', photo = null) {
-  if (cl.ura) return uraCallReply(env, cl, c, check);
+  if (cl.ura) return uraCallReply(env, cl, c, check, photo);
   const lastMe = [...cl.transcript].reverse().find((m) => m.who === 'me');
   const userTurn = !check && phoneChar(c) && lastMe && cl.transcript[cl.transcript.length - 1] === lastMe; // あなたが話した直後の返事（第74版：合図の言葉で絞らず、毎回 AI が意味で判断する）
   const wake = !!userTurn;
@@ -3151,15 +3163,16 @@ function callTurns(cl, check) {
   if (!turns.length || turns[turns.length - 1].role !== 'user') turns.push({ role: 'user', parts: [{ text: check ? '（ユーザーは何も言わない）' : cl.transcript.length ? '（少し黙っている）' : cl.dir === 'in' ? '（電話に出た）' : '（着信）' }] });
   return turns;
 }
-async function uraCallReply(env, cl, c, check = '') { // 裏の1対1の電話（第70版）
+async function uraCallReply(env, cl, c, check = '', photo = null) { // 裏の1対1の電話（第70版）。第96版：アルバムの写真（photo.album）も見る
   const now = Date.now(), talk = await callTalk(env, c, 16, true);
   const wb = await worldBlock(env, c.prompt + '\n' + (c.uraCharPrompt || '') + '\n' + (c.uraScene || '') + '\n' + cl.transcript.slice(-20).map((m) => m.text).join('\n'));
-  const r = await callAIObj(env, 'ura', wb + buildUraCallSystem(c, cl, talk, now, check) + await omoteMemBlock(env, [c]), callTurns(cl, check), CALL_SCHEMA, 'call_reply');
+  const turns = callTurns(cl, check); addPhotoPart(turns, photo);
+  const r = await callAIObj(env, 'ura', wb + buildUraCallSystem(c, cl, talk, now, check) + await omoteMemBlock(env, [c]) + videoRule(cl, photo, ''), turns, photoSchema(CALL_SCHEMA, photo), 'call_reply');
   const lines = (Array.isArray(r && r.messages) ? r.messages : []).map((t) => String(t || '').replace(/^\s*[＊*].*$/gm, '').replace(/^「([\s\S]*)」$/, '$1').trim()).filter(Boolean).slice(0, 3);
   if (!lines.length) throw new Error('返答が空でした');
   if (looksRefused(lines)) throw new AiRefused();
   const hangup = !cl.sleep && check !== 'ask' && (!!(r && r.hangup) || (cl.answeredAt && now - cl.answeredAt > CALL_MAX_MS + 3 * MIN)); // 第93版：確かめているときは切らない
-  return { lines: check === 'ask' ? lines.slice(0, 1) : lines, hangup };
+  return { lines: check === 'ask' ? lines.slice(0, 1) : lines, hangup, ...(photo ? { photoDesc: String((r && r.photo_desc) || '') } : {}) };
 }
 const CALL_SUM_SCHEMA = MEET_SUM_SCHEMA;
 // 寝落ち通話（第66版・表の1対1と表のグループ通話だけ）：cl.sleep。cl.nokeep＝記憶を引き継がない（この通話のことは、まとめ・記憶・会話の文字に残さない。これまでの記憶は使う）
@@ -3733,7 +3746,7 @@ ${activityText(state, now, c.id)}${mem ? `\n### ${c.name}が覚えているユ�
   if (!g.ura && cl.video) for (const c of ms) { const f = await facesOf(env, c.id, 'omote'); if (f) faces[c.id] = f; }
   const fr = Object.keys(faces).length ? `- ビデオ通話でみんなの顔が見えているので、各セリフの text の先頭に、そのときの表情を《表情名》の形で1つ付ける（例：《通常》もしもし）。《》は言葉には含めない（読み上げない）。表情名は、その子の次の中から、セリフの気持ちに一番合うものを選ぶ：\n${ms.filter((c) => faces[c.id]).map((c) => `  - ${gcName(c, g)}：${faceList(faces[c.id])}`).join('\n')}\n` : '';
   const base = rbs.length ? GCALL_RAMBLE_SCHEMA : GCALL_SCHEMA;
-  const r = await callAIObj(env, g.ura ? 'ura' : 'omote', wb + sys + (rbs.length ? rambleRules(g, rbs, rlog) : '') + videoRule(cl, photo, fr) + sleepRules(cl, check, true), turns, g.ura ? base : videoSchema(base, !!photo), 'group_call_reply');
+  const r = await callAIObj(env, g.ura ? 'ura' : 'omote', wb + sys + (rbs.length ? rambleRules(g, rbs, rlog) : '') + videoRule(cl, photo, fr) + sleepRules(cl, check, true), turns, g.ura ? photoSchema(base, photo) : videoSchema(base, !!photo), 'group_call_reply');
   let lines = [];
   for (const x of (r && Array.isArray(r.lines) ? r.lines : [])) {
     const c = findSpeaker(ms, x && x.speaker);

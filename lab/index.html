@@ -1176,7 +1176,7 @@ body.ura #list.tlMode{background:#efe9f0}
   <div id="cvMode" hidden title="押すと、やめられます"></div>
   <div id="cvSub"></div>
   <div id="cvInput" hidden>
-    <div class="cvModes"><button id="cvModeText">⌨ 文字</button><button id="cvModeMic">🎤 声</button><button id="cvHfBtn">🎧 オート OFF</button><button id="cvSceneBtn">📝 状況</button><button id="cvGameBtn">🎲 遊ぶ</button><button id="cvRmbBtn" hidden>🗣 しゃべり続ける</button><button id="cvCamBtn" hidden>📹 カメラ OFF</button><button id="cvAuto" hidden>💬 勝手に話す</button></div>
+    <div class="cvModes"><button id="cvModeText">⌨ 文字</button><button id="cvModeMic">🎤 声</button><button id="cvHfBtn">🎧 オート OFF</button><button id="cvSceneBtn">📝 状況</button><button id="cvGameBtn">🎲 遊ぶ</button><button id="cvRmbBtn" hidden>🗣 しゃべり続ける</button><button id="cvAlbumBtn" hidden>🖼 写真</button><input type="file" id="cvAlbumIn" accept="image/*" hidden><button id="cvCamBtn" hidden>📹 カメラ OFF</button><button id="cvAuto" hidden>💬 勝手に話す</button></div>
     <div id="cvSceneRow" hidden><textarea id="cvSceneText" maxlength="400" placeholder="今の状況（例：急に雨が降ってきた／二人とも布団の中）。通話が終わるまでずっと効きます"></textarea><div class="cvSceneBtns"><button id="cvSceneX">閉じる</button><button id="cvSceneClear">消す</button><button id="cvSceneSend">決める</button></div></div>
     <div id="cvTextRow"><input type="text" id="cvText" placeholder="話しかける" autocomplete="off"><button id="cvSend">送る</button></div>
     <div id="cvMicRow" hidden><button id="cvMic">🎤 話す</button><button id="cvMicX" class="off">✕ やめる</button><div id="cvHeard"></div></div>
@@ -1193,7 +1193,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第95版（2026-12-05 13:10:00 更新・通話の確かめはキャラが話し終わってから3分・通話中に［🗣 しゃべり続ける］）' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第96版（2026-12-06 22:30:00 更新・通話中の［🖼 写真］：アルバムの写真を見せて感想をもらう（表・裏すべて））' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -4570,6 +4570,7 @@ setInterval(() => { // 口パク（話している子の声が鳴っているあ
 }, 110);
 function renderCamBtn() {
   const cur = CALL.cur, b = $('cvCamBtn');
+  $('cvAlbumBtn').hidden = !(cur && CALL.screenMode === 'active'); // 第96版：アルバムの写真はすべての通話で
   b.hidden = !(cur && !cur.ura && camOK() && CALL.screenMode === 'active');
   b.textContent = cur && cur.video ? '📹 カメラ ON' : '📹 カメラ OFF';
   b.classList.toggle('on', !!(cur && cur.video));
@@ -4639,6 +4640,44 @@ async function shoot() {
   catch (e) { d = await photoRecover(cur, pid, e); if (!d) { cur.busy = false; setStat('通話中'); photoFailNote(e); hfSoon(500); return; } }
   try { await callAfterSay(cur, d); } catch (e) { cur.busy = false; setStat('通話中'); toast(e.message); hfSoon(500); }
 }
+// ---- 第96版：［🖼 写真］アルバム（カメラロール）にある、前に撮った写真を選んで見せ、感想をもらう（表・裏、1対1・グループ。カメラはオンにしない）。
+// 写真はどこにも残さない（字幕に小さく出すだけ。トークにも残らない）。送り方・あとで受け取るしくみはシャッターと同じ（album:true）
+$('cvAlbumBtn').onclick = () => { const cur = CALL.cur; if (!(cur && cur.answeredAt && !cur.ending)) return; $('cvAlbumIn').value = ''; $('cvAlbumIn').click(); };
+$('cvAlbumIn').onchange = async () => {
+  const f = $('cvAlbumIn').files && $('cvAlbumIn').files[0]; $('cvAlbumIn').value = '';
+  const cur = CALL.cur; if (!f || !(cur && cur.answeredAt && !cur.ending)) return;
+  let shot;
+  try { shot = await albumShrink(f); } catch (e) { toast('写真を読み込めませんでした：' + e.message); logDiag('アルバムの写真：' + e.message); return; }
+  sendCallPhoto(cur, shot, true);
+};
+async function albumShrink(file) { // 長い辺768px・JPEG 0.72（シャッターと同じ）
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('この形式の写真は開けません')); im.src = url; });
+    const w0 = img.naturalWidth, h0 = img.naturalHeight; if (!w0 || !h0) throw new Error('大きさが分かりません');
+    const k = Math.min(1, 768 / Math.max(w0, h0)), cv = document.createElement('canvas');
+    cv.width = Math.round(w0 * k); cv.height = Math.round(h0 * k);
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    return { url: cv.toDataURL('image/jpeg', 0.72), w: cv.width, h: cv.height };
+  } finally { URL.revokeObjectURL(url); }
+}
+async function sendCallPhoto(cur, shot, album) {
+  const photo = shot.url, pid = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  logDiag(`${album ? 'アルバムの写真' : 'ビデオ通話'}：写真 ${shot.w}×${shot.h}・約${Math.round(photo.length * 0.75 / 1024)}KB`);
+  const box = $('cvSub');
+  box.insertAdjacentHTML('beforeend', `<div class="me photo"><b>あなた：</b>${album ? '🖼 前に撮った写真を見せました' : '📸 写真を見せました'}<img src="${photo}" alt=""></div>`); // 字幕にだけ小さく（残さない）
+  box.scrollTop = box.scrollHeight;
+  sleepUser(cur); hfStop();
+  for (let i = 0; cur.busy && i < 200 && CALL.cur === cur; i++) await sleep(300);
+  if (CALL.cur !== cur || cur.ending) return;
+  stopVoice();
+  if (cur.group) { gcTalking(''); gcAsk('', undefined, photo, pid, album ? { album: true } : undefined); return; }
+  cur.busy = true; setStat('…');
+  let d;
+  try { d = await api('POST', '/call/say', { id: cur.id, photo, pid, video: !!cur.video, ...(album ? { album: true } : {}) }); }
+  catch (e) { d = await photoRecover(cur, pid, e); if (!d) { cur.busy = false; setStat('通話中'); photoFailNote(e, album); hfSoon(500); return; } }
+  try { await callAfterSay(cur, d); } catch (e) { cur.busy = false; setStat('通話中'); toast(e.message); hfSoon(500); }
+}
 async function photoRecover(cur, pid, e) { // 第85版：通信が切れて返事を受け取れなかった：サーバーは最後まで作るので、できあがるまで取りに行く（40秒まで）
   if (!/つながりません/.test(e.message)) return null; // サーバーがはっきり断った（形がちがう・AI の失敗）ときは取りに行かない
   logDiag('ビデオ通話：写真の返事を受け取れなかった（' + e.message + '）→ サーバーに取りに行く');
@@ -4653,9 +4692,9 @@ async function photoRecover(cur, pid, e) { // 第85版：通信が切れて返�
   }
   return null;
 }
-function photoFailNote(e) { // 第84版：届かなかったことを字幕にも出す（サーバーは見せたことを取り消すので、もう一度押せばよい）
+function photoFailNote(e, album) { // 第84版：届かなかったことを字幕にも出す（サーバーは見せたことを取り消すので、もう一度押せばよい）
   toast('写真を見せられませんでした：' + e.message, 5000);
-  subLine('scene', '📸 写真は届きませんでした（もう一度シャッターを押してください）');
+  subLine('scene', album ? '🖼 写真は届きませんでした（もう一度［🖼 写真］から選んでください）' : '📸 写真は届きませんでした（もう一度シャッターを押してください）');
 }
 function grabFrame(v) { // 長い辺768px・JPEG 0.72（第85版で小さく：送る時間とサーバーの計算を減らす）。明るさも測る（真っ黒＝カメラが止まっているかも）
   const k = Math.min(1, 768 / Math.max(v.videoWidth, v.videoHeight)), cv = document.createElement('canvas');

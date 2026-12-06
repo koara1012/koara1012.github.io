@@ -141,6 +141,22 @@ await page.click('#gcPickBox [data-pk="0"]');
 await page.waitForFunction(() => rmbIds(CALL.cur).length === 0, null, { timeout: 15000 }).catch(() => {});
 ok(await page.evaluate(() => rmbIds(CALL.cur).length === 0 && !$('cvRmbBtn').classList.contains('on')), 'turned off');
 await page.evaluate(() => endGroupCall()); await page.waitForTimeout(500);
+
+// 第96版：［🖼 写真］（裏の1対1でアルバムの写真）
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMAAAA0IAQH0b2zZAAAAAElFTkSuQmCC', 'base64');
+await page.evaluate((id) => openChat(id, 'ura'), a.id); await page.waitForTimeout(300);
+await page.evaluate((id) => startOutgoing(charById(id), true, { ura: true }), a.id);
+await page.waitForFunction(() => CALL.cur && CALL.cur.answeredAt && !CALL.cur.busy, null, { timeout: 30000 });
+ok(await page.evaluate(() => !$('cvAlbumBtn').hidden && $('cvCamBtn').hidden), '🖼 shown in ura call (camera is not)');
+const nPic = SYS.length;
+await page.setInputFiles('#cvAlbumIn', { name: 'a.png', mimeType: 'image/png', buffer: PNG });
+await page.waitForFunction((n) => !CALL.cur.busy && document.querySelector('#cvSub .me.photo'), nPic, { timeout: 20000 }).catch(() => {});
+await page.waitForTimeout(800);
+ok(SYS.slice(nPic).some((x) => x.includes('アルバム')), 'album photo sent to the AI');
+ok(await page.evaluate(() => /前に撮った写真を見せました/.test($('cvSub').textContent) && !CALL.cur.video), 'subtitle shows it, camera stays off');
+await page.evaluate(() => endCall('me')); await page.waitForTimeout(800);
+const talk = (await wapi('GET', '/sync?since=0')).messages.filter((m) => m.charId === a.id + '#ura');
+ok(!JSON.stringify(talk).includes('base64') && !talk.some((m) => m.kind === 'image' || m.image), 'photo not left in the talk');
 await browser.close();
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
 process.exit(fails ? 1 : 0);

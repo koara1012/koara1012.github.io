@@ -14,14 +14,15 @@ globalThis.fetch = async (u, i) => {
   const body = JSON.parse(i.body); const grok = u.includes('x.ai');
   const sys = grok ? body.messages[0].content : body.systemInstruction.parts[0].text, sch = JSON.stringify(grok ? body.response_format : body.generationConfig.responseSchema);
   const user = grok ? body.messages.slice(1).map((x) => typeof x.content === 'string' ? x.content : '').join('\n') : body.contents.map((c) => c.parts.map((p) => p.text || '').join('|')).join('\n');
-  ai.push({ sys, sch, user, grok });
+  const img = JSON.stringify(grok ? body.messages : body.contents).match(/"type":"image_url"|inlineData/g) || [];
+  ai.push({ sys, sch, user, grok, imgs: img.length, raw: grok ? JSON.stringify(body.messages) : JSON.stringify(body.contents) });
   let out;
-  if (sch.includes('wait_user')) out = { lines: G.lines, wait_user: false, ...(sch.includes('ramble') ? { ramble: G.ramble } : {}) };
+  if (sch.includes('wait_user')) out = { lines: G.lines, wait_user: false, ...(sch.includes('photo_desc') ? { photo_desc: '猫の寝顔' } : {}), ...(sch.includes('ask_photo') ? { ask_photo: false } : {}), ...(sch.includes('ramble') ? { ramble: G.ramble } : {}) };
   else if (sch.includes('"ramble"')) out = { ramble: ['次はタコの心臓の話なんだけど', '三つあるんだよ'] };
   else if (sch.includes('"members"')) out = { members: [] };
   else if (sch.includes('leave_voicemail')) out = { leave_voicemail: false, voicemail: '', send_line: false, line: '' };
   else if (sch.includes('"after"')) out = { answer: true, reason: '', after: 'none', line: '' };
-  else if (sch.includes('"hangup"')) out = { messages: ['……うん、そうなんだ。'], hangup: false, ...(sch.includes('"wake"') ? { wake: '' } : {}), ...(sch.includes('reminders') ? { reminders: [] } : {}) };
+  else if (sch.includes('"hangup"')) out = { messages: ['……うん、そうなんだ。'], hangup: false, ...(sch.includes('photo_desc') ? { photo_desc: '夕焼けの海' } : {}), ...(sch.includes('ask_photo') ? { ask_photo: false } : {}), ...(sch.includes('"wake"') ? { wake: '' } : {}), ...(sch.includes('reminders') ? { reminders: [] } : {}) };
   else if (sch.includes('"summary"')) out = { summary: '雨宿りしながら話した。' };
   else out = { messages: ['うん'] };
   return new Response(JSON.stringify(grok ? { choices: [{ message: { content: JSON.stringify(out) } }] } : { candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] }));
@@ -142,5 +143,42 @@ ok(!grp().sys.includes('# しゃべり続ける子'), 'rule gone after off');
 let e400 = 0; try { await call('POST', '/gcall/rambleset', { id: gid, who: 'nobody', on: true }); } catch (x) { e400 = x.status; }
 ok(e400 === 400, 'not a member → 400');
 await call('POST', '/gcall/end', { id: gid });
+
+// ---- 第96版：通話中の［🖼 写真］（アルバムの写真）：表・裏、1対1・グループ。カメラはオンにしない。写真は残さない
+const PIC = 'data:image/jpeg;base64,' + Buffer.alloc(3000, 7).toString('base64');
+for (const ura of [false, true]) {
+  r = await call('POST', '/call/start', { charId: a.id, ...(ura ? { ura: true } : {}) });
+  r = await call('POST', '/call/connect', { id: r.call.id });
+  const pidA = r.call.id;
+  d = await call('POST', '/call/say', { id: pidA, photo: PIC, pid: 'p1', album: true });
+  const q = hang();
+  ok(d.lines.length && q.imgs === 1 && q.sys.includes('アルバム') && q.sys.includes('前に撮ったもの') && q.raw.includes('アルバムから選んで見せた'), (ura ? 'ura' : 'omote') + ' 1:1: album photo reaches the AI');
+  ok(q.grok === ura && q.sch.includes('photo_desc'), (ura ? 'ura' : 'omote') + ' 1:1: photo_desc asked');
+  await call('POST', '/call/say', { id: pidA, text: 'どう？' });
+  ok(hang().imgs === 0, 'image only on that turn');
+  const cv = await call('GET', '/sync?since=0');
+  ai.length = 0;
+  m = (await call('POST', '/call/end', { id: pidA })).message;
+  const sumq = ai.find((x) => x.sch.includes('"summary"'));
+  ok(sumq && sumq.user.includes('アルバムの写真を見せた：夕焼けの海') && sumq.imgs === 0 && !JSON.stringify(m).includes('base64') && m.meta.photos === 1, (ura ? 'ura' : 'omote') + ': summary gets text only, no image kept');
+}
+// 裏でシャッター（album なし）の写真は、今までどおり見せない
+r = await call('POST', '/call/start', { charId: a.id, ura: true }); r = await call('POST', '/call/connect', { id: r.call.id });
+await call('POST', '/call/say', { id: r.call.id, photo: PIC, pid: 'p2' });
+ok(hang().imgs === 0, 'ura camera photo still ignored');
+await call('POST', '/call/end', { id: r.call.id });
+// 表の1対1：カメラはオンにならない
+r = await call('POST', '/call/start', { charId: a.id }); r = await call('POST', '/call/connect', { id: r.call.id });
+await call('POST', '/call/say', { id: r.call.id, photo: PIC, pid: 'p3', album: true });
+await call('POST', '/call/say', { id: r.call.id, text: 'ね' });
+ok(hang().sys.includes('カメラはオフ'), 'album photo does not turn the camera on');
+await call('POST', '/call/end', { id: r.call.id });
+// 裏のグループ通話
+r = await call('POST', '/gcall/start', { groupId: g.id, test: true }); r = await call('POST', '/gcall/connect', { id: r.call.id });
+d = await call('POST', '/gcall/say', { id: r.call.id, photo: PIC, pid: 'p4', album: true });
+ok(grp().imgs === 1 && grp().grok && grp().sys.includes('アルバム') && grp().sch.includes('photo_desc'), 'ura group call: album photo');
+ai.length = 0;
+m = (await call('POST', '/gcall/end', { id: r.call.id })).message;
+ok(ai.some((x) => x.sch.includes('"summary"') && x.user.includes('アルバムの写真を見せた：猫の寝顔')) && !JSON.stringify(m).includes('base64'), 'ura group: summary gets text only');
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
 process.exit(fails ? 1 : 0);

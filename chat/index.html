@@ -1193,7 +1193,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第96版（2026-12-06 22:30:00 更新・通話中の［🖼 写真］：アルバムの写真を見せて感想をもらう（表・裏すべて））' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第97版（2026-12-06 22:40:00 更新・通話中の［🖼 写真］にひとこと添えられる）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -4648,8 +4648,20 @@ $('cvAlbumIn').onchange = async () => {
   const cur = CALL.cur; if (!f || !(cur && cur.answeredAt && !cur.ending)) return;
   let shot;
   try { shot = await albumShrink(f); } catch (e) { toast('写真を読み込めませんでした：' + e.message); logDiag('アルバムの写真：' + e.message); return; }
-  sendCallPhoto(cur, shot, true);
+  albumSheet(shot, (comment) => { if (CALL.cur === cur && !cur.ending) sendCallPhoto(cur, shot, true, comment); });
 };
+function albumSheet(shot, cb) { // 第97版：写真を選んだら、ひとこと添える（なくてもよい）→［送る］
+  $('gcPickBox').innerHTML = `<div class="t">🖼 この写真を見せる</div><img src="${shot.url}" alt="" style="display:block;max-width:100%;max-height:38vh;margin:0 auto;border-radius:10px;object-fit:contain">
+    <input class="stIn" id="albumCm" maxlength="300" placeholder="ひとこと（なくても大丈夫）" autocomplete="off">
+    <button data-al="send" style="background:#3a6fd8">📨 送る</button><button class="x" data-al="x">やめる</button>`;
+  $('gcPick').classList.add('on');
+  $('gcPick').onclick = (e) => {
+    const b = e.target.closest('[data-al]');
+    if (!b && e.target.id !== 'gcPick') return;
+    $('gcPick').classList.remove('on');
+    if (b && b.dataset.al === 'send') cb($('albumCm').value.replace(/\s+/g, ' ').trim().slice(0, 300));
+  };
+}
 async function albumShrink(file) { // 長い辺768px・JPEG 0.72（シャッターと同じ）
   const url = URL.createObjectURL(file);
   try {
@@ -4661,20 +4673,20 @@ async function albumShrink(file) { // 長い辺768px・JPEG 0.72（シャッタ�
     return { url: cv.toDataURL('image/jpeg', 0.72), w: cv.width, h: cv.height };
   } finally { URL.revokeObjectURL(url); }
 }
-async function sendCallPhoto(cur, shot, album) {
+async function sendCallPhoto(cur, shot, album, comment = '') {
   const photo = shot.url, pid = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   logDiag(`${album ? 'アルバムの写真' : 'ビデオ通話'}：写真 ${shot.w}×${shot.h}・約${Math.round(photo.length * 0.75 / 1024)}KB`);
   const box = $('cvSub');
-  box.insertAdjacentHTML('beforeend', `<div class="me photo"><b>あなた：</b>${album ? '🖼 前に撮った写真を見せました' : '📸 写真を見せました'}<img src="${photo}" alt=""></div>`); // 字幕にだけ小さく（残さない）
+  box.insertAdjacentHTML('beforeend', `<div class="me photo"><b>あなた：</b>${album ? '🖼 前に撮った写真を見せました' : '📸 写真を見せました'}${comment ? `「${esc(comment)}」` : ''}<img src="${photo}" alt=""></div>`); // 字幕にだけ小さく（残さない）
   box.scrollTop = box.scrollHeight;
   sleepUser(cur); hfStop();
   for (let i = 0; cur.busy && i < 200 && CALL.cur === cur; i++) await sleep(300);
   if (CALL.cur !== cur || cur.ending) return;
   stopVoice();
-  if (cur.group) { gcTalking(''); gcAsk('', undefined, photo, pid, album ? { album: true } : undefined); return; }
+  if (cur.group) { gcTalking(''); gcAsk(comment || '', undefined, photo, pid, album ? { album: true } : undefined); return; }
   cur.busy = true; setStat('…');
   let d;
-  try { d = await api('POST', '/call/say', { id: cur.id, photo, pid, video: !!cur.video, ...(album ? { album: true } : {}) }); }
+  try { d = await api('POST', '/call/say', { id: cur.id, photo, pid, video: !!cur.video, ...(album ? { album: true } : {}), ...(comment ? { text: comment } : {}) }); }
   catch (e) { d = await photoRecover(cur, pid, e); if (!d) { cur.busy = false; setStat('通話中'); photoFailNote(e, album); hfSoon(500); return; } }
   try { await callAfterSay(cur, d); } catch (e) { cur.busy = false; setStat('通話中'); toast(e.message); hfSoon(500); }
 }

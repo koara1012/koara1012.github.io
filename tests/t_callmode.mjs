@@ -180,5 +180,22 @@ ok(grp().imgs === 1 && grp().grok && grp().sys.includes('アルバム') && grp()
 ai.length = 0;
 m = (await call('POST', '/gcall/end', { id: r.call.id })).message;
 ok(ai.some((x) => x.sch.includes('"summary"') && x.user.includes('アルバムの写真を見せた：猫の寝顔')) && !JSON.stringify(m).includes('base64'), 'ura group: summary gets text only');
+
+// ---- 第97版：アルバムの写真に、ひとこと添える
+for (const ura of [false, true]) {
+  r = await call('POST', '/call/start', { charId: a.id, ...(ura ? { ura: true } : {}) }); r = await call('POST', '/call/connect', { id: r.call.id });
+  await call('POST', '/call/say', { id: r.call.id, photo: PIC, pid: 'c1', album: true, text: '去年の旅行で撮ったんだ' });
+  const q = hang();
+  ok(q.imgs === 1 && q.raw.indexOf('アルバムから、前に撮った写真を選んで見せた') < q.raw.indexOf('去年の旅行で撮ったんだ') && q.sys.includes('ひとこと添えていたら'), (ura ? 'ura' : 'omote') + ': comment goes with the photo');
+  await call('POST', '/call/end', { id: r.call.id });
+}
+r = await call('POST', '/call/start', { charId: a.id }); r = await call('POST', '/call/connect', { id: r.call.id });
+await call('POST', '/call/say', { id: r.call.id, photo: PIC, pid: 'c2', text: 'カメラの写真にはひとことは付けない', video: true });
+ok(!hang().raw.includes('カメラの写真にはひとことは付けない'), 'camera shutter photo ignores text (as before)');
+await call('POST', '/call/end', { id: r.call.id });
+r = await call('POST', '/gcall/start', { groupId: g.id, test: true }); r = await call('POST', '/gcall/connect', { id: r.call.id });
+await call('POST', '/gcall/say', { id: r.call.id, photo: PIC, pid: 'c3', album: true, text: 'みんな見て' });
+ok(grp().imgs === 1 && grp().raw.includes('みんな見て'), 'group: comment goes with the photo');
+await call('POST', '/gcall/end', { id: r.call.id });
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
 process.exit(fails ? 1 : 0);

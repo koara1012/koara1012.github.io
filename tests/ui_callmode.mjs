@@ -150,9 +150,13 @@ await page.waitForFunction(() => CALL.cur && CALL.cur.answeredAt && !CALL.cur.bu
 ok(await page.evaluate(() => !$('cvAlbumBtn').hidden && $('cvCamBtn').hidden), '🖼 shown in ura call (camera is not)');
 const nPic = SYS.length;
 await page.setInputFiles('#cvAlbumIn', { name: 'a.png', mimeType: 'image/png', buffer: PNG });
+await page.waitForFunction(() => $('gcPick').classList.contains('on') && !!$('albumCm'), null, { timeout: 5000 }).catch(() => {});
+ok(await page.evaluate(() => !!$('albumCm') && !!document.querySelector('#gcPickBox img')), 'preview + comment box after choosing');
+await page.fill('#albumCm', '去年の夏に撮ったんだ'); await page.click('#gcPickBox [data-al="send"]');
 await page.waitForFunction((n) => !CALL.cur.busy && document.querySelector('#cvSub .me.photo'), nPic, { timeout: 20000 }).catch(() => {});
 await page.waitForTimeout(800);
 ok(SYS.slice(nPic).some((x) => x.includes('アルバム')), 'album photo sent to the AI');
+ok(await page.evaluate(() => /去年の夏に撮ったんだ/.test($('cvSub').textContent)), 'comment shown in subtitles');
 ok(await page.evaluate(() => /前に撮った写真を見せました/.test($('cvSub').textContent) && !CALL.cur.video), 'subtitle shows it, camera stays off');
 await page.evaluate(() => endCall('me')); await page.waitForTimeout(800);
 const talk = (await wapi('GET', '/sync?since=0')).messages.filter((m) => m.charId === a.id + '#ura');

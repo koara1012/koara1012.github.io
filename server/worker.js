@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第96版（2026-12-06 22:30:00 更新・通話中の［🖼 写真］：アルバムの写真を見せて感想をもらう（表・裏すべて））';
+const VERSION = '第97版（2026-12-06 22:40:00 更新・通話中の［🖼 写真］にひとこと添えられる）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -594,8 +594,8 @@ async function route(key, url, body, env, ctx, req) {
       callVideoIn(cl, body); // ビデオ通話（第83版）
       const sc = callModeIn(cl, body) || callSceneIn(cl, body); // ［📝状況］（第81版）・［🎲 遊ぶ］・勉強会（第91版）
       const ph = sc ? null : callPhotoIn(cl, body); // 写真（第83版）
-      const text = sc || ph ? '' : String(body.text || '').trim().slice(0, 2000);
-      if (text) cl.transcript.push({ who: 'me', text, at: Date.now() });
+      const text = sc || (ph && !ph.album) ? '' : String(body.text || '').trim().slice(0, 2000); // 第97版：アルバムの写真には、ひとこと添えられる
+      if (text) cl.transcript.push({ who: 'me', text, at: Date.now(), ...(ph ? { withPhoto: true } : {}) });
       cl.lastAt = Date.now();
       await putCall(env, cl);
       if (sc === 'clear') return json({ lines: [], scene: '' });
@@ -829,8 +829,8 @@ async function route(key, url, body, env, ctx, req) {
       callVideoIn(cl, body); // ビデオ通話（第83版・表だけ）
       const sc = callModeIn(cl, body) || callSceneIn(cl, body); // ［📝状況］（第81版）・［🎲 遊ぶ］・勉強会（第91版）
       const ph = sc ? null : callPhotoIn(cl, body); // 写真（第83版）
-      const text = sc || ph ? '' : String(body.text || '').trim().slice(0, 2000);
-      if (text) cl.transcript.push({ who: 'me', text, at: Date.now() });
+      const text = sc || (ph && !ph.album) ? '' : String(body.text || '').trim().slice(0, 2000); // 第97版：アルバムの写真には、ひとこと添えられる
+      if (text) cl.transcript.push({ who: 'me', text, at: Date.now(), ...(ph ? { withPhoto: true } : {}) });
       cl.lastAt = Date.now();
       if (cl.transcript.length > 400) cl.transcript = cl.transcript.slice(-300);
       await putCall(env, cl);
@@ -3064,13 +3064,13 @@ function addPhotoPart(turns, photo) { // 第84版：画像の前に「添付し�
 }
 async function photoFailed(env, id, why) { // 第84版：写真の番の返事を作れなかった：写真を見せたことを取り消す（あとの番で「写真を見せたのに届いていない」と思わせない）
   const now = await kvGet(env, 'call:' + id, null);
-  if (now) { const i = now.transcript.map(isPhotoMsg).lastIndexOf(true); if (i >= 0) { now.transcript.splice(i, 1); now.photos = Math.max(0, (now.photos || 1) - 1); await putCall(env, now); } }
+  if (now) { const i = now.transcript.map(isPhotoMsg).lastIndexOf(true); if (i >= 0) { now.transcript.splice(i, now.transcript[i + 1] && now.transcript[i + 1].withPhoto ? 2 : 1); /* 第97版：添えたひとことも取り消す */ now.photos = Math.max(0, (now.photos || 1) - 1); await putCall(env, now); } }
   await log(env, `ビデオ通話の写真：返事を作れませんでした（${String(why || '').slice(0, 160)}）`);
 }
 const PHOTO_KB = (photo) => Math.round(((photo && photo.data) || '').length * 0.75 / 1024);
 function albumRule(cl, photo) { // 第96版：アルバムの写真が届いた番
   const g = !!cl.group;
-  return `\n# 写真を見せてもらった（最優先）\n- いま、ユーザーがアルバム（スマホに保存してある写真）から、前に撮った写真を1枚選んで見せてくれた（最後のユーザーの発言に、画像として付いている）。今その場の様子ではなく、前に撮ったもの。${g ? 'この写真を見られるのは、いま通話に出ている子だけ。' : ''}写真は必ず届いているので、「届いていない」「見えない」とは言わない。\n- 写っているものをよく見て、${g ? 'みんなが' : ''}キャラクターらしく感想を言う（見えたものを具体的に。写っていないものは言わない。よく分からないところや、いつ・どこで撮ったかは、たずねてよい）。\n- photo_desc に、写っているものを短く書く（記録用・40字以内。人の顔や名前は書かない）。\n`;
+  return `\n# 写真を見せてもらった（最優先）\n- いま、ユーザーがアルバム（スマホに保存してある写真）から、前に撮った写真を1枚選んで見せてくれた（最後のユーザーの発言に、画像として付いている）。今その場の様子ではなく、前に撮ったもの。${g ? 'この写真を見られるのは、いま通話に出ている子だけ。' : ''}写真は必ず届いているので、「届いていない」「見えない」とは言わない。\n- ユーザーが写真といっしょに、ひとこと添えていたら（写真のすぐあとの発言）、それにもちゃんと答える。\n- 写っているものをよく見て、${g ? 'みんなが' : ''}キャラクターらしく感想を言う（見えたものを具体的に。写っていないものは言わない。よく分からないところや、いつ・どこで撮ったかは、たずねてよい）。\n- photo_desc に、写っているものを短く書く（記録用・40字以内。人の顔や名前は書かない）。\n`;
 }
 const photoSchema = (base, photo) => (photo ? { type: 'object', properties: { ...base.properties, photo_desc: { type: 'string' } }, required: [...Object.keys(base.properties), 'photo_desc'], additionalProperties: false } : base);
 function videoRule(cl, photo, faceRule) {

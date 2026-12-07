@@ -357,13 +357,15 @@ body.rotmode #rotwrap{transform:var(--RT)}
 <script>
 'use strict';
 /* ====== 版 ====== */
-const VERSION = { no: 29, at: '2026-12-02 01:30:00' };
+const VERSION = { no: 30, at: '2026-12-07 12:30:00' };
 const VERSION_TEXT = `${/\/lab\//.test(location.pathname) ? '試作・' : ''}統合 第${VERSION.no}回（${VERSION.at} 更新・akari.html 第6回がもと）`;
 
 /* ====== 改善ログ（他のAIへの引き継ぎ用）======
    改善のたびに「## 第〜回」を先頭側へ追記し、概要も最新に保つ */
 const DEV_LOG = `# 朱里ノベル 統合の試作（lab/novel.html） 改善ログ
 ※ 本番 akari.html 第6回をもとにした試作。保存先は本番と分けている（localStorage lab.settings / lab.logs、IndexedDB akariLab）。
+## 統合 第30回（2026-12-07 12:30:00）
+- 不具合：「バックアップから復元」で、合言葉を入れずに書き出したファイルを読むと、LINE風アプリのサーバーの合言葉（と読み上げの合言葉）が空になり、LINE風アプリの合言葉まで消していた（S を置き換えたあと saveS → syncLineCfg(true) で chat.cfg に空の合言葉を書いていた）。予備の iPhone に復元したら「裏トークを読み込めませんでした（401）」。→ ファイルに無い apiKey・geminiKey・srvUrl・srvToken・ttsUrl・ttsKey は、この iPhone のものを残す。
 ## 統合 第29回（2026-12-02 01:30:00・LINE風 第90版）
 - 右上のボタンの下に［選択肢］［📖勉強会］［4択］を追加（トークごとに覚える：room.choice・room.study={subject,four}）。
 - 選択肢モード：返事を見せ終わったら、あなたが次に言う・することの候補を4つ出し、選ぶとそのまま送る（打ち込み・🎤なし）。表・裏・ふつう・LINE参照のどれでも。候補はサーバー POST /novel/choices（保存しない）。［ほかの選択肢］で作り直し。
@@ -2372,6 +2374,7 @@ $('#fBak').addEventListener('change', async e => {
     if (!confirm(`${data.exportedAt ? new Date(data.exportedAt).toLocaleString('ja-JP') : ''} のバックアップで、今のデータを置き換えますか？`)){ log('info', '復元：やめました'); toast('復元をやめました', false, 3000); return; }
     toast('復元しています…（画像が多いと少しかかります）', false, 20000);
     const key = S.apiKey;
+    const mine = {}; for (const k of ['apiKey','geminiKey','srvUrl','srvToken','ttsUrl','ttsKey']) mine[k] = S[k];   // 統合 第30回：ファイルに入っていない合言葉・URLは、この iPhone のものを残す
     if (data.schema >= 3){
       if (data.files) for (const [id, r] of Object.entries(data.files)) await idb.set('img:' + id, { name:r.name, type:r.type, buf:unb64(r.b64) });
       for (const r of ROOMS) try{ await idb.del('hist:' + r.id); }catch(err){}
@@ -2385,7 +2388,9 @@ $('#fBak').addEventListener('change', async e => {
       await idb.set('history', Array.isArray(data.history) ? data.history : []);
       S = Object.assign({}, GDEF, data.settings || {});
     }
-    if (!S.apiKey) S.apiKey = key; saveS();
+    if (!S.apiKey) S.apiKey = key;
+    for (const k of Object.keys(mine)) if (!S[k] && mine[k]) S[k] = mine[k];   // 統合 第30回：合言葉なしのファイルで、LINE風アプリの合言葉まで消していた（2026-12-07 予備の iPhone で「裏トークを読み込めませんでした」）
+    saveS();
     log('info','バックアップから復元しました'); location.reload();
   }catch(err){ log('error','復元できませんでした：' + err.message); }
 });

@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第98版（2026-12-07 01:00:00 更新・2台の iPhone で使えるように：着信・返事の二重・この iPhone の通知・設定の控え）';
+const VERSION = '第99版（2026-12-08 14:30:00 更新・通話の［🎲 遊ぶ］に7つ追加：20の質問・ウミガメのスープ・物語リレー・2つの本当と1つの嘘・NGワード・人狼・読み聞かせ）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -621,6 +621,7 @@ async function route(key, url, body, env, ctx, req) {
         const now2 = await kvGet(env, 'call:' + cl.id, null);
         if (!now2) return { ended: true };
         if (ph) { photoDescIn(now2, r.photoDesc); if (!r.photoDesc) await log(env, `ビデオ通話の写真（${c.name}・${PHOTO_KB(ph)}KB）：AI が写真の中身を書きませんでした（暗い・ぼやけた写真かもしれません）`); }
+        gameApply(now2, r.game); // 第99版：ゲームの答え・画面の情報
         now2.transcript.push(...r.lines.map((t) => ({ who: 'char', text: t, at: Date.now() })));
         if (ph && ph.pid) now2.photoAns = { pid: ph.pid, lines: r.lines, ...(r.faces ? { faces: r.faces } : {}), ...(r.askPhoto ? { askPhoto: true } : {}) };
         now2.lastAt = Date.now();
@@ -629,7 +630,7 @@ async function route(key, url, body, env, ctx, req) {
       })());
       if (out.ended) return json({ lines: [], ended: true });
       const { r, now2 } = out;
-      return json({ lines: r.lines, hangup: r.hangup, ...(r.faces ? { faces: r.faces } : {}), ...(r.askPhoto ? { askPhoto: true } : {}), ...(sc ? { scene: now2.scene || '', mode: { game: now2.game || '', study: now2.study || null } } : {}), ...(r.promise ? { promise: r.promise } : {}), ...(r.rems ? { rems: r.rems } : {}) });
+      return json({ lines: r.lines, hangup: r.hangup, ...(r.faces ? { faces: r.faces } : {}), ...(r.askPhoto ? { askPhoto: true } : {}), ...(sc ? { scene: now2.scene || '' } : {}), ...(sc || now2.game ? { mode: gamePublic(now2) } : {}), ...(r.promise ? { promise: r.promise } : {}), ...(r.rems ? { rems: r.rems } : {}) });
     }
     case 'GET /call/photo': { // 第85版：写真を見せたのに返事を受け取れなかった（通信が切れた）とき、アプリがあとで取りに来る。state：done（返事あり）・pending（作っている）・failed（届かなかった）
       const cl = await kvGet(env, 'call:' + String(url.searchParams.get('id') || ''), null), pid = String(url.searchParams.get('pid') || '');
@@ -856,6 +857,7 @@ async function route(key, url, body, env, ctx, req) {
         const now2 = await kvGet(env, 'call:' + cl.id, null);
         if (!now2) return { ended: true };
         if (ph) { photoDescIn(now2, r.photoDesc); if (!r.photoDesc) await log(env, `ビデオ通話の写真（${g.name}・${PHOTO_KB(ph)}KB）：AI が写真の中身を書きませんでした（暗い・ぼやけた写真かもしれません）`); }
+        gameApply(now2, r.game); // 第99版
         now2.batch = (now2.batch || 0) + 1;
         now2.transcript.push(...r.lines.map((x) => ({ who: x.id, text: x.text, at: Date.now(), b: now2.batch })));
         if (ph && ph.pid) now2.photoAns = { pid: ph.pid, lines: r.lines, wait: r.wait, ...(r.askPhoto ? { askPhoto: true } : {}) };
@@ -865,7 +867,7 @@ async function route(key, url, body, env, ctx, req) {
       })());
       if (out.ended) return json({ lines: [], ended: true });
       const { r, now2 } = out;
-      return json({ lines: r.lines, wait: r.wait, ...(r.askPhoto ? { askPhoto: true } : {}), ...(sc ? { scene: now2.scene || '', mode: { game: now2.game || '', study: now2.study || null } } : {}), ...(r.ramble ? { ramble: r.ramble } : {}) });
+      return json({ lines: r.lines, wait: r.wait, ...(r.askPhoto ? { askPhoto: true } : {}), ...(sc ? { scene: now2.scene || '' } : {}), ...(sc || now2.game ? { mode: gamePublic(now2) } : {}), ...(r.ramble ? { ramble: r.ramble } : {}) });
     }
     case 'POST /gcall/ramble': { // しゃべり続ける子のひとり話の続き（第81版・裏のグループ通話）。アプリは、ほかの子が話している間に足りなくなったら頼む
       const cl = await getCall(env, body.id);
@@ -2770,7 +2772,7 @@ async function getCall(env, id) {
 }
 const putCall = (env, cl) => kvSet(env, 'call:' + cl.id, cl);
 const delCall = (env, id) => env.DB.prepare('DELETE FROM kv WHERE k IN (?,?)').bind('call:' + id, 'gramble:' + id).run(); // gramble：しゃべり続ける子のひとり話（第81版）
-const callPublic = (cl) => ({ id: cl.id, charId: cl.charId, ...(cl.group ? { group: cl.group, invited: cl.invited || [] } : {}), ...(cl.morning ? { morning: true, ...(cl.nokeep ? { nokeep: true } : {}), ...(cl.test ? { test: true } : {}) } : {}), ...(cl.ura && !cl.group ? { ura: true } : {}), ...(cl.test && !cl.group && !cl.morning ? { test: true, nokeep: !!cl.nokeep, testInfo: cl.testInfo || null } : {}), ...(cl.remind ? { remind: cl.remind.map((x) => ({ at: x.at, what: x.what })), ...(cl.nokeep ? { nokeep: true } : {}) } : {}), ...(cl.scene ? { scene: cl.scene } : {}), ...(cl.study ? { study: cl.study } : {}), ...(cl.game ? { game: cl.game } : {}), ...(callRamblers(cl).length ? { ramblers: callRamblers(cl) } : {}), members: cl.members, dir: cl.dir, status: cl.status, created: cl.created, ringAt: cl.ringAt || 0, answeredAt: cl.answeredAt || 0, ringUntil: cl.ringAt ? cl.ringAt + CALL_RING_MS + CALL_GRACE_MS : 0 });
+const callPublic = (cl) => ({ id: cl.id, charId: cl.charId, ...(cl.group ? { group: cl.group, invited: cl.invited || [] } : {}), ...(cl.morning ? { morning: true, ...(cl.nokeep ? { nokeep: true } : {}), ...(cl.test ? { test: true } : {}) } : {}), ...(cl.ura && !cl.group ? { ura: true } : {}), ...(cl.test && !cl.group && !cl.morning ? { test: true, nokeep: !!cl.nokeep, testInfo: cl.testInfo || null } : {}), ...(cl.remind ? { remind: cl.remind.map((x) => ({ at: x.at, what: x.what })), ...(cl.nokeep ? { nokeep: true } : {}) } : {}), ...(cl.scene ? { scene: cl.scene } : {}), ...(cl.study ? { study: cl.study } : {}), ...(cl.game ? { game: cl.game, ...(cl.gameInfo ? { gameInfo: cl.gameInfo } : {}) } : {}), ...(callRamblers(cl).length ? { ramblers: callRamblers(cl) } : {}), members: cl.members, dir: cl.dir, status: cl.status, created: cl.created, ringAt: cl.ringAt || 0, answeredAt: cl.answeredAt || 0, ringUntil: cl.ringAt ? cl.ringAt + CALL_RING_MS + CALL_GRACE_MS : 0 });
 // アプリが「今は通話していない」と言ったときに、残っている通話（画面が固まった・アプリを閉じたなどで切れなかったもの）を片付ける。
 // 話していた通話は、ふつうに切ったときと同じく記録とまとめを残す（第54版）
 async function clearStaleCalls(env) {
@@ -3041,12 +3043,34 @@ const CALL_GAMES = {
   riddle: { name: 'なぞなぞ', rule: 'なぞなぞをする。なぞなぞを1問出して、答えを待つ。正解なら喜び、ちがったらヒントを出す。3回まちがえたら答えを教える。ユーザーがなぞなぞを出したら、考えて答える。' },
   which: { name: 'どっちが好き？', rule: '「どっちが好き？」をする。「AとBなら、どっち？」という2択の質問を1つ出して、答えを待つ。答えには反応して、理由を聞いたり自分ならどっちかを話したりする。ときどき相手からも聞いてもらう。' },
   quiz: { name: 'クイズ', rule: 'クイズをする。答えが1つに決まるクイズを1問出して、答えを待つ（ジャンルは会話や相手の好みから）。正解・不正解と、かんたんな説明をする。事実をまちがえない。' },
+  // 第99版：ユーザーの依頼で7つ足した（古今東西はなし）。secret：答え・真相などを game_secret に書いて覚えておく（ユーザーには見えない）。group：グループ通話だけ。info：ユーザーの画面に出す情報（game_info）。long：長く話してよい
+  twenty: { name: '20の質問', secret: true, rule: '20の質問をする。最初に、どちらが出題するかを決める（ユーザーに聞くか、流れで自然に）。【キャラが出題するとき】ものを1つ思い浮かべて、その答えを game_secret に書く（一度決めたら変えない）。ユーザーの「はい／いいえで答えられる質問」に「はい」「いいえ」「どちらとも言えない」で正直に答える（答えと矛盾しない）。質問の数を数えて「〇問目」と言い、20問で当たらなければ答えを明かす。当てたら性格らしく反応する。【ユーザーが出題するとき】はい／いいえで答えられる質問を1回に1つだけして、答えを待つ。だんだん絞って、自信がついたら答えを言う。' },
+  umigame: { name: 'ウミガメのスープ', secret: true, rule: 'ウミガメのスープ（水平思考クイズ）をする。不思議な状況の問題を1つ出し（例：「ある男がレストランでスープを一口飲んで、泣き出した。なぜ？」。有名な問題をそのまま使わず、自分で作ってよい。こわすぎる・むごい話にはしない）、その真相を game_secret に書く（一度決めたら変えない）。ユーザーの質問には「はい」「いいえ」「関係ありません」（必要なら「少し関係あります」）で、真相と矛盾しないように答える。いい線をついたら、それとなく励ます。真相をほぼ言い当てたら正解として、真相をきちんと話す。ギブアップと言われたら真相を明かす。' },
+  relay: { name: '物語リレー', rule: '物語リレーをする。ユーザーと交互に、1人1〜2文ずつお話を続けていく。始めるときは、お話の出だしを1〜2文だけ話して、ユーザーに続きを頼む。ユーザーの文を必ず受けて、話がつながるように続ける（勝手に終わらせない・ユーザーの書いた展開を無かったことにしない）。キャラクターらしい展開や、ちょっとした意外な展開を入れてよい。ユーザーが「おしまい」と言ったら、きれいに締めくくって、感想を言い合う。' },
+  truthlie: { name: '2つの本当と1つの嘘', secret: true, rule: '「2つの本当と1つの嘘」をする。自分（キャラクター）のことを3つ言う。2つはキャラクター設定や記憶に合う本当のこと、1つはもっともらしい嘘。どれが嘘か（何番目か・その理由）を game_secret に書く。ユーザーが答えたら正解を明かし、本当の2つについて少し話す。ユーザーが自分のことを3つ言ったら、考えて嘘を当てる（理由も言う）。交互に出し合ってよい。' },
+  ngword: { name: 'NGワードゲーム', secret: true, group: true, rule: 'NGワードゲームをする。参加者（キャラクター全員とユーザー）それぞれに「言ってはいけない言葉（NGワード）」を1つずつ決める。会話によく出そうな、ふつうの言葉にする（例：「本当」「楽しい」「ごはん」）。全員分を game_secret に「名前：言葉」で書く（ユーザーの分も）。game_info には、キャラクター全員の NG ワードだけを「名前：言葉」で書く（ユーザーの分は書かない。ユーザーには、ほかの人の NG ワードが見えていて、自分の分だけ見えない）。キャラクターは、自分の NG ワードは知らないものとしてふるまう（ほかの人の分は知っている）。ふつうに雑談しながら、ほかの人がうっかり NG ワードを言うように、さりげなく話を振る。だれかが自分の NG ワードを言ったら、すぐに「アウト！」と指摘して、その人の NG ワードを明かす（キャラクターもときどき、うっかり言ってしまってよい）。ユーザーが言ったときも同じ。アウトになった人の分は新しい言葉に決め直して、game_secret と game_info を書き直す。' },
+  werewolf: { name: '人狼（かんたん版）', secret: true, group: true, rule: '人狼ゲーム（かんたん版）をする。参加者（キャラクター全員とユーザー）の中から、人狼を1人だけ決める（ユーザーが人狼になることもある。キャラクターが人狼のことが多い）。だれが人狼かを game_secret に書く。game_info には、ユーザー自身の役だけを書く（「あなたは村人です」か「あなたは人狼です（みんなには内緒）」）。進め方：①だれか（司会役のキャラクター）が始まりを告げる ②みんなで話し合う（「昨日の夜どこにいた？」など、それぞれ短く話す。人狼のキャラクターは、ばれないように、うまくごまかす。人狼でないキャラクターは、人狼がだれかは知らないものとして推理する）。ユーザーにも、話を振って意見を聞く ③何回か話したら、司会役が「そろそろ投票」と言い、ユーザーをふくむ全員に、人狼だと思う人を1人ずつ聞く（キャラクターは理由も言う。ユーザーの投票は返事を待つ） ④いちばん票が多かった人を発表し、本当の人狼を明かして、勝ち負けを言う。もう一回やるなら、人狼を決め直して game_secret・game_info を書き直す。' },
+  story: { name: '読み聞かせ', long: true, rule: '読み聞かせをする。その場で考えた、短くてやさしいお話（昔話ふう・動物・不思議な話・心が温まる話など。ユーザーの好みや頼みがあればそれ）を、キャラクターらしい話し方で、ゆっくり語って聞かせる。1回の返事で、お話を1つ、最初から最後まで（8〜10文くらい）。1文は短めに、耳で聞いて分かる言葉で。こわい話・悲しすぎる話にはしない。語り終えたら、短く感想を言ったり、「もう一つ聞きますか？」と聞いたりしてよい。寝落ち通話のときは、眠りやすい静かなお話にして、最後は「おやすみなさい」の気持ちで静かに終わる。' },
 };
+const GAME_MAX_LINES = 10; // 読み聞かせ（long）のときの、1回の返事の言葉の数（ふだんは3）
+const gameOf = (cl) => (cl && cl.game && CALL_GAMES[cl.game]) || null;
+function gameSchema(base, cl) { // 第99版：答え・真相などを覚えておくゲームのときだけ game_secret・game_info を足す
+  const g = gameOf(cl);
+  if (!g || !g.secret) return base;
+  const props = { ...base.properties, game_secret: { type: 'string' }, game_info: { type: 'string' } };
+  return { type: 'object', properties: props, required: Object.keys(props), additionalProperties: false };
+}
+function gameOut(r) { // AI の返事から、ゲームの内緒のメモ・画面に出す情報を取り出す（空なら前のまま）
+  const s = String((r && r.game_secret) || '').trim().slice(0, 800), i = String((r && r.game_info) || '').trim().slice(0, 300);
+  return s || i ? { ...(s ? { secret: s } : {}), ...(i ? { info: i } : {}) } : null;
+}
+function gameApply(cl, o) { if (!o || !gameOf(cl) || !gameOf(cl).secret) return; if (o.secret) cl.gameSecret = o.secret; if (o.info) cl.gameInfo = o.info; }
+const gamePublic = (cl) => ({ game: cl.game || '', study: cl.study || null, ...(cl.game && cl.gameInfo ? { info: cl.gameInfo } : {}) });
 function callModeIn(cl, body) { // ［🎲 遊ぶ］・勉強会の切り替え。返り値：'set'（切り替えた＝返事を作る）・''（なにもしない）
   let t = '';
   if (body.game !== undefined) {
-    const g = CALL_GAMES[body.game] ? String(body.game) : '';
-    if (g !== (cl.game || '')) { const was = cl.game; cl.game = g || undefined; t += g ? `${CALL_GAMES[g].name}をして遊ぼう。` : was ? `${CALL_GAMES[was].name}はここまで。ふだんの話に戻る。` : ''; }
+    const g = CALL_GAMES[body.game] && (cl.group || !CALL_GAMES[body.game].group) ? String(body.game) : ''; // 第99版：NGワード・人狼はグループ通話だけ
+    if (g !== (cl.game || '')) { const was = cl.game; cl.game = g || undefined; cl.gameSecret = undefined; cl.gameInfo = undefined; t += g ? `${CALL_GAMES[g].name}をして遊ぼう。` : was ? `${CALL_GAMES[was].name}はここまで。ふだんの話に戻る。` : ''; }
   }
   if (body.study !== undefined) {
     const s = studyOf(body.study), was = cl.study;
@@ -3057,9 +3081,10 @@ function callModeIn(cl, body) { // ［🎲 遊ぶ］・勉強会の切り替え�
   return t ? 'set' : '';
 }
 function modeRule(cl, group) {
-  let t = '\n- ユーザーに遊び（しりとり・なぞなぞ・クイズ・「どっちが好き？」など）に誘われたら、性格らしく乗って、ルールを守って遊んでよい。';
+  let t = '\n- ユーザーに遊び（しりとり・なぞなぞ・クイズ・「どっちが好き？」・20の質問・ウミガメのスープ・物語リレー・2つの本当と1つの嘘・読み聞かせなど）に誘われたら、性格らしく乗って、ルールを守って遊んでよい。';
   if (cl.study) t += `\n# 今は勉強会（通話のあいだ続く）\n内容：${cl.study.subject}\n- ${group ? '登場人物のうち誰かが先生役になり、ほかの人は一緒に勉強する仲間として' : '先生役・一緒に勉強する仲間として、'}キャラクターらしい話し方のまま、この内容を教える。\n- 電話なので、説明は短く、耳で聞いて分かる言い方にする（式や記号は読み上げやすい言葉で。例：「エックスの二乗」）。1回に出す問題は1問だけにして、答えを待つ。\n- 答えを聞いたら、正しいかどうかと理由を伝え、ほめたり励ましたりしてから次へ。分からないと言われたら、ヒントやもっとやさしい説明をする。事実や答えをまちがえない。雑談は少しだけにして、勉強に戻る。`;
-  if (cl.game && CALL_GAMES[cl.game]) t += `\n# 今は遊んでいる：${CALL_GAMES[cl.game].name}\n- ${CALL_GAMES[cl.game].rule}${group ? '\n- みんなで遊ぶ。ユーザーも順番に入れて、順番を回す。ユーザーの番が来たら、返事を待つ。' : ''}\n- やめようと言われたり、自然に終わったりしたら、ふだんの話に戻ってよい。`;
+  const gm = gameOf(cl);
+  if (gm) t += `\n# 今は遊んでいる：${gm.name}\n- ${gm.rule}${group ? (gm.long ? '\n- グループなので、語り手は1人（性格や流れから自然に）。ほかの子は、聞きながら短く反応する程度にする。' : '\n- みんなで遊ぶ。ユーザーも順番に入れて、順番を回す。ユーザーの番が来たら、返事を待つ。') : ''}${gm.long ? `\n- このあいだは、ふだんより長く話してよい（言葉は${GAME_MAX_LINES}個まで）。` : ''}${gm.secret ? `\n- game_secret には、今のゲームの答え・真相・役わりなど、覚えておくことを書く（ユーザーには見えない。口に出さない）。決まったあとは、下の「内緒のメモ」をそのまま写す（新しい問題・やり直しのときだけ書き直す）。まだ何も決めていないときは空でよい。game_info は、ユーザーの画面に出してよい情報だけ（なければ空）。\n- 内緒のメモ（今のゲームの答えなど・ユーザーには言わない）：${cl.gameSecret ? cl.gameSecret : '（まだ決めていない）'}${cl.gameInfo ? `\n- ユーザーの画面に出ている情報：${cl.gameInfo}` : ''}` : ''}\n- やめようと言われたり、自然に終わったりしたら、ふだんの話に戻ってよい。`;
   return t + '\n';
 }
 const SUM_SCENE_NOTE = '「（状況）」の行は、ユーザーが書いた場面の状況の説明（台詞ではない）。どんな状況で話したかも、まとめに入れる。';
@@ -3174,8 +3199,8 @@ async function callReply(env, cl, c, check = '', photo = null) {
   addPhotoPart(turns, photo); // 写真はこの番だけ見せる（第83版）
   const faces = cl.video ? await facesOf(env, c.id, 'omote') : null; // カメラがオン：立ち絵の表情を選ぶ
   const wb = await worldBlock(env, c.prompt + '\n' + cl.transcript.slice(-20).map((m) => m.text).join('\n'));
-  const r = await callAIObj(env, 'omote', wb + buildCallSystem(c, cl, lifeInfo, talk, state, now, check, wake) + videoRule(cl, photo, faces ? callFaceRule(faces) : '') + (rem ? remRule(rem, now) : ''), turns, videoSchema(callSchema(wake, !!rem), !!photo), 'call_reply');
-  const fl = (Array.isArray(r && r.messages) ? r.messages : []).map((t) => takeFace(String(t || '').replace(/^「([\s\S]*)」$/, '$1').trim(), faces)).map((x) => ({ text: String(x.text).replace(/^「([\s\S]*)」$/, '$1').trim(), face: x.face })).filter((x) => x.text).slice(0, 3);
+  const r = await callAIObj(env, 'omote', wb + buildCallSystem(c, cl, lifeInfo, talk, state, now, check, wake) + videoRule(cl, photo, faces ? callFaceRule(faces) : '') + (rem ? remRule(rem, now) : ''), turns, gameSchema(videoSchema(callSchema(wake, !!rem), !!photo), cl), 'call_reply');
+  const fl = (Array.isArray(r && r.messages) ? r.messages : []).map((t) => takeFace(String(t || '').replace(/^「([\s\S]*)」$/, '$1').trim(), faces)).map((x) => ({ text: String(x.text).replace(/^「([\s\S]*)」$/, '$1').trim(), face: x.face })).filter((x) => x.text).slice(0, gameOf(cl) && gameOf(cl).long ? GAME_MAX_LINES : 3);
   const lines = fl.map((x) => x.text);
   if (!lines.length) throw new Error('返答が空でした');
   if (looksRefused(lines)) throw new AiRefused();
@@ -3184,8 +3209,9 @@ async function callReply(env, cl, c, check = '', photo = null) {
   if (wake) promise = await mcFromAI(env, c, r && r.wake, { keep: !cl.nokeep, src: cl.sleep ? 'sleep' : 'call' }).catch((e) => { log(env, 'モーニングコールの約束: ' + e.message); return null; });
   let rems = null;
   if (rem) rems = await remFromAI(env, c, r && r.reminders, { keep: !cl.nokeep, src: cl.sleep ? 'sleep' : cl.morning ? 'morning' : cl.remind ? 'remind' : 'call' }).catch((e) => { log(env, '予定のお知らせ: ' + e.message); return null; });
-  const vid = { ...(faces ? { faces: fl.map((x) => x.face || '').slice(0, check === 'ask' ? 1 : 3) } : {}), ...(r && r.ask_photo ? { askPhoto: true } : {}), ...(photo ? { photoDesc: String((r && r.photo_desc) || '') } : {}) };
-  return { lines: check === 'ask' ? lines.slice(0, 1) : lines, hangup, ...vid, ...(promise ? { promise } : {}), ...(rems && rems.length ? { rems } : {}) };
+  const vid = { ...(faces ? { faces: fl.map((x) => x.face || '').slice(0, check === 'ask' ? 1 : GAME_MAX_LINES) } : {}), ...(r && r.ask_photo ? { askPhoto: true } : {}), ...(photo ? { photoDesc: String((r && r.photo_desc) || '') } : {}) };
+  const game = gameOut(r);
+  return { lines: check === 'ask' ? lines.slice(0, 1) : lines, hangup, ...vid, ...(promise ? { promise } : {}), ...(rems && rems.length ? { rems } : {}), ...(game ? { game } : {}) };
 }
 function callTurns(cl, check) {
   const turns = [];
@@ -3201,12 +3227,13 @@ async function uraCallReply(env, cl, c, check = '', photo = null) { // 裏の1�
   const now = Date.now(), talk = await callTalk(env, c, 16, true);
   const wb = await worldBlock(env, c.prompt + '\n' + (c.uraCharPrompt || '') + '\n' + (c.uraScene || '') + '\n' + cl.transcript.slice(-20).map((m) => m.text).join('\n'));
   const turns = callTurns(cl, check); addPhotoPart(turns, photo);
-  const r = await callAIObj(env, 'ura', wb + buildUraCallSystem(c, cl, talk, now, check) + await omoteMemBlock(env, [c]) + videoRule(cl, photo, ''), turns, photoSchema(CALL_SCHEMA, photo), 'call_reply');
-  const lines = (Array.isArray(r && r.messages) ? r.messages : []).map((t) => String(t || '').replace(/^\s*[＊*].*$/gm, '').replace(/^「([\s\S]*)」$/, '$1').trim()).filter(Boolean).slice(0, 3);
+  const r = await callAIObj(env, 'ura', wb + buildUraCallSystem(c, cl, talk, now, check) + await omoteMemBlock(env, [c]) + videoRule(cl, photo, ''), turns, gameSchema(photoSchema(CALL_SCHEMA, photo), cl), 'call_reply');
+  const lines = (Array.isArray(r && r.messages) ? r.messages : []).map((t) => String(t || '').replace(/^\s*[＊*].*$/gm, '').replace(/^「([\s\S]*)」$/, '$1').trim()).filter(Boolean).slice(0, gameOf(cl) && gameOf(cl).long ? GAME_MAX_LINES : 3);
   if (!lines.length) throw new Error('返答が空でした');
   if (looksRefused(lines)) throw new AiRefused();
   const hangup = !cl.sleep && check !== 'ask' && (!!(r && r.hangup) || (cl.answeredAt && now - cl.answeredAt > CALL_MAX_MS + 3 * MIN)); // 第93版：確かめているときは切らない
-  return { lines: check === 'ask' ? lines.slice(0, 1) : lines, hangup, ...(photo ? { photoDesc: String((r && r.photo_desc) || '') } : {}) };
+  const game = gameOut(r);
+  return { lines: check === 'ask' ? lines.slice(0, 1) : lines, hangup, ...(photo ? { photoDesc: String((r && r.photo_desc) || '') } : {}), ...(game ? { game } : {}) };
 }
 const CALL_SUM_SCHEMA = MEET_SUM_SCHEMA;
 // 寝落ち通話（第66版・表の1対1と表のグループ通話だけ）：cl.sleep。cl.nokeep＝記憶を引き継がない（この通話のことは、まとめ・記憶・会話の文字に残さない。これまでの記憶は使う）
@@ -3780,7 +3807,7 @@ ${activityText(state, now, c.id)}${mem ? `\n### ${c.name}が覚えているユ�
   if (!g.ura && cl.video) for (const c of ms) { const f = await facesOf(env, c.id, 'omote'); if (f) faces[c.id] = f; }
   const fr = Object.keys(faces).length ? `- ビデオ通話でみんなの顔が見えているので、各セリフの text の先頭に、そのときの表情を《表情名》の形で1つ付ける（例：《通常》もしもし）。《》は言葉には含めない（読み上げない）。表情名は、その子の次の中から、セリフの気持ちに一番合うものを選ぶ：\n${ms.filter((c) => faces[c.id]).map((c) => `  - ${gcName(c, g)}：${faceList(faces[c.id])}`).join('\n')}\n` : '';
   const base = rbs.length ? GCALL_RAMBLE_SCHEMA : GCALL_SCHEMA;
-  const r = await callAIObj(env, g.ura ? 'ura' : 'omote', wb + sys + (rbs.length ? rambleRules(g, rbs, rlog) : '') + videoRule(cl, photo, fr) + sleepRules(cl, check, true), turns, g.ura ? photoSchema(base, photo) : videoSchema(base, !!photo), 'group_call_reply');
+  const r = await callAIObj(env, g.ura ? 'ura' : 'omote', wb + sys + (rbs.length ? rambleRules(g, rbs, rlog) : '') + videoRule(cl, photo, fr) + sleepRules(cl, check, true), turns, gameSchema(g.ura ? photoSchema(base, photo) : videoSchema(base, !!photo), cl), 'group_call_reply');
   let lines = [];
   for (const x of (r && Array.isArray(r.lines) ? r.lines : [])) {
     const c = findSpeaker(ms, x && x.speaker);
@@ -3788,7 +3815,8 @@ ${activityText(state, now, c.id)}${mem ? `\n### ${c.name}が覚えているユ�
     const text = String(tf.text).replace(/^「([\s\S]*)」$/, '$1').trim();
     if (c && text) lines.push({ id: c.id, text: text.slice(0, 600), ...(tf.face ? { face: tf.face } : {}) });
   }
-  const vid = { ...(r && r.ask_photo ? { askPhoto: true } : {}), ...(photo ? { photoDesc: String((r && r.photo_desc) || '') } : {}) };
+  const game = gameOut(r);
+  const vid = { ...(r && r.ask_photo ? { askPhoto: true } : {}), ...(photo ? { photoDesc: String((r && r.photo_desc) || '') } : {}), ...(game ? { game } : {}) };
   let ramble = null;
   if (rbs.length) { // しゃべり続ける子（第81版・第82版で何人でも）：ふだんの返事には出さない（あなたが話した直後だけ、その子に向けた話なら返事をしてよい）。ひとり話は ramble で別に返す（{ キャラid: [話…] }）
     const last = cl.transcript[cl.transcript.length - 1], ids = rbs.map((c) => c.id);

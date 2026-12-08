@@ -79,10 +79,16 @@ await page.screenshot({ path: '/tmp/call_study.png' });
 await page.waitForFunction(() => !CALL.cur.busy, null, { timeout: 15000 }).catch(() => {});
 await page.click('#cvGameBtn'); await page.waitForTimeout(200);
 ok(await page.evaluate(() => /しりとり/.test($('gcPickBox').textContent) && /なぞなぞ/.test($('gcPickBox').textContent)), '🎲 shows 4 games');
+ok(await page.evaluate(() => /20の質問/.test($('gcPickBox').textContent) && /ウミガメ/.test($('gcPickBox').textContent) && /読み聞かせ/.test($('gcPickBox').textContent) && !/NGワード|人狼/.test($('gcPickBox').textContent)), '🎲 1:1 has new games, no group-only ones'); // 第99版
 await page.click('#gcPickBox [data-pk="0"]');
 await page.waitForFunction(() => CALL.cur.game === 'shiritori' && !CALL.cur.busy, null, { timeout: 15000 }).catch(() => {});
 ok(await page.evaluate(() => /しりとり中/.test($('cvMode').textContent) && $('cvGameBtn').classList.contains('on')), 'game shown in call');
 ok(SYS.at(-1).includes('今は遊んでいる：しりとり') || SYS.some((x) => x.includes('今は遊んでいる：しりとり')), 'server got the game');
+await page.evaluate(() => applyMode(CALL.cur, { game: 'shiritori', study: CALL.cur.study, info: 'アカリ：本当／ウラ：ごはん' })); // 第99版：画面に出す情報
+ok(await page.evaluate(() => /🎲 アカリ：本当／ウラ：ごはん/.test($('cvSub').textContent)), 'game info goes to subtitles');
+await page.click('#cvMode'); await page.waitForTimeout(200);
+ok(await page.evaluate(() => /アカリ：本当/.test($('gcPickBox').querySelector('.t').textContent)), 'tapping the line shows the info');
+await page.click('#gcPickBox [data-pk="x"]'); await page.waitForTimeout(200);
 await page.screenshot({ path: '/tmp/call_game.png' });
 await page.click('#cvMode'); await page.waitForTimeout(200);
 await page.click('#gcPickBox [data-pk="0"]'); // 勉強会をやめる

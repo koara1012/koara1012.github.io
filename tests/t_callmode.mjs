@@ -56,7 +56,7 @@ d = await call('POST', '/call/say', { id: id1, game: 'quiz' });
 ok(d.mode.game === 'quiz' && hang().sys.includes('今は遊んでいる：クイズ') && !hang().sys.includes('今は遊んでいる：しりとり'), 'switch game');
 ai.length = 0;
 d = await call('POST', '/call/say', { id: id1, game: 'quiz' });
-ok(!d.mode && ai.filter((x) => x.sch.includes('"hangup"')).length === 1, 'same game again: just a normal turn');
+ok(d.mode && d.mode.game === 'quiz' && !d.scene && ai.filter((x) => x.sch.includes('"hangup"')).length === 1, 'same game again: just a normal turn'); // 第99版：遊んでいるあいだは mode も返す
 d = await call('POST', '/call/say', { id: id1, game: 'nope' });
 ok(d.mode && d.mode.game === '' && hang().user.includes('クイズはここまで') && !hang().sys.includes('今は遊んでいる'), 'unknown/empty game stops');
 d = await call('POST', '/call/say', { id: id1, study: null });

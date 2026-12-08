@@ -1196,7 +1196,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第98版（2026-12-07 01:00:00 更新・2台の iPhone で使えるように：着信・返事の二重・この iPhone の通知・設定の控え）' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第99版（2026-12-08 14:30:00 更新・通話の［🎲 遊ぶ］に7つ追加：20の質問・ウミガメのスープ・物語リレー・2つの本当と1つの嘘・NGワード・人狼・読み聞かせ）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -4034,6 +4034,7 @@ async function sayInCall(text) {
 async function callAfterSay(cur, d) { // 話した・状況を書いたあとの返事を流す（1対1）
     cur.busy = false;
     if (d.ended) { endCall('char'); return; }
+    if (d.mode) applyMode(cur, d.mode); // 第99版：ゲームの情報
     if (d.promise) { mcPromiseToast(d.promise); sync(); } // モーニングコールの約束（第70版）
     if (d.rems) { d.rems.forEach((o) => remSeen.add(o.op === 'cancel' ? 'x' + o.id : o.op === 'change' ? o.id + o.at + o.what : o.id)); remToast(d.rems, CALL.cur && CALL.cur.charId); sync(); } // 予定のお知らせ（第72版）
     if (CALL.cur === cur) setStat('通話中');
@@ -4795,23 +4796,33 @@ async function sendScene(v) {
   catch (e) { cur.busy = false; setStat('通話中'); toast(e.message); hfSoon(500); }
 }
 // ---- 第91版：［🎲 遊ぶ］（通話中に始める・しりとり／なぞなぞ／どっちが好き？／クイズ）と勉強会の表示。押すと始める・やめる。話しかけて始めても遊べる
-const GAMES = { shiritori: '🔤 しりとり', riddle: '❓ なぞなぞ', which: '⚖️ どっちが好き？', quiz: '🧠 クイズ' };
+const GAMES = { shiritori: '🔤 しりとり', riddle: '❓ なぞなぞ', which: '⚖️ どっちが好き？', quiz: '🧠 クイズ',
+  twenty: '❔ 20の質問', umigame: '🐢 ウミガメのスープ', relay: '📚 物語リレー', truthlie: '🤥 2つの本当と1つの嘘', ngword: '🚫 NGワードゲーム', werewolf: '🐺 人狼（かんたん版）', story: '🌙 読み聞かせ' }; // 第99版：下の7つを足した
+const GAMES_GROUP = ['ngword', 'werewolf']; // グループ通話だけ
 function renderCvMode() {
   const cur = CALL.cur, el = $('cvMode');
   const t = cur ? [cur.study ? '📖 勉強会：' + cur.study.subject : '', cur.game && GAMES[cur.game] ? '🎲 ' + GAMES[cur.game].replace(/^\S+ /, '') + '中' : ''].filter(Boolean).join('　') : '';
   el.hidden = !t || CALL.screenMode !== 'active'; el.textContent = t;
   $('cvGameBtn').classList.toggle('on', !!(cur && cur.game));
 }
-function applyMode(cur, m) { if (!cur || !m) return; cur.game = m.game || ''; cur.study = m.study || null; renderCvMode(); }
+function applyMode(cur, m) {
+  if (!cur || !m) return;
+  if (m.game !== cur.game) cur.gameInfo = '';
+  cur.game = m.game || ''; cur.study = m.study || null;
+  const info = m.game && m.info ? String(m.info) : ''; // 第99版：NGワード（みんなの NG ワード）・人狼（あなたの役）など、画面に出す情報
+  if (info && info !== cur.gameInfo) subLine('scene', '🎲 ' + info);
+  cur.gameInfo = info || cur.gameInfo || '';
+  renderCvMode();
+}
 $('cvGameBtn').onclick = () => {
   const cur = CALL.cur; if (!(cur && cur.answeredAt)) return;
-  pickSheet('🎲 なにして遊ぶ？', [...Object.entries(GAMES).map(([v, label]) => ({ v, label: label + (cur.game === v ? '（今これ）' : ''), color: cur.game === v ? '#8a97a8' : '#c26b2c' })),
+  pickSheet('🎲 なにして遊ぶ？', [...Object.entries(GAMES).filter(([v]) => cur.group || !GAMES_GROUP.includes(v)).map(([v, label]) => ({ v, label: label + (cur.game === v ? '（今これ）' : ''), color: cur.game === v ? '#8a97a8' : '#c26b2c' })),
     ...(cur.game ? [{ v: '', label: '🎲 遊ぶのをやめる', color: '#6b7a8f' }] : [])], (v) => { if (v !== cur.game) sendMode({ game: v }); });
 };
 $('cvMode').onclick = () => {
   const cur = CALL.cur; if (!(cur && cur.answeredAt)) return;
   const o = [...(cur.study ? [{ v: 'study', label: '📖 勉強会をやめる', color: '#2b8a6e' }] : []), ...(cur.game ? [{ v: 'game', label: '🎲 遊ぶのをやめる', color: '#c26b2c' }] : [])];
-  if (o.length) pickSheet('やめる', o, (v) => sendMode(v === 'study' ? { study: null } : { game: '' }));
+  if (o.length) pickSheet(cur.game && cur.gameInfo ? '🎲 ' + cur.gameInfo : 'やめる', o, (v) => sendMode(v === 'study' ? { study: null } : { game: '' }));
 };
 async function sendMode(m) {
   const cur = CALL.cur; if (!cur || !cur.answeredAt || cur.ending) return;

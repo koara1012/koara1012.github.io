@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="セリフ差し込み">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#12141c">
+<link rel="apple-touch-icon" href="serifu-icon.png">
+<title>セリフ差し込み</title>
+<meta name="claude:search" content="ゲームのセリフ欄が空いた画像に、好きなセリフを同じ見た目で描き込んでPNGで保存するツール。白文字の下にうっすら光る縁取りを重ねた、ノベルゲームのテキストボックス風。1行ごとに1枚ずつまとめて作れて、文字の大きさや位置も調整できる。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 作業道具。静かで手早い
+   IDEA: ゲームのテキストボックスそのもの
+   PICTURE: 仕上がりのプレビューが最上部
+   COLOUR and TYPE: 夜の紺に白文字、アクセントはゲームUIの桃色 / Noto Sans JP
+   LAYOUT: 1カラム、スマホ優先 */
+:root{color-scheme:dark;--bg:#12141c;--panel:#1c1f2b;--line:#2c3042;--ink:#eef0f6;--sub:#9aa0b4;--acc:#e98fd6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:900px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) max(4vw,14px,env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) max(4vw,14px,env(safe-area-inset-left))}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+.ver{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--panel);margin-bottom:14px}
+.ver b{color:var(--acc)}
+.ver ul{margin:6px 0 0;padding-left:1.2em;color:var(--sub);font-size:14px}
+h1{font-size:22px;margin:0 0 10px;line-height:1.2}
+</style>
+<div class="ver">
+  <b>第6版</b>（2026-12-09 02:40 更新）
+  <ul>
+    <li>追加：iPhoneのホーム画面に追加して、アプリのように開けるようにしました（アイコン・アプリ名・全画面表示）</li>
+    <li>追加：選んだ背景画像と読み込んだフォントを端末内に覚えておき、次に開いたときも自動で使うようにしました</li>
+  </ul>
+  <details style="margin-top:6px"><summary style="font-size:13px;color:var(--sub);cursor:pointer">これまでの版</summary>
+  <ul>
+    <li>第5版：iPhoneで「…」「‥」が中段にならなかった問題を修正（点の高さを実際に描いて測る方式に）</li>
+    <li>第4版：「…」「‥」を中段に描くようにした</li>
+    <li>第3版：白文字と下の黒文字がズレないよう、文字を1回だけ描いて白・黒・発光を作る方式に変更</li>
+    <li>第2版：文字の周りの発光を手動で調節（広さ・ぼかし・濃さ・黒文字の濃さ）。発光の調節をプレビューのすぐ下に配置</li>
+    <li>第1版：空のセリフ欄にセリフを描き込んでPNG保存。AviUtlの2層（白文字＋黒文字・白縁取り・透明度45）を再現。1行＝1枚でまとめて作成、大きさ・位置の調整、背景とフォントの差し替え</li>
+  </ul></details>
+</div>
+<h1>セリフ差し込み</h1>
+
+<style>
+.prev{position:relative;border-radius:10px;overflow:hidden;background:#000;aspect-ratio:1334/750}
+.prev canvas{display:block;width:100%;height:100%}
+.status{font-size:13px;color:var(--sub);margin:6px 2px 14px;min-height:1.3em}
+</style>
+<style>
+.need{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;background:#1c1f2b;text-align:center;padding:16px;font-size:14px;color:var(--sub)}
+.need[hidden]{display:none}
+</style>
+<div class="prev"><canvas id="cv" width="1334" height="750"></canvas>
+  <div class="need" id="needBg" hidden>セリフ欄が空になったゲーム画面のスクショを選んでください。<br>一度選べば、次からは自動で使われます。
+    <label class="filebtn" style="background:var(--acc);border-color:var(--acc);color:#2a0f26;font-weight:700">背景画像を選ぶ<input type="file" id="bgIn2" accept="image/*"></label></div>
+</div>
+<div class="status" id="st">準備中…</div>
+
+<style>
+.glowbox{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:6px 14px 10px;margin-bottom:14px}
+.glowbox h2{font-size:15px;margin:6px 0 2px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.glowbox .gl{display:grid;grid-template-columns:7em minmax(0,1fr) 3.5em;gap:10px;align-items:center;margin:4px 0}
+.glowbox input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+.glowbox output{text-align:right;font-variant-numeric:tabular-nums;color:var(--sub);font-size:14px}
+.glowbox button{min-height:36px;font-size:13px;padding:0 12px}
+</style>
+<div class="glowbox">
+  <h2>発光の調節 <button id="glowReset">初期値</button></h2>
+  <div class="gl"><span>広さ</span><input type="range" id="gw" min="0" max="20" step="0.1"><output id="gwO"></output></div>
+  <div class="gl"><span>ぼかし</span><input type="range" id="gb" min="0" max="20" step="0.1"><output id="gbO"></output></div>
+  <div class="gl"><span>発光の濃さ</span><input type="range" id="ga" min="0" max="100" step="1"><output id="gaO"></output></div>
+  <div class="gl"><span>黒文字の濃さ</span><input type="range" id="gk" min="0" max="100" step="1"><output id="gkO"></output></div>
+</div>
+
+<style>
+label.t{display:block;font-size:14px;color:var(--sub);margin-bottom:6px}
+textarea{width:100%;min-height:120px;font:16px/1.6 "Noto Sans JP",sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;resize:vertical}
+textarea:focus,input:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
+.chk{display:flex;gap:8px;align-items:center;font-size:15px;min-height:44px}
+.chk input{width:20px;height:20px;accent-color:var(--acc)}
+button,.filebtn{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center}
+button.main{background:var(--acc);border-color:var(--acc);color:#2a0f26;font-weight:700}
+.filebtn input{display:none}
+</style>
+<label class="t" for="tx">セリフ（1行＝1枚）</label>
+<textarea id="tx">手の空いた方は司令室の清掃をお願いします</textarea>
+<div class="row">
+  <label class="chk"><input type="checkbox" id="oneImg"> 改行を1枚の中の改行にする</label>
+</div>
+<div class="row">
+  <button class="main" id="make">画像を作る</button>
+</div>
+
+<style>
+details.adj{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:4px 14px;margin:14px 0}
+details.adj summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:15px}
+.sl{display:grid;grid-template-columns:5.5em minmax(0,1fr) 4em;gap:10px;align-items:center;margin:8px 0}
+.sl input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+.sl output{text-align:right;font-variant-numeric:tabular-nums;color:var(--sub);font-size:14px}
+.note{font-size:13px;color:var(--sub);margin:6px 0 10px}
+</style>
+<details class="adj">
+  <summary>調整（大きさ・位置・背景・フォント）</summary>
+  <div class="sl"><span>サイズ</span><input type="range" id="fs" min="20" max="80" step="0.5"><output id="fsO"></output></div>
+  <div class="sl"><span>横位置 X</span><input type="range" id="px" min="0" max="1200" step="0.5"><output id="pxO"></output></div>
+  <div class="sl"><span>縦位置 Y</span><input type="range" id="py" min="600" max="1080" step="0.5"><output id="pyO"></output></div>
+  <div class="sl"><span>行間</span><input type="range" id="lh" min="1" max="2" step="0.05"><output id="lhO"></output></div>
+  <div class="row"><label class="chk"><input type="checkbox" id="glow" checked> 下の層（黒文字＋白い縁取り）を重ねる</label></div>
+  <p class="note">数値は1920×1080で作ったAviUtlの画面基準です（初期値：サイズ34×拡大率146%、X −651.5、Y 256.3 に相当）。</p>
+  <div class="row">
+    <button id="reset">初期値に戻す</button>
+    <label class="filebtn">背景を変える<input type="file" id="bgIn" accept="image/*"></label>
+    <label class="filebtn">フォントを読み込む<input type="file" id="fontIn" accept=".ttf,.otf,.woff,.woff2"></label>
+    <button id="fontClear">フォントを元に戻す</button>
+  </div>
+  <p class="note" id="fontNote">フォント：Noto Sans JP Medium（源真ゴシックの元になった書体でほぼ同じ形）。源真ゴシック等幅 Medium の .ttf を読み込むと完全に同じになります。</p>
+</details>
+
+<style>
+.res{display:grid;gap:14px;margin-top:6px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.card img{display:block;width:100%;height:auto;-webkit-touch-callout:default}
+.card .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:8px 10px}
+.card .bar span{font-size:14px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 10em}
+.empty{color:var(--sub);font-size:14px}
+</style>
+<div class="row" id="allRow" hidden><button id="saveAll">まとめて保存</button><span class="note" id="cnt"></span></div>
+<div class="res" id="res"><p class="empty">「画像を作る」を押すと、ここに仕上がりが並びます。画像の長押しでも保存できます。</p></div>
+
+</div>
+<script>
+{
+const BASE_W = 1920; // AviUtl プロジェクト幅
+const DEF = {fs: 34*1.46, px: 960-651.5, py: 850.5, lh: 1.0};
+// 下の層: 黒文字(透明度45→濃さ55%)＋白い発光。元画像と見比べて合わせた初期値（1920幅基準）
+const GDEF = {gw: 2.9, gb: 2.9, ga: 30, gk: 55};
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+let bg = new Image(), bgName = 'serifu';
+let fontFamily = '"Noto Sans JP"', fontWeight = '500';
+const S = {...DEF, ...GDEF};
+const sl = ['fs','px','py','lh','gw','gb','ga','gk'];
+const fmt = {lh: v=>v.toFixed(2), ga: v=>Math.round(v)+'%', gk: v=>Math.round(v)+'%'};
+
+try { const s = JSON.parse(localStorage.getItem('serifu-adj')||'null'); if (s) for (const k of sl) if (typeof s[k]==='number') S[k]=s[k]; } catch(e){}
+try { const t = localStorage.getItem('serifu-text'); if (t) $('tx').value = t; } catch(e){}
+
+function syncSliders(){ for (const k of sl){ $(k).value = S[k]; $(k+'O').textContent = fmt[k] ? fmt[k](+S[k]) : (+S[k]).toFixed(1); } }
+function saveAdj(){ try{ localStorage.setItem('serifu-adj', JSON.stringify(S)); }catch(e){} }
+
+function fontStr(px){ return `${fontWeight} ${px}px ${fontFamily}, "Hiragino Sans", "Noto Sans CJK JP", sans-serif`; }
+
+// 「…」「‥」を中段に描く。フォントの点の高さを測って「一」の横線の高さに合わせるので、どのフォントでも中段になる
+const MID = /[…‥]/;
+// iPhoneのSafariは文字の高さの計測値（measureText）が当てにならないので、実際に描いて点のある行を数えて測る
+const shiftCache = {};
+function inkMid(font, size, ch){
+  const w = Math.ceil(size * 2), h = Math.ceil(size * 3), base = Math.round(size * 2);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const q = c.getContext('2d', {willReadFrequently: true});
+  q.font = font; q.textBaseline = 'alphabetic'; q.fillStyle = '#000';
+  q.fillText(ch, Math.round(size * 0.3), base);
+  const d = q.getImageData(0, 0, w, h).data;
+  let top = -1, bot = -1;
+  for (let y = 0; y < h; y++){
+    for (let x = 0; x < w; x++){ if (d[(y*w + x)*4 + 3] > 40){ if (top < 0) top = y; bot = y; break; } }
+  }
+  return top < 0 ? null : base - (top + bot) / 2; // ベースラインから上へ何px
+}
+function midShift(c){
+  const key = c.font;
+  if (key in shiftCache) return shiftCache[key];
+  const size = parseFloat(/([\d.]+)px/.exec(key)[1]);
+  const t = inkMid(key, size, '一'), d = inkMid(key, size, '…');
+  const v = (t == null || d == null) ? 0 : t - d;
+  shiftCache[key] = v; return v;
+}
+function drawLine(c, line, x, y){
+  if (!MID.test(line)){ c.fillText(line, x, y); return; }
+  const up = midShift(c);
+  let cx = x;
+  for (const part of line.split(/([…‥]+)/)){
+    if (!part) continue;
+    c.fillText(part, cx, MID.test(part) ? y - up : y);
+    cx += c.measureText(part).width;
+  }
+}
+
+// 1枚描く
+function render(c, text){
+  const W = bg.naturalWidth || 1334, H = bg.naturalHeight || 750;
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.drawImage(bg, 0, 0, W, H);
+  const k = W / BASE_W;
+  const size = S.fs * k, x = S.px * k, y0 = S.py * k;
+  const lines = text.split('\n');
+  const step = size * S.lh;
+  g.font = fontStr(size); g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+  // 文字は1回だけ描いて（マスク）、白文字・黒文字・発光をすべてそこから作る → 層どうしが絶対にズレない
+  const mk = () => { const c2 = document.createElement('canvas'); c2.width = W; c2.height = H; return c2; };
+  const m = mk(), mg = m.getContext('2d');
+  mg.font = g.font; mg.textBaseline = 'alphabetic'; mg.textAlign = 'left'; mg.fillStyle = '#fff';
+  lines.forEach((l,i)=> drawLine(mg, l, x, y0 + i*step));
+  if ($('glow').checked){
+    // 発光：マスクを周囲にずらして重ねて太らせ（広さ）、影でぼかす（ぼかし）。ctx.filterはSafariで効かないため
+    const r = S.gw * k;
+    const fat = mk(), fg = fat.getContext('2d');
+    fg.drawImage(m, 0, 0);
+    if (r > 0){
+      const rings = Math.max(1, Math.ceil(r / 1.5));
+      for (let j = 1; j <= rings; j++){
+        const rr = r * j / rings, n = Math.max(8, Math.ceil(rr * 6));
+        for (let a = 0; a < n; a++){ const t = a / n * Math.PI * 2; fg.drawImage(m, Math.cos(t)*rr, Math.sin(t)*rr); }
+      }
+    }
+    const o = mk(), q = o.getContext('2d');
+    const off = W + 200;
+    if (S.gb > 0){ q.shadowColor = '#fff'; q.shadowBlur = S.gb * k * 2; q.shadowOffsetX = off; q.drawImage(fat, -off, 0); }
+    else q.drawImage(fat, 0, 0);
+    g.globalAlpha = S.ga / 100; g.drawImage(o, 0, 0);
+    // 黒文字：同じマスクを黒く塗る
+    const bk = mk(), bg2 = bk.getContext('2d');
+    bg2.drawImage(m, 0, 0); bg2.globalCompositeOperation = 'source-in'; bg2.fillStyle = '#000'; bg2.fillRect(0, 0, W, H);
+    g.globalAlpha = S.gk / 100; g.drawImage(bk, 0, 0);
+    g.globalAlpha = 1;
+  }
+  g.drawImage(m, 0, 0);
+}
+
+function items(){
+  const v = $('tx').value.replace(/\r/g,'');
+  if ($('oneImg').checked) return v.trim() ? [v.replace(/^\n+|\n+$/g,'')] : [];
+  return v.split('\n').map(s=>s.trim()).filter(Boolean);
+}
+
+function preview(){
+  const it = items();
+  render(cv, it[0] || '');
+}
+
+let raf = 0;
+function schedule(){ cancelAnimationFrame(raf); raf = requestAnimationFrame(preview); }
+
+function toBlob(c){ return new Promise(r => c.toBlob(r, 'image/png')); }
+
+let made = [];
+async function make(){
+  const it = items(); const res = $('res');
+  made.forEach(m=>URL.revokeObjectURL(m.url)); made = [];
+  res.textContent = '';
+  if (!it.length){ res.innerHTML = '<p class="empty">セリフを入力してください。</p>'; $('allRow').hidden = true; return; }
+  await fontsReady(it.join(''));
+  for (let i=0;i<it.length;i++){
+    const c = document.createElement('canvas'); render(c, it[i]);
+    const blob = await toBlob(c); const url = URL.createObjectURL(blob);
+    const name = `${bgName}_${String(i+1).padStart(2,'0')}.png`;
+    made.push({blob, url, name});
+    const card = document.createElement('div'); card.className = 'card';
+    const img = document.createElement('img'); img.src = url; img.alt = it[i];
+    const bar = document.createElement('div'); bar.className = 'bar';
+    const sp = document.createElement('span'); sp.textContent = `${i+1}. ${it[i].replace(/\n/g,' ／ ')}`;
+    const b = document.createElement('button'); b.textContent = '保存';
+    b.addEventListener('click', ()=> saveOne(made[i], b));
+    bar.append(sp, b); card.append(img, bar); res.append(card);
+  }
+  $('allRow').hidden = it.length < 2; $('cnt').textContent = `${it.length}枚`;
+  $('st').textContent = `${it.length}枚できました。`;
+}
+
+let dl = null;
+const dlReady = (window.claude && claude.use) ? claude.use('downloads').then(d=>{dl=d;}).catch(()=>{}) : Promise.resolve();
+
+async function saveOne(m, btn){
+  const old = btn ? btn.textContent : '';
+  try{
+    if (dl){
+      await dl.save({filename: m.name, data: m.blob});
+    } else if (navigator.canShare && navigator.canShare({files:[new File([m.blob], m.name, {type:'image/png'})]})){
+      await navigator.share({files:[new File([m.blob], m.name, {type:'image/png'})]});
+    } else {
+      const a = document.createElement('a'); a.href = m.url; a.download = m.name; document.body.append(a); a.click(); a.remove();
+    }
+    if (btn){ btn.textContent = '保存しました'; setTimeout(()=>btn.textContent = old, 1600); }
+    return true;
+  }catch(e){
+    const code = e && e.code;
+    if (code === 'declined' || (e && e.name === 'AbortError')) return false;
+    $('st').textContent = code === 'host_unavailable' ? 'このアプリでは保存できません。画像を長押しして保存してください。' : '保存できませんでした。画像を長押しして保存してください。';
+    return false;
+  }
+}
+
+$('saveAll').addEventListener('click', async ()=>{
+  if (!dl && navigator.canShare){
+    const files = made.map(m=> new File([m.blob], m.name, {type:'image/png'}));
+    if (navigator.canShare({files})){ try{ await navigator.share({files}); return; }catch(e){ if (e.name==='AbortError') return; } }
+  }
+  for (const m of made){ const ok = await saveOne(m); if (!ok) break; await new Promise(r=>setTimeout(r, 700)); }
+});
+
+async function fontsReady(sample){
+  if (!document.fonts) return;
+  try{ await document.fonts.load(fontStr(50), sample || 'あ'); }catch(e){}
+}
+
+for (const k of sl){
+  $(k).addEventListener('input', ()=>{ S[k] = parseFloat($(k).value); syncSliders(); saveAdj(); schedule(); });
+}
+$('glow').addEventListener('change', schedule);
+$('glowReset').addEventListener('click', ()=>{ Object.assign(S, GDEF); syncSliders(); saveAdj(); schedule(); });
+$('oneImg').addEventListener('change', schedule);
+$('tx').addEventListener('input', async ()=>{ try{ localStorage.setItem('serifu-text', $('tx').value); }catch(e){} await fontsReady($('tx').value); schedule(); });
+$('make').addEventListener('click', make);
+$('reset').addEventListener('click', ()=>{ Object.assign(S, DEF, GDEF); syncSliders(); saveAdj(); schedule(); });
+
+// 端末内の保存（IndexedDB）。背景とフォントを覚えておき、次に開いたときも使う
+const idb = (()=>{ let p = null; const open = ()=> p || (p = new Promise((res, rej)=>{ try{ const r = indexedDB.open('serifu-sashikomi', 1); r.onupgradeneeded = ()=> r.result.createObjectStore('files'); r.onsuccess = ()=> res(r.result); r.onerror = ()=> rej(r.error); }catch(e){ rej(e); } }));
+  const run = (mode, fn)=> open().then(db => new Promise((res, rej)=>{ const t = db.transaction('files', mode); const q = fn(t.objectStore('files')); t.oncomplete = ()=> res(q && q.result); t.onerror = ()=> rej(t.error); }));
+  return { get: k => run('readonly', st => st.get(k)).catch(()=>null), set: (k, v) => run('readwrite', st => st.put(v, k)).catch(()=>null) }; })();
+
+function useBg(blob, name){
+  const im = new Image();
+  im.onload = async ()=>{ bg = im; bgName = (name || 'serifu').replace(/\.[^.]+$/,'') || 'serifu'; cv.width = im.naturalWidth; cv.height = im.naturalHeight; cv.parentElement.style.aspectRatio = `${im.naturalWidth}/${im.naturalHeight}`; $('needBg').hidden = true; await fontsReady($('tx').value); preview(); $('st').textContent = 'プレビューは1行目です。'; };
+  im.onerror = ()=>{ $('st').textContent = 'この画像は読み込めませんでした。PNGかJPEGを選んでください。'; };
+  im.src = URL.createObjectURL(blob);
+}
+function pickBg(e){
+  const f = e.target.files[0]; if (!f) return;
+  useBg(f, f.name); idb.set('bg', {blob: f, name: f.name});
+  e.target.value = '';
+}
+$('bgIn').addEventListener('change', pickBg);
+$('bgIn2').addEventListener('change', pickBg);
+
+async function useFont(buf, name){
+  try{
+    const ff = new FontFace('UserFont', buf);
+    await ff.load(); document.fonts.add(ff);
+    fontFamily = '"UserFont"'; fontWeight = 'normal';
+    $('fontNote').textContent = `フォント：${name}（読み込み済み。次に開いたときもこのフォントを使います）`;
+    schedule(); return true;
+  }catch(err){ $('fontNote').textContent = 'フォントを読み込めませんでした。.ttf / .otf を選んでください。'; return false; }
+}
+$('fontIn').addEventListener('change', async e=>{
+  const f = e.target.files[0]; if (!f) return;
+  const buf = await f.arrayBuffer();
+  if (await useFont(buf.slice(0), f.name)) idb.set('font', {buf, name: f.name});
+});
+$('fontClear').addEventListener('click', ()=>{ idb.set('font', null); fontFamily = '"Noto Sans JP"'; fontWeight = '500'; $('fontNote').textContent = 'フォント：Noto Sans JP Medium に戻しました。'; schedule(); });
+
+if (document.fonts) document.fonts.addEventListener('loadingdone', ()=>{ for (const k in shiftCache) delete shiftCache[k]; schedule(); });
+syncSliders();
+(async ()=>{
+  const f = await idb.get('font'); if (f && f.buf) await useFont(f.buf, f.name);
+  const saved = await idb.get('bg');
+  if (saved && saved.blob){ useBg(saved.blob, saved.name); return; }
+  // 端末に背景がまだ無いとき：同じ場所に bg.png があれば使い、無ければ選んでもらう
+  try{ const r = await fetch('bg.png'); if (r.ok){ useBg(await r.blob(), 'serifu'); return; } }catch(e){}
+  $('needBg').hidden = false; $('st').textContent = '最初に、セリフ欄が空の背景画像を選んでください。';
+})();
+}
+</script>
+</body>
+</html>

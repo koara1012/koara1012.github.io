@@ -36,6 +36,11 @@ button{font-family:inherit}
 .btn{flex:1;min-width:8em;border:0;border-radius:12px;padding:12px;font-size:15.5px;font-weight:600;background:var(--main);color:#fff}
 .btn.sub{background:#e8eefb;color:var(--main)}
 .btn:disabled{opacity:.45}
+a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box}
+.ck{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:14px}
+.ck input{width:20px;height:20px}
+ol.steps{margin:6px 0 0;padding-left:1.3em;font-size:13px;line-height:1.6;color:var(--sub)}
+.dbx-ok{color:#1d7a3a;font-weight:600}
 .stat{font-size:13px;margin-top:8px;min-height:1.4em;color:var(--sub)}
 .stat.err{color:var(--warn)}
 audio{width:100%;margin-top:8px}
@@ -99,12 +104,35 @@ audio{width:100%;margin-top:8px}
     <div class="t">できた声</div>
     <audio id="out" controls playsinline></audio>
     <div class="meta hint" id="outMeta"></div>
-    <div class="btns"><button class="btn sub" id="save">💾 保存・共有</button><button class="btn sub" id="pin">📌 この言い方を固定</button></div>
+    <div class="btns"><button class="btn sub" id="save">💾 保存・共有</button><button class="btn sub" id="pin">📌 この言い方を固定</button><button class="btn sub" id="dbxUp">☁ Dropbox へ</button></div>
   </div>
 
   <div class="card" style="margin-top:10px">
     <div class="t">作った声の履歴（この iPhone に50件まで）</div>
     <div id="hist"><div class="hint">まだありません</div></div>
+  </div>
+
+  <div class="card" id="dbxCard">
+    <div class="t">☁ Dropbox（作った声を直接あげる）</div>
+    <div class="hint" style="margin-top:0" id="dbxStat"></div>
+    <div id="dbxOpts">
+      <label class="ck"><input type="checkbox" id="dbxFolder">声の名前ごとにフォルダを分ける</label>
+      <label class="ck"><input type="checkbox" id="dbxAuto">作ったら自動であげる</label>
+    </div>
+    <details id="dbxSetup" style="margin-top:6px"><summary class="hint" style="display:inline">つなぐ準備（最初に一度だけ）</summary>
+      <ol class="steps">
+        <li>Safari で dropbox.com/developers/apps を開き、［Create app］を押す。</li>
+        <li>「Scoped access」→「App folder」を選び、アプリの名前（例：koe-自分の名前。ほかの人と同じ名前は使えません）を入れて作る。</li>
+        <li>「Permissions」のタブで <b>files.content.write</b> にチェックを入れて、下の［Submit］を押す。</li>
+        <li>「Settings」のタブの <b>App key</b> を写して、下の欄に貼る。</li>
+        <li>［Dropbox とつなぐ］を押して、Dropbox で［許可］を押す。出てきた番号（アクセスコード）を写して、下の欄に貼り、［つなぐ］を押す。</li>
+      </ol>
+      <div style="margin-top:8px"><input type="text" id="dbxKey" placeholder="App key" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+      <div class="btns"><a class="btn sub" id="dbxAuth" target="_blank" rel="noopener">Dropbox とつなぐ</a></div>
+      <div style="margin-top:8px"><input type="text" id="dbxCode" placeholder="Dropbox に出た番号（アクセスコード）" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+      <div class="btns"><button class="btn sub" id="dbxGo">つなぐ</button><button class="btn sub" id="dbxOff">つなぎを切る</button></div>
+      <div class="hint">あげる先は、Dropbox の「アプリ」フォルダの中の、このアプリの名前のフォルダだけです（ほかのファイルには触れません）。鍵はこの iPhone の中だけに置きます。</div>
+    </details>
   </div>
 
   <div class="card">
@@ -121,8 +149,12 @@ audio{width:100%;margin-top:8px}
 <script>
 'use strict';
 // ===== 版（画面の一番上に出す）。直したら VERSION を上げ、VER_LOG の先頭に足す
-const VERSION = '第2版（2026-12-02 09:00:00 更新）';
+const VERSION = '第3版（2026-12-09 23:00:00 更新）';
 const VER_LOG = [
+  '第3版：作った声を Dropbox に直接あげられるようにしました。できた声の［☁ Dropbox へ］と、履歴の［☁ Dropbox］で、共有の画面を開かずにあげられます。',
+  'ページ下の「☁ Dropbox」で、最初に一度だけつなぎます（Dropbox で自分用のアプリを作って App key を貼る → 許可 → 出た番号を貼る）。',
+  '「声の名前ごとにフォルダを分ける」「作ったら自動であげる」を選べます。あげた声は、履歴に「☁ 済」と出ます。',
+  '— ここから下は第2版 —',
   '第2版：セリフを2000字まで入れられるようにしました（前は500字）。',
   '長い文（400字より長いとき）は、文の切れ目で分けて順番に作り、最後に1つの声（mp3/wav）につなぎます。作っている途中は「3/5 作っています」のように進み具合を出します。分けても、声・話し方・シードは同じものを使います。',
   '— ここから下は第1版 —',
@@ -277,6 +309,7 @@ async function make(newSeed) {
     const item = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), voice, text, caption, seed, speed, fmt, capScale, ms: Date.now() - t0, parts: parts.length, blob };
     await histAdd(item);
     showOut(item, true);
+    if (dbx.auto && dbx.refresh) dbxUpload(item, true); // 第3版：作ったら自動であげる
     stat(`できました（${((Date.now() - t0) / 1000).toFixed(1)}秒${parts.length > 1 ? `・${parts.length} つをつなぎました` : ''}）`);
   } catch (e) {
     stat('作れませんでした：' + e.message, true);
@@ -334,7 +367,7 @@ async function renderHist() {
   const l = await histAll(), box = $('#hist');
   if (!l.length) { box.innerHTML = '<div class="hint">まだありません</div>'; return; }
   box.innerHTML = l.map((x) => `<div class="item" data-id="${x.id}"><div class="txt">${esc(x.text)}</div><div class="meta">${esc(meta(x))}・${new Date(x.at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
-    <div class="ib"><button data-a="play">▶ 聞く</button><button data-a="load">✎ 欄に戻す</button><button data-a="save">💾 保存</button><button data-a="del" class="del">消す</button></div></div>`).join('');
+    <div class="ib"><button data-a="play">▶ 聞く</button><button data-a="load">✎ 欄に戻す</button><button data-a="save">💾 保存</button><button data-a="dbx">☁ ${x.dbx ? '済' : 'Dropbox'}</button><button data-a="del" class="del">消す</button></div></div>`).join('');
   box._list = l;
 }
 $('#hist').onclick = async (e) => {
@@ -343,6 +376,7 @@ $('#hist').onclick = async (e) => {
   const a = b.dataset.a;
   if (a === 'play') { showOut(x, true); $('#outCard').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   else if (a === 'save') saveItem(x);
+  else if (a === 'dbx') dbxUpload(x);
   else if (a === 'load') {
     if ([...$('#voice').options].some((o) => o.value === x.voice)) $('#voice').value = x.voice;
     $('#text').value = x.text; $('#caption').value = x.caption || ''; $('#speed').value = x.speed; $('#fmt').value = x.fmt; $('#capScale').value = x.capScale || 0; $('#seed').value = x.seed;
@@ -352,6 +386,86 @@ $('#hist').onclick = async (e) => {
     await tx('readwrite', (st) => st.delete(x.id)); renderHist();
   }
 };
+
+// ===== 第3版：Dropbox へ直接あげる（PKCE・リダイレクトなし＝出た番号を貼る方式。ホーム画面のアプリでも使えるように）。鍵はこの iPhone だけに置く
+const DBX = 'koe.dropbox';
+let dbx = Object.assign({ folder: true, auto: false }, readJ(DBX)); // { key, verifier, challenge, refresh, access, exp, folder, auto }
+const DBX_TOKEN = 'https://api.dropboxapi.com/oauth2/token', DBX_UP = 'https://content.dropboxapi.com/2/files/upload';
+function dbxSave() { lsSet(DBX, JSON.stringify(dbx)); dbxShow(); }
+function b64u(buf) { let t = ''; for (const c of new Uint8Array(buf)) t += String.fromCharCode(c); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+async function dbxPrep() { // 許可の画面の住所を前もって作っておく（押したときにすぐ開けるように）
+  const key = $('#dbxKey').value.trim();
+  if (!key) { $('#dbxAuth').removeAttribute('href'); return; }
+  if (key !== dbx.key || !dbx.verifier || !dbx.challenge) {
+    const v = b64u(crypto.getRandomValues(new Uint8Array(48)));
+    dbx.key = key; dbx.verifier = v; dbx.challenge = b64u(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)));
+    lsSet(DBX, JSON.stringify(dbx));
+  }
+  $('#dbxAuth').href = 'https://www.dropbox.com/oauth2/authorize?' + new URLSearchParams({ client_id: dbx.key, response_type: 'code', token_access_type: 'offline', code_challenge: dbx.challenge, code_challenge_method: 'S256' });
+}
+function dbxShow() {
+  const on = !!dbx.refresh;
+  $('#dbxStat').innerHTML = on ? '<span class="dbx-ok">つながっています</span>。できた声の［☁ Dropbox へ］で、Dropbox の「アプリ」フォルダにあげます。' : 'まだつないでいません。下の「つなぐ準備」から、最初に一度だけつないでください。';
+  $('#dbxOpts').style.display = on ? '' : 'none';
+  $('#dbxFolder').checked = !!dbx.folder; $('#dbxAuto').checked = !!dbx.auto;
+  $('#dbxOff').style.display = on ? '' : 'none';
+  if (!on) $('#dbxSetup').open = true;
+}
+async function dbxPost(body) {
+  const r = await fetch(DBX_TOKEN, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.access_token) { const e = new Error(j.error_description || j.error || ('HTTP ' + r.status)); e.code = j.error; throw e; }
+  dbx.access = j.access_token; dbx.exp = Date.now() + Math.max(60, (j.expires_in || 14400) - 120) * 1000;
+  if (j.refresh_token) dbx.refresh = j.refresh_token;
+}
+$('#dbxKey').value = dbx.key || '';
+$('#dbxKey').oninput = () => { dbx.verifier = ''; dbxPrep(); };
+$('#dbxAuth').onclick = (e) => { if (!$('#dbxAuth').href) { e.preventDefault(); toast('先に App key を貼ってください'); } };
+$('#dbxGo').onclick = async () => {
+  const code = $('#dbxCode').value.trim();
+  if (!dbx.key || !dbx.verifier) { toast('先に App key を貼って、［Dropbox とつなぐ］を押してください'); return; }
+  if (!code) { toast('Dropbox に出た番号を貼ってください'); return; }
+  $('#dbxGo').disabled = true;
+  try {
+    await dbxPost({ code, grant_type: 'authorization_code', code_verifier: dbx.verifier, client_id: dbx.key });
+    dbx.verifier = dbx.challenge = ''; $('#dbxCode').value = ''; $('#dbxSetup').open = false; dbxSave();
+    toast('Dropbox とつながりました');
+  } catch (e) { toast('つなげませんでした：' + e.message + '（番号は一度しか使えません。もう一度［Dropbox とつなぐ］からやり直してください）', 7000); dbx.verifier = ''; dbxPrep(); }
+  finally { $('#dbxGo').disabled = false; }
+};
+$('#dbxOff').onclick = () => { if (!confirm('Dropbox とのつなぎを切りますか？（Dropbox にあげた声は消えません）')) return; dbx = { key: dbx.key, folder: dbx.folder, auto: dbx.auto }; dbxSave(); dbxPrep(); };
+$('#dbxFolder').onchange = () => { dbx.folder = $('#dbxFolder').checked; dbxSave(); };
+$('#dbxAuto').onchange = () => { dbx.auto = $('#dbxAuto').checked; dbxSave(); };
+async function dbxToken(force) {
+  if (!dbx.refresh) throw new Error('まだ Dropbox とつないでいません（ページ下の「☁ Dropbox」から）');
+  if (!force && dbx.access && dbx.exp > Date.now()) return dbx.access;
+  try { await dbxPost({ grant_type: 'refresh_token', refresh_token: dbx.refresh, client_id: dbx.key }); }
+  catch (e) { if (e.code === 'invalid_grant') { dbx.refresh = dbx.access = ''; dbxSave(); throw new Error('Dropbox の許可が切れました。ページ下の「☁ Dropbox」から、つなぎ直してください'); } throw e; }
+  lsSet(DBX, JSON.stringify(dbx));
+  return dbx.access;
+}
+const hdrJson = (o) => JSON.stringify(o).replace(/[\u007f-\uffff]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')); // Dropbox-API-Arg は ASCII だけ（日本語は \uXXXX に）
+function dbxPath(x) { const v = x.voice === 'none' ? 'お手本なし' : x.voice; return '/' + (dbx.folder ? v.replace(/[\\/:*?"<>|]/g, '_') + '/' : '') + fileName(x); }
+const dbxBusy = new Set();
+async function dbxUpload(x, auto) {
+  if (dbxBusy.has(x.id)) return;
+  if (!dbx.refresh) { toast('まだ Dropbox とつないでいません。ページ下の「☁ Dropbox」から、最初に一度だけつないでください', 5000); $('#dbxCard').scrollIntoView({ behavior: 'smooth' }); return; }
+  dbxBusy.add(x.id); toast(auto ? 'Dropbox にもあげています…' : 'Dropbox にあげています…', 60000);
+  try {
+    const send = async (force) => fetch(DBX_UP, { method: 'POST', headers: { Authorization: 'Bearer ' + await dbxToken(force), 'Content-Type': 'application/octet-stream', 'Dropbox-API-Arg': hdrJson({ path: dbxPath(x), mode: 'add', autorename: true, mute: true }) }, body: x.blob });
+    let r = await send(false);
+    if (r.status === 401) r = await send(true); // 鍵の期限切れ → 取り直してもう一度
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const s = j.error_summary || ('HTTP ' + r.status); throw new Error(/insufficient_scope|missing_scope/.test(s) ? 'Dropbox のアプリの「Permissions」で files.content.write にチェックを入れて［Submit］し、つなぎ直してください' : /insufficient_space/.test(s) ? 'Dropbox の空きがありません' : s); }
+    x.dbx = Date.now();
+    try { await tx('readwrite', (st) => st.put(x)); } catch (_) {}
+    renderHist();
+    toast('Dropbox にあげました：' + (j.path_display || dbxPath(x)), 5000);
+  } catch (e) { toast('Dropbox にあげられませんでした：' + e.message, 7000); }
+  finally { dbxBusy.delete(x.id); }
+}
+$('#dbxUp').onclick = () => { if (cur) dbxUpload(cur); };
+dbxShow(); dbxPrep();
 
 // ===== 住所を自分で入れる
 $('#mUrl').value = me.url || ''; $('#mKey').value = me.key || '';

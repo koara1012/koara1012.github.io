@@ -106,6 +106,20 @@ ok(grp().sys.includes('人狼はウラ'), 'werewolf: secret kept');
 d = await call('POST', '/gcall/say', { id: gid, game: 'story' });
 ok(grp().sys.includes('語り手は1人') && !grp().sch.includes('game_secret') && !d.mode.info, 'group story: one narrator, info cleared');
 await call('POST', '/gcall/end', { id: gid });
+// ⑤第102版：2つの本当と1つの嘘：嘘の場所はサーバーのくじ（いつも3番目にならない）・新しく出したら決め直す
+r = await call('POST', '/call/start', { charId: a.id });
+r = await call('POST', '/call/connect', { id: r.call.id });
+const pos = new Set(); const lp = () => { const m = hang().sys.match(/嘘を(\d)番目にする/); return m ? +m[1] : 0; };
+for (let i = 0; i < 24; i++) { GS.secret = ''; await call('POST', '/call/say', { id: r.call.id, game: 'truthlie' }); pos.add(lp()); await call('POST', '/call/say', { id: r.call.id, game: '' }); }
+ok(pos.size === 3 && !pos.has(0), 'lie position varies 1-3: ' + [...pos].sort().join(','));
+await call('POST', '/call/say', { id: r.call.id, game: 'quiz' });
+ok(lp() === 0, 'other games: no lie position');
+await call('POST', '/call/say', { id: r.call.id, game: 'truthlie' });
+const seen = new Set();
+for (let i = 0; i < 16; i++) { GS.secret = '嘘は' + i; await call('POST', '/call/say', { id: r.call.id, text: '次の問題' }); seen.add(lp()); }
+ok(seen.size >= 2, 'new round re-rolls the position: ' + [...seen].sort().join(','));
+GS.secret = '';
+await call('POST', '/call/end', { id: r.call.id });
 // ④寝落ち通話でも読み聞かせ
 r = await call('POST', '/call/start', { charId: a.id, sleep: true });
 r = await call('POST', '/call/connect', { id: r.call.id });

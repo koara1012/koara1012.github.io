@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第101版（2026-12-10 15:00:00 更新・裏の通話が終わったら、止めていても動かす例外を自動で外す）';
+const VERSION = '第102版（2026-12-11 02:30:00 更新・「2つの本当と1つの嘘」で嘘がいつも3番目になるのを直した）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -3095,7 +3095,13 @@ function gameOut(r) { // AI の返事から、ゲームの内緒のメモ・画�
   const s = String((r && r.game_secret) || '').trim().slice(0, 800), i = String((r && r.game_info) || '').trim().slice(0, 300);
   return s || i ? { ...(s ? { secret: s } : {}), ...(i ? { info: i } : {}) } : null;
 }
-function gameApply(cl, o) { if (!o || !gameOf(cl) || !gameOf(cl).secret) return; if (o.secret) cl.gameSecret = o.secret; if (o.info) cl.gameInfo = o.info; }
+function gameApply(cl, o) {
+  if (!o || !gameOf(cl) || !gameOf(cl).secret) return;
+  if (o.secret && o.secret !== cl.gameSecret && cl.game === 'truthlie') cl.liePos = lieRoll(cl.liePos); // 第102版：新しく出したら、次の回の嘘の場所を決め直す
+  if (o.secret) cl.gameSecret = o.secret; if (o.info) cl.gameInfo = o.info;
+}
+// 第102版：「2つの本当と1つの嘘」で、AI が嘘をいつも3番目に置いてしまう（ユーザーの指摘）→ 嘘を何番目にするかはサーバーがサイコロで決めて伝える（前の回と同じ場所が続きすぎないように、同じ数は半分の確率で振り直す）
+function lieRoll(prev) { let n = 1 + Math.floor(Math.random() * 3); if (n === prev && Math.random() < 0.5) n = 1 + Math.floor(Math.random() * 3); return n; }
 const gamePublic = (cl) => ({ game: cl.game || '', study: cl.study || null, ...(cl.game && cl.gameInfo ? { info: cl.gameInfo } : {}) });
 
 // ================================================================ 第100版：グループ通話のストーリーモード（表・裏）
@@ -3158,7 +3164,7 @@ function callModeIn(cl, body) { // ［🎲 遊ぶ］・勉強会の切り替え�
   let t = '';
   if (body.game !== undefined) {
     const g = CALL_GAMES[body.game] && (cl.group || !CALL_GAMES[body.game].group) ? String(body.game) : ''; // 第99版：NGワード・人狼はグループ通話だけ
-    if (g !== (cl.game || '')) { const was = cl.game; cl.game = g || undefined; cl.gameSecret = undefined; cl.gameInfo = undefined; t += g ? `${CALL_GAMES[g].name}をして遊ぼう。` : was ? `${CALL_GAMES[was].name}はここまで。ふだんの話に戻る。` : ''; }
+    if (g !== (cl.game || '')) { const was = cl.game; cl.game = g || undefined; cl.gameSecret = undefined; cl.gameInfo = undefined; cl.liePos = g === 'truthlie' ? lieRoll(0) : undefined; t += g ? `${CALL_GAMES[g].name}をして遊ぼう。` : was ? `${CALL_GAMES[was].name}はここまで。ふだんの話に戻る。` : ''; }
   }
   if (body.study !== undefined) {
     const s = studyOf(body.study), was = cl.study;
@@ -3172,7 +3178,7 @@ function modeRule(cl, group) {
   let t = '\n- ユーザーに遊び（しりとり・なぞなぞ・クイズ・「どっちが好き？」・20の質問・ウミガメのスープ・物語リレー・2つの本当と1つの嘘・読み聞かせなど）に誘われたら、性格らしく乗って、ルールを守って遊んでよい。';
   if (cl.study) t += `\n# 今は勉強会（通話のあいだ続く）\n内容：${cl.study.subject}\n- ${group ? '登場人物のうち誰かが先生役になり、ほかの人は一緒に勉強する仲間として' : '先生役・一緒に勉強する仲間として、'}キャラクターらしい話し方のまま、この内容を教える。\n- 電話なので、説明は短く、耳で聞いて分かる言い方にする（式や記号は読み上げやすい言葉で。例：「エックスの二乗」）。1回に出す問題は1問だけにして、答えを待つ。\n- 答えを聞いたら、正しいかどうかと理由を伝え、ほめたり励ましたりしてから次へ。分からないと言われたら、ヒントやもっとやさしい説明をする。事実や答えをまちがえない。雑談は少しだけにして、勉強に戻る。`;
   const gm = gameOf(cl);
-  if (gm) t += `\n# 今は遊んでいる：${gm.name}\n- ${gm.rule}${group ? (gm.long ? '\n- グループなので、語り手は1人（性格や流れから自然に）。ほかの子は、聞きながら短く反応する程度にする。' : '\n- みんなで遊ぶ。ユーザーも順番に入れて、順番を回す。ユーザーの番が来たら、返事を待つ。') : ''}${gm.long ? `\n- このあいだは、ふだんより長く話してよい（言葉は${GAME_MAX_LINES}個まで）。` : ''}${gm.secret ? `\n- game_secret には、今のゲームの答え・真相・役わりなど、覚えておくことを書く（ユーザーには見えない。口に出さない）。決まったあとは、下の「内緒のメモ」をそのまま写す（新しい問題・やり直しのときだけ書き直す）。まだ何も決めていないときは空でよい。game_info は、ユーザーの画面に出してよい情報だけ（なければ空）。\n- 内緒のメモ（今のゲームの答えなど・ユーザーには言わない）：${cl.gameSecret ? cl.gameSecret : '（まだ決めていない）'}${cl.gameInfo ? `\n- ユーザーの画面に出ている情報：${cl.gameInfo}` : ''}` : ''}\n- やめようと言われたり、自然に終わったりしたら、ふだんの話に戻ってよい。`;
+  if (gm) t += `\n# 今は遊んでいる：${gm.name}\n- ${gm.rule}${group ? (gm.long ? '\n- グループなので、語り手は1人（性格や流れから自然に）。ほかの子は、聞きながら短く反応する程度にする。' : '\n- みんなで遊ぶ。ユーザーも順番に入れて、順番を回す。ユーザーの番が来たら、返事を待つ。') : ''}${gm.long ? `\n- このあいだは、ふだんより長く話してよい（言葉は${GAME_MAX_LINES}個まで）。` : ''}${cl.game === 'truthlie' && cl.liePos ? `\n- **キャラクターが次に3つ言うときは、嘘を${cl.liePos}番目にする**（何番目を嘘にするかは、毎回このくじで決めている。いつも同じ場所にしない）。すでに3つ言って答えを待っているときは、game_secret のとおりのまま。` : ''}${gm.secret ? `\n- game_secret には、今のゲームの答え・真相・役わりなど、覚えておくことを書く（ユーザーには見えない。口に出さない）。決まったあとは、下の「内緒のメモ」をそのまま写す（新しい問題・やり直しのときだけ書き直す）。まだ何も決めていないときは空でよい。game_info は、ユーザーの画面に出してよい情報だけ（なければ空）。\n- 内緒のメモ（今のゲームの答えなど・ユーザーには言わない）：${cl.gameSecret ? cl.gameSecret : '（まだ決めていない）'}${cl.gameInfo ? `\n- ユーザーの画面に出ている情報：${cl.gameInfo}` : ''}` : ''}\n- やめようと言われたり、自然に終わったりしたら、ふだんの話に戻ってよい。`;
   return t + '\n';
 }
 const SUM_SCENE_NOTE = '「（状況）」の行は、ユーザーが書いた場面の状況の説明（台詞ではない）。どんな状況で話したかも、まとめに入れる。';

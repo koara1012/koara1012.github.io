@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第99版（2026-12-08 14:30:00 更新・通話の［🎲 遊ぶ］に7つ追加：20の質問・ウミガメのスープ・物語リレー・2つの本当と1つの嘘・NGワード・人狼・読み聞かせ）';
+const VERSION = '第100版（2026-12-10 15:00:00 更新・グループ通話のストーリーモード：書いた状況と出来事のとおりに、その場にいる形で話が進む）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -772,6 +772,19 @@ async function route(key, url, body, env, ctx, req) {
       await kvSet(env, 'gmem:' + g.id, list);
       return json({ memory: list });
     }
+    case 'GET /stories': return json({ stories: await loadStories(env) }); // 第100版：ストーリーモードのお話の一覧
+    case 'POST /story': { // 作る・書き直す
+      const st = normStory(body.story);
+      const l = (await loadStories(env)).filter((x) => x.id !== st.id);
+      if (l.length >= STORY_MAX) throw new HttpError(400, `お話は${STORY_MAX}個までです`);
+      await kvSet(env, 'stories', [st, ...l]);
+      return json({ story: st });
+    }
+    case 'DELETE /story': {
+      const id = url.searchParams.get('id') || '';
+      await kvSet(env, 'stories', (await loadStories(env)).filter((x) => x.id !== id));
+      return json({ ok: true });
+    }
     case 'GET /gcall/log': { // 通話ごとの会話の文字（第57版）
       const g = await getCallGroup(env, url.searchParams.get('group'));
       const lg = await kvGet(env, gclogKey(g.id, url.searchParams.get('id')), null);
@@ -795,16 +808,23 @@ async function route(key, url, body, env, ctx, req) {
       const busy = busyCall(calls);
       if (busy && busy.status === 'active') throw new HttpError(409, 'いまは別の電話中です');
       for (const x of calls) if (x.status === 'dialing') await delCall(env, x.id);
-      const test = !!body.test;
+      let story = null; // 第100版：ストーリーモード（全員出る・しゃべり続ける子・勉強会・寝落ちはなし）
+      if (body.story && !body.from) { const st0 = (await loadStories(env)).find((x) => x.id === String(body.story)); if (!st0) throw new HttpError(404, 'このお話は見つかりません（消されたかもしれません）'); story = st0; }
+      let prevLog = null;
+      if (body.from) { prevLog = await kvGet(env, gclogKey(g.id, body.from), null); if (!prevLog) throw new HttpError(404, 'この通話の会話は残っていません'); }
+      const isStory = !!story || !!(prevLog && prevLog.story);
+      if (isStory) { body.sleep = false; body.study = null; }
+      const test = !!body.test || isStory;
       const d = test || body.sleep || (!g.ura && !g.lateJoin) ? null : g.ura ? await decideUraGroupAnswer(env, g, ms, Date.now(), chars) : await decideGroupAnswer(env, g, ms, Date.now()); // 裏も「ふつう」なら出る子を決める（第62版。test＝必ず全員出る。第78版：寝落ち通話も全員出る）
       const joined = d ? ms.filter((c) => d[c.id] && d[c.id].answer).map((c) => c.id) : ms.map((c) => c.id);
-      const rmb = g.ura ? groupRamblers(g).map((x) => x.id).filter((id) => joined.includes(id)) : []; // しゃべり続ける子（第81版・裏だけ。第82版で何人でも）
+      const rmb = g.ura && !isStory ? groupRamblers(g).map((x) => x.id).filter((id) => joined.includes(id)) : []; // しゃべり続ける子（第81版・裏だけ。第82版で何人でも）
       const ramblers = rmb.length >= joined.length ? rmb.slice(0, joined.length - 1) : rmb; // 出た子が全員しゃべり続ける子なら、最後の1人はふつうに話す（会話の土台を残す）
       const cl = { id: newCallId(), group: g.id, ...(g.ura ? { ura: true } : {}), ...(ramblers.length ? { ramblers } : {}), ...(body.sleep ? { sleep: true, ...(body.keep === false ? { nokeep: true } : {}) } : {}), charId: g.id, members: joined, invited: ms.map((c) => c.id), dir: 'out', status: 'dialing', created: Date.now(), transcript: [], batch: 0, test };
       { const sst = studyOf(body.study); if (sst && !body.sleep) cl.study = { subject: sst.subject }; } // 第91版：勉強会（📞の前に選ぶ）
+      if (story) cl.story = storyStart(story, joined);
       if (body.from) { // 前の通話の最後の流れを、そのまま覚えてかけ直す（言ったことにはしない＝old）
-        const prev = await kvGet(env, gclogKey(g.id, body.from), null);
-        if (!prev) throw new HttpError(404, 'この通話の会話は残っていません');
+        const prev = prevLog;
+        if (prev.story) cl.story = { ...prev.story, rels: prev.story.rels || {}, cnt: num(prev.story.cnt, 0), need: num(prev.story.need, 5) || 5 }; // 第100版：ストーリーの続きから（進み具合もそのまま）
         cl.from = num(body.from, 0); cl.fromAt = prev.at;
         cl.transcript = (prev.transcript || []).slice(-GCLOG_CARRY).map((m) => ({ who: m.who, text: m.text, at: m.at, old: true, ...(m.scene ? { scene: true } : {}), ...(m.photo ? { photo: true, seen: m.seen || [] } : {}) }));
       }
@@ -829,6 +849,7 @@ async function route(key, url, body, env, ctx, req) {
       let r;
       try { r = await keep(ctx, gcallReply(env, cl, g)); }
       catch (e) { await delCall(env, cl.id); await log(env, `グループ通話（${g.name}）の最初の言葉: ${e.message}`); throw e; } // 第58版：失敗を記録に残す
+      storyStep(cl, r.storyEv, ''); // 第100版
       cl.batch = (cl.batch || 0) + 1;
       cl.transcript.push(...r.lines.map((x) => ({ who: x.id, text: x.text, at: Date.now(), b: cl.batch })));
       await putCall(env, cl);
@@ -852,12 +873,14 @@ async function route(key, url, body, env, ctx, req) {
       if (gcStopped(await getSettings(env), g)) return json({ lines: [], paused: true });
       const out = await keep(ctx, (async () => { // 第85版：保存まで丸ごと keep（1対1と同じ）
         let r;
-        try { r = await gcallReply(env, cl, g, text || sc || ph ? false : body.auto ? 'auto' : true, text || sc || ph ? '' : sleepCheck(cl, body.check), ph); }
+        const check = text || sc || ph ? '' : sleepCheck(cl, body.check);
+        try { r = await gcallReply(env, cl, g, text || sc || ph ? false : body.auto ? 'auto' : true, check, ph); }
         catch (e) { if (ph) await photoFailed(env, cl.id, `${g.name}・${PHOTO_KB(ph)}KB・${e.message}`); else await log(env, `グループ通話（${g.name}）の返事: ${e.message}`); throw e; }
         const now2 = await kvGet(env, 'call:' + cl.id, null);
         if (!now2) return { ended: true };
         if (ph) { photoDescIn(now2, r.photoDesc); if (!r.photoDesc) await log(env, `ビデオ通話の写真（${g.name}・${PHOTO_KB(ph)}KB）：AI が写真の中身を書きませんでした（暗い・ぼやけた写真かもしれません）`); }
         gameApply(now2, r.game); // 第99版
+        storyStep(now2, r.storyEv, check); // 第100版：ストーリーの進み具合
         now2.batch = (now2.batch || 0) + 1;
         now2.transcript.push(...r.lines.map((x) => ({ who: x.id, text: x.text, at: Date.now(), b: now2.batch })));
         if (ph && ph.pid) now2.photoAns = { pid: ph.pid, lines: r.lines, wait: r.wait, ...(r.askPhoto ? { askPhoto: true } : {}) };
@@ -867,7 +890,7 @@ async function route(key, url, body, env, ctx, req) {
       })());
       if (out.ended) return json({ lines: [], ended: true });
       const { r, now2 } = out;
-      return json({ lines: r.lines, wait: r.wait, ...(r.askPhoto ? { askPhoto: true } : {}), ...(sc ? { scene: now2.scene || '' } : {}), ...(sc || now2.game ? { mode: gamePublic(now2) } : {}), ...(r.ramble ? { ramble: r.ramble } : {}) });
+      return json({ lines: r.lines, wait: r.wait, ...(r.askPhoto ? { askPhoto: true } : {}), ...(sc ? { scene: now2.scene || '' } : {}), ...(sc || now2.game ? { mode: gamePublic(now2) } : {}), ...(now2.story ? { story: storyPublic(now2) } : {}), ...(r.ramble ? { ramble: r.ramble } : {}) });
     }
     case 'POST /gcall/ramble': { // しゃべり続ける子のひとり話の続き（第81版・裏のグループ通話）。アプリは、ほかの子が話している間に足りなくなったら頼む
       const cl = await getCall(env, body.id);
@@ -2772,7 +2795,7 @@ async function getCall(env, id) {
 }
 const putCall = (env, cl) => kvSet(env, 'call:' + cl.id, cl);
 const delCall = (env, id) => env.DB.prepare('DELETE FROM kv WHERE k IN (?,?)').bind('call:' + id, 'gramble:' + id).run(); // gramble：しゃべり続ける子のひとり話（第81版）
-const callPublic = (cl) => ({ id: cl.id, charId: cl.charId, ...(cl.group ? { group: cl.group, invited: cl.invited || [] } : {}), ...(cl.morning ? { morning: true, ...(cl.nokeep ? { nokeep: true } : {}), ...(cl.test ? { test: true } : {}) } : {}), ...(cl.ura && !cl.group ? { ura: true } : {}), ...(cl.test && !cl.group && !cl.morning ? { test: true, nokeep: !!cl.nokeep, testInfo: cl.testInfo || null } : {}), ...(cl.remind ? { remind: cl.remind.map((x) => ({ at: x.at, what: x.what })), ...(cl.nokeep ? { nokeep: true } : {}) } : {}), ...(cl.scene ? { scene: cl.scene } : {}), ...(cl.study ? { study: cl.study } : {}), ...(cl.game ? { game: cl.game, ...(cl.gameInfo ? { gameInfo: cl.gameInfo } : {}) } : {}), ...(callRamblers(cl).length ? { ramblers: callRamblers(cl) } : {}), members: cl.members, dir: cl.dir, status: cl.status, created: cl.created, ringAt: cl.ringAt || 0, answeredAt: cl.answeredAt || 0, ringUntil: cl.ringAt ? cl.ringAt + CALL_RING_MS + CALL_GRACE_MS : 0 });
+const callPublic = (cl) => ({ id: cl.id, charId: cl.charId, ...(cl.group ? { group: cl.group, invited: cl.invited || [] } : {}), ...(cl.morning ? { morning: true, ...(cl.nokeep ? { nokeep: true } : {}), ...(cl.test ? { test: true } : {}) } : {}), ...(cl.ura && !cl.group ? { ura: true } : {}), ...(cl.test && !cl.group && !cl.morning ? { test: true, nokeep: !!cl.nokeep, testInfo: cl.testInfo || null } : {}), ...(cl.remind ? { remind: cl.remind.map((x) => ({ at: x.at, what: x.what })), ...(cl.nokeep ? { nokeep: true } : {}) } : {}), ...(cl.scene ? { scene: cl.scene } : {}), ...(cl.study ? { study: cl.study } : {}), ...(cl.game ? { game: cl.game, ...(cl.gameInfo ? { gameInfo: cl.gameInfo } : {}) } : {}), ...(callRamblers(cl).length ? { ramblers: callRamblers(cl) } : {}), ...(cl.story ? { story: storyPublic(cl) } : {}), members: cl.members, dir: cl.dir, status: cl.status, created: cl.created, ringAt: cl.ringAt || 0, answeredAt: cl.answeredAt || 0, ringUntil: cl.ringAt ? cl.ringAt + CALL_RING_MS + CALL_GRACE_MS : 0 });
 // アプリが「今は通話していない」と言ったときに、残っている通話（画面が固まった・アプリを閉じたなどで切れなかったもの）を片付ける。
 // 話していた通話は、ふつうに切ったときと同じく記録とまとめを残す（第54版）
 async function clearStaleCalls(env) {
@@ -3066,6 +3089,63 @@ function gameOut(r) { // AI の返事から、ゲームの内緒のメモ・画�
 }
 function gameApply(cl, o) { if (!o || !gameOf(cl) || !gameOf(cl).secret) return; if (o.secret) cl.gameSecret = o.secret; if (o.info) cl.gameInfo = o.info; }
 const gamePublic = (cl) => ({ game: cl.game || '', study: cl.study || null, ...(cl.game && cl.gameInfo ? { info: cl.gameInfo } : {}) });
+
+// ================================================================ 第100版：グループ通話のストーリーモード（表・裏）
+// 書いておいた「最初の状況・これから起こる出来事・キャラとの関係・あなたの名前と立場」のとおりに、通話ではなく「その場に一緒にいる」つもりで話が進む。
+// 出来事のあいだは雑談を5〜6回はさむ（サーバーが数えて、今回起こすかどうかを AI に指示する）。全部終わったらアドリブ。記憶に残さない。続きから再開できる（gclog に進み具合）。
+const STORY_MAX = 100, STORY_EVENTS = 30;
+const storyNeed = () => 5 + (Math.random() < 0.5 ? 0 : 1); // 出来事のあいだの雑談の回数（ユーザーの希望：5〜6回）
+function normStory(x) {
+  x = x && typeof x === 'object' ? x : {};
+  const t = (v, n) => String(v || '').replace(/\r/g, '').trim().slice(0, n);
+  const events = (Array.isArray(x.events) ? x.events : String(x.events || '').split('\n')).map((e) => t(e, 400).replace(/^\s*(?:[-・*]|\d+[.)．、]|[①-⑳])\s*/, '')).filter(Boolean).slice(0, STORY_EVENTS);
+  const rels = {}; for (const [k, v] of Object.entries(x.rels && typeof x.rels === 'object' ? x.rels : {})) { const r = t(v, 500); if (r && /^[\w-]{1,64}$/.test(k)) rels[k] = r; }
+  return { id: /^st[\w]{4,40}$/.test(String(x.id || '')) ? String(x.id) : 'st' + Date.now().toString(36) + randomAlnum(4), title: t(x.title, 60) || '（名前のないお話）', userName: t(x.userName, 30), userRole: t(x.userRole, 500), situation: t(x.situation, 2000), events, rels, updated: Date.now() };
+}
+const loadStories = async (env) => { const l = await kvGet(env, 'stories', []); return Array.isArray(l) ? l : []; };
+function storyStart(st, members) { // かけるときの写し（あとでお話を書き直しても、この通話・続きからは写しのまま）
+  return { id: st.id, title: st.title, userName: st.userName, userRole: st.userRole, situation: st.situation, events: st.events.slice(), rels: Object.fromEntries(Object.entries(st.rels || {}).filter(([k]) => members.includes(k))), step: 0, cnt: 0, need: storyNeed() };
+}
+const storyPublic = (cl) => (cl.story ? { title: cl.story.title, step: cl.story.step, total: cl.story.events.length } : null);
+const storyDue = (s) => s && s.step < s.events.length && s.cnt >= s.need - 1; // 今回、次の出来事を起こす
+function storySchema(base, cl) { // 出来事を起こす番だけ story_event（起こしたら true）を足す
+  if (!storyDue(cl.story)) return base;
+  const props = { ...base.properties, story_event: { type: 'boolean' } };
+  return { type: 'object', properties: props, required: Object.keys(props), additionalProperties: false };
+}
+function storyStep(cl, ev, check) { // 返事のあと：進み具合を数える（確かめ・お別れの番は数えない）
+  const s = cl.story; if (!s || check) return;
+  if (storyDue(s) && ev) { s.step++; s.cnt = 0; s.need = storyNeed(); } else s.cnt++;
+}
+function storyRule(cl, ms, g) {
+  const s = cl.story; if (!s) return '';
+  const nm = (c) => gcName(c, g);
+  const me = s.userName ? `「${s.userName}」` : 'いつものユーザー';
+  const rels = ms.filter((c) => s.rels[c.id]).map((c) => `- ${nm(c)}とユーザーの関係：${s.rels[c.id]}`).join('\n');
+  const evs = s.events.map((e, i) => `${i + 1}. ${e}${i < s.step ? '（もう起きた）' : i === s.step ? '（次）' : ''}`).join('\n');
+  let now = '';
+  if (s.step >= s.events.length) now = s.events.length ? '決めておいた出来事は、全部起きた。ここからはアドリブで、この場の流れから自然に話を広げていく（新しいちょっとした出来事・会話の掘り下げ・それぞれの気持ちの変化など。急に終わらせない）。' : '決めた出来事はない。最初の状況から、アドリブで自然に話を広げていく。';
+  else if (storyDue(s)) now = `**今回の返事の中で、次の出来事「${s.events[s.step]}」を自然に起こす**（いきなり起こさず、それまでの会話から自然につなげる。起きたことに、それぞれが性格らしく反応する）。起こしたら story_event を true にする。${s.cnt >= s.need + 2 ? '（もう十分に間をとったので、必ずここで起こす）' : ''}`;
+  else now = `まだ次の出来事（「${s.events[s.step]}」）は起こさない。今は、その場の雑談・さっき起きたことへの反応・ちょっとしたアドリブで、自然な間をとる（テンポよく進めすぎない。次の出来事を先取りしたり、ほのめかしすぎたりしない）。`;
+  return `
+
+# ストーリーモード（ここが最優先。上の「グループ通話」「電話」の決まりより、こちらを優先する）
+- **これは電話・通話ではない。** ユーザーとメンバーは、実際に同じ場所に一緒にいて、顔を合わせて話している。「もしもし」「通話」「電話」「声が聞こえる」「切る」などの言い方は一切しない。その場の様子（動き・表情・物音など）は、セリフの中で自然に分かるようにする（ナレーションは書かない）。
+- この物語の中では、下の状況・関係が、ふだんの設定・今の様子・これまでの記憶より優先される（口調・一人称・性格はそのまま）。物語の中のことを、ふだんの思い出として話さない。
+- ユーザーは、この物語では${me}${s.userRole ? `（立場：${s.userRole}）` : ''}として、その場にいる。${s.userName ? `みんなはユーザーをこの名前（または関係に合う呼び方）で呼ぶ。` : ''}ユーザーの行動・セリフ・気持ちを勝手に決めない（ユーザーが話したら、それを受けて話を進める）。
+## 最初の状況
+${s.situation || '（特になし）'}
+${rels ? `## この物語での関係\n${rels}\n` : ''}## これから起こる出来事（この順番で起こす）
+${evs || '（なし）'}
+## 今回
+${now}
+${cl.transcript.some((m) => !m.old) ? '' : cl.from ? '- 前回の続きから再開する。上の会話は前回の最後のほう。その場面のまま、自然に続ける（くり返さない）。\n' : '- 物語が始まったところ。最初の状況の場面から、その場にいるみんなの自然な会話で始める。\n'}`;
+}
+function storyIdle(check) { // 第100版：会っている前提なので「もしもし」ではなく、ぼーっとしている・眠そう・気を失った？の確かめ方
+  if (check === 'ask') return '\n# 今回（最優先）\nユーザーが、しばらく何も言わず反応しない。その場で一緒にいるのに、ぼーっとしている・うとうとしている・気を失ったかのように見える。だれか1人が、心配して「……大丈夫？　眠いの？」「ねえ、聞いてる？　ぼーっとしてるけど……」「え、気絶してない……？」のように、その子らしい言い方で短く1言だけ声をかける（1セリフ）。電話・通話の言い方はしない。\n';
+  if (check === 'bye') return '\n# 今回（最優先）\n声をかけても反応がない。ユーザーは眠ってしまったか、気を失ったようだ。1〜2人が、その子らしい言い方で、「……寝ちゃったみたい。そっとしておこう」「少し休ませてあげよう」のように短く言う（合わせて1〜2セリフ。これが最後の言葉で、この場面はここで終わる）。電話・通話の言い方はしない。\n';
+  return '';
+}
 function callModeIn(cl, body) { // ［🎲 遊ぶ］・勉強会の切り替え。返り値：'set'（切り替えた＝返事を作る）・''（なにもしない）
   let t = '';
   if (body.game !== undefined) {
@@ -3796,8 +3876,8 @@ ${activityText(state, now, c.id)}${mem ? `\n### ${c.name}が覚えているユ�
     if (t && t.role === role) t.parts[0].text += '\n' + line; else turns.push({ role, parts: [{ text: line }] });
   }
   const fresh = cl.transcript.some((m) => !m.old);
-  if (!turns.length || turns[turns.length - 1].role !== 'user') turns.push({ role: 'user', parts: [{ text: fresh ? '（ユーザーは黙って聞いている）' : cl.from ? '（前回の続きで、またグループ通話がつながった）' : '（グループ通話がつながった）' }] });
-  else if (!fresh && cl.from) turns[turns.length - 1].parts[0].text += '\n（ここで前回の通話は終わった。いま、続きでまたグループ通話がつながった）';
+  if (!turns.length || turns[turns.length - 1].role !== 'user') turns.push({ role: 'user', parts: [{ text: fresh ? (cl.story ? '（ユーザーは黙ってその場にいる）' : '（ユーザーは黙って聞いている）') : cl.story ? (cl.from ? '（前回の続きから、物語を再開する）' : '（物語が始まった）') : cl.from ? '（前回の続きで、またグループ通話がつながった）' : '（グループ通話がつながった）' }] });
+  else if (!fresh && cl.from) turns[turns.length - 1].parts[0].text += cl.story ? '\n（ここで前回は終わった。いま、その続きから物語を再開する）' : '\n（ここで前回の通話は終わった。いま、続きでまたグループ通話がつながった）';
   const gmem = await kvGet(env, 'gmem:' + g.id, []);
   const wb = await worldBlock(env, (g.prompt || '') + '\n' + (g.ura ? (g.synopsis || '') + '\n' + ms.map((c) => c.prompt).join('\n') + '\n' : '') + cl.transcript.slice(-20).map((m) => m.text).join('\n'));
   const sys = g.ura ? buildUraGroupCallSystem(g, ms, info, gmem, cl, now, cont, st, await uraGroupTalk(env, g, chars)) + await omoteMemBlock(env, ms, true) : buildGroupCallSystem(g, ms, info, gmem, cl, now, cont);
@@ -3807,7 +3887,8 @@ ${activityText(state, now, c.id)}${mem ? `\n### ${c.name}が覚えているユ�
   if (!g.ura && cl.video) for (const c of ms) { const f = await facesOf(env, c.id, 'omote'); if (f) faces[c.id] = f; }
   const fr = Object.keys(faces).length ? `- ビデオ通話でみんなの顔が見えているので、各セリフの text の先頭に、そのときの表情を《表情名》の形で1つ付ける（例：《通常》もしもし）。《》は言葉には含めない（読み上げない）。表情名は、その子の次の中から、セリフの気持ちに一番合うものを選ぶ：\n${ms.filter((c) => faces[c.id]).map((c) => `  - ${gcName(c, g)}：${faceList(faces[c.id])}`).join('\n')}\n` : '';
   const base = rbs.length ? GCALL_RAMBLE_SCHEMA : GCALL_SCHEMA;
-  const r = await callAIObj(env, g.ura ? 'ura' : 'omote', wb + sys + (rbs.length ? rambleRules(g, rbs, rlog) : '') + videoRule(cl, photo, fr) + sleepRules(cl, check, true), turns, gameSchema(g.ura ? photoSchema(base, photo) : videoSchema(base, !!photo), cl), 'group_call_reply');
+  const sch = gameSchema(g.ura ? photoSchema(base, photo) : videoSchema(base, !!photo), cl);
+  const r = await callAIObj(env, g.ura ? 'ura' : 'omote', wb + sys + (rbs.length ? rambleRules(g, rbs, rlog) : '') + videoRule(cl, photo, fr) + storyRule(cl, ms, g) + (cl.story ? storyIdle(check) : sleepRules(cl, check, true)), turns, check ? sch : storySchema(sch, cl), 'group_call_reply');
   let lines = [];
   for (const x of (r && Array.isArray(r.lines) ? r.lines : [])) {
     const c = findSpeaker(ms, x && x.speaker);
@@ -3816,7 +3897,7 @@ ${activityText(state, now, c.id)}${mem ? `\n### ${c.name}が覚えているユ�
     if (c && text) lines.push({ id: c.id, text: text.slice(0, 600), ...(tf.face ? { face: tf.face } : {}) });
   }
   const game = gameOut(r);
-  const vid = { ...(r && r.ask_photo ? { askPhoto: true } : {}), ...(photo ? { photoDesc: String((r && r.photo_desc) || '') } : {}), ...(game ? { game } : {}) };
+  const vid = { ...(r && r.ask_photo ? { askPhoto: true } : {}), ...(photo ? { photoDesc: String((r && r.photo_desc) || '') } : {}), ...(game ? { game } : {}), ...(r && r.story_event ? { storyEv: true } : {}) };
   let ramble = null;
   if (rbs.length) { // しゃべり続ける子（第81版・第82版で何人でも）：ふだんの返事には出さない（あなたが話した直後だけ、その子に向けた話なら返事をしてよい）。ひとり話は ramble で別に返す（{ キャラid: [話…] }）
     const last = cl.transcript[cl.transcript.length - 1], ids = rbs.map((c) => c.id);
@@ -3917,16 +3998,16 @@ async function finishGroupCall(env, cl, { by = 'me', est = null } = {}) {
       sum = String((r && r.summary) || '').trim().slice(0, 300);
     } catch (e) { await log(env, `グループ通話のまとめ（${g.name}）: ${e.message}`); }
   }
-  if (sum) {
+  if (sum && !cl.story) { // 第100版：ストーリーモードは記憶に残さない（記録とまとめだけ）
     const list = await kvGet(env, 'gmem:' + g.id, []);
     list.push({ id: 'm' + now.toString(36) + randomAlnum(4), at: now, text: `${jstDay(now)}のグループ通話：${sum}` });
     await kvSet(env, 'gmem:' + g.id, list.slice(-GMEM_MAX));
   }
-  const meta = { dur, by, dir: cl.dir, group: true, members: cl.members, ...(cl.sleep ? { sleep: true } : {}), ...(cl.nokeep ? { nokeep: true } : {}), ...(said.length ? { log: true } : {}), ...(cl.from ? { from: cl.from } : {}), ...(sum ? { sum } : {}), ...sceneMeta(cl), ...(cl.photos && !cl.nokeep ? { photos: cl.photos } : {}), ...(est && Number.isFinite(Number(est.usd)) ? { usd: Math.round(Number(est.usd) * 1e4) / 1e4, gpuMs: Math.round(num(est.gpuMs, 0)) } : {}) };
+  const meta = { dur, by, dir: cl.dir, group: true, members: cl.members, ...(cl.sleep ? { sleep: true } : {}), ...(cl.nokeep ? { nokeep: true } : {}), ...(said.length ? { log: true } : {}), ...(cl.from ? { from: cl.from } : {}), ...(sum ? { sum } : {}), ...(cl.story ? { story: storyPublic(cl) } : {}), ...sceneMeta(cl), ...(cl.photos && !cl.nokeep ? { photos: cl.photos } : {}), ...(est && Number.isFinite(Number(est.usd)) ? { usd: Math.round(Number(est.usd) * 1e4) / 1e4, gpuMs: Math.round(num(est.gpuMs, 0)) } : {}) };
   const msg = await callMsg(env, g.key, cl.dir === 'in' ? 'char' : 'me', 'callog', '', meta); // 裏は裏のグループトーク（grp-…#ura）に
   if (said.length) { // この通話で話したことを、全部文字で残す（第57版。続きから話したときは、前回の最後の流れも一緒に）
     const all = cl.transcript.map((m) => ({ who: m.who, text: m.text, at: m.at, ...(m.old ? { old: true } : {}), ...(m.scene ? { scene: true } : {}), ...(m.photo ? { photo: true, seen: m.seen || [] } : {}) })).slice(-GCLOG_MAX);
-    await kvSet(env, gclogKey(g.id, msg.id), { at: now, dur, members: cl.members, from: cl.from || 0, transcript: all });
+    await kvSet(env, gclogKey(g.id, msg.id), { at: now, dur, members: cl.members, from: cl.from || 0, transcript: all, ...(cl.story ? { story: cl.story } : {}) });
   }
   return msg;
 }

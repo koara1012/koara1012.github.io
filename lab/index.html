@@ -394,6 +394,10 @@ body.ura #list.tlMode{background:#efe9f0}
 #glogBody .gl{margin:0 0 6px}#glogBody .gl b{color:#2a5596;margin-right:2px}#glogBody .gl.me b{color:#2f8f57}
 #glogBody .gl.old{opacity:.5}#glogBody .glsep{margin:10px 0;text-align:center;font-size:12px;color:var(--sub)}
 #glogBody .glsum{background:#f1f3f7;border-radius:10px;padding:10px 12px;margin-bottom:14px;font-size:14px}
+.stItem{border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 10px;background:var(--bg)}
+.stItem b{font-size:15px}.stItem .sub{color:var(--sub);font-size:12.5px;margin-top:4px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.stItem .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.stItem .row button{border:1px solid var(--line);background:#fff;border-radius:9px;padding:7px 10px;font-size:13.5px;color:#222}
+.stItem .row button.go{background:#7a4fc4;color:#fff;border-color:#7a4fc4;font-weight:700}.stItem .row button.del{color:#d33}
 .glbar{flex:none;padding:10px 14px calc(env(safe-area-inset-bottom) + 10px);border-top:1px solid var(--line);background:var(--bg)}
 #cvSub .old{opacity:.55}
 /* ビデオ通話（第83版・表の通話）：キャラの立ち絵（ノベル画面の「表」の素材）・あなたのカメラ（外カメラ）・シャッター */
@@ -796,6 +800,15 @@ body.ura #list.tlMode{background:#efe9f0}
   <div class="glbar" style="display:flex;gap:8px"><button class="btn" id="glogCont" style="background:#3672c7;flex:1">📞 続きから話す</button><button class="btn" id="glogContAll" style="background:#2fb46c;flex:1">📞 続きから（必ず全員出る）</button></div>
 </section>
 
+<!-- 第100版：グループ通話のストーリーモード（お話の一覧・書く画面） -->
+<section class="view" id="stView">
+  <header class="bar">
+    <button class="ib" id="btnStBack" aria-label="戻る">‹</button>
+    <h1 id="stTitle">🎭 ストーリー</h1>
+  </header>
+  <div class="scroll" id="stBody"></div>
+</section>
+
 <!-- 表の通話グループ（第55版） -->
 <section class="view" id="ogrView">
   <header class="bar">
@@ -1196,7 +1209,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第99版（2026-12-08 14:30:00 更新・通話の［🎲 遊ぶ］に7つ追加：20の質問・ウミガメのスープ・物語リレー・2つの本当と1つの嘘・NGワード・人狼・読み聞かせ）' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第100版（2026-12-10 15:00:00 更新・グループ通話のストーリーモード：書いた状況と出来事のとおりに、その場にいる形で話が進む）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1897,7 +1910,7 @@ function renderAll(keepPos, forceBottom) {
 function show(view) {
   S.view = view;
   if (typeof renderMcBars === 'function') try { renderMcBars(); renderRemBars(); } catch (_) {}
-  for (const [v, id] of [['list', 'listView'], ['chat', 'chatView'], ['edit', 'editView'], ['set', 'setView'], ['post', 'postView'], ['grp', 'grpView'], ['ogr', 'ogrView'], ['glog', 'glogView']]) $(id).classList.toggle('on', v === view);
+  for (const [v, id] of [['list', 'listView'], ['chat', 'chatView'], ['edit', 'editView'], ['set', 'setView'], ['post', 'postView'], ['grp', 'grpView'], ['ogr', 'ogrView'], ['glog', 'glogView'], ['story', 'stView']]) $(id).classList.toggle('on', v === view);
   if (view !== 'chat') {
     // 別画面に移ったら、待ち中の吹き出しはすぐ出す
     if (revealQ.length) { revealQ.forEach((m) => S.hidden.delete(m.id)); revealQ.length = 0; }
@@ -2206,7 +2219,7 @@ function bubHTML(m) {
   if (m.kind === 'call') { const mt = m.meta || {}, sp = mt.morning || mt.remind; return `<div class="bub call"><span class="ic">${mt.morning ? '⏰' : mt.remind ? '📅' : '📞'}</span><span><b>${mt.morning ? 'モーニングコール' + (mt.test ? '（テスト）' : '') : mt.remind ? `予定のお知らせ（${esc(mt.remind)}）` : ''}${mt.declined ? (sp ? '（拒否）' : '着信（拒否）') : sp ? '' : '不在着信'}${mt.test && !mt.morning ? '（テスト）' : ''}</b><small>${mt.declined ? 'あなたが拒否しました' : '応答なし'}${mt.nokeep ? '・キャラは知りません' : ''}</small>${mt.testInfo ? `<small class="tinfo">${esc(testInfoText(mt.testInfo, 'in')).replace(/\n/g, '<br>')}</small>` : ''}</span></div>`; }
   if (m.kind === 'vm') { const v = vmOf(m.charId, m.id); return `<div class="bub call vm" data-vm="${m.id}"><span class="ic">▶</span><span><b>留守番電話${v && !v.heard ? '<span class="new"></span>' : ''}</b><small>${v ? (v.heard ? 'タップで再生' : '新しい留守電・タップで再生') : '古い留守電（もう残っていません）'}</small></span></div>`; }
   if (m.kind === 'callout') return `<div class="bub call out" data-callback="1"><span class="ic">📞</span><span><b>${m.meta && m.meta.group ? 'グループ通話' : '発信'}</b><small>${m.meta && m.meta.group ? 'だれも出ませんでした' : '応答なし'}・タップでかけ直す</small></span></div>`;
-  if (m.kind === 'callog' && m.meta && m.meta.group && m.meta.log && !m.retracted) return `<div class="bub call log" data-gclog="${esc(m.id)}"><span class="ic">${m.meta.sleep ? '🌙' : '📞'}</span><span><b>${m.meta.sleep ? '寝落ち通話' : m.meta.from ? 'グループ通話（続き）' : 'グループ通話'} ${durText(m.meta.dur)}</b><small>タップで会話を読む・続きから話す</small>${Array.isArray(m.meta.scenes) && m.meta.scenes.length ? `<small class="tinfo">📝 状況：${esc(m.meta.scenes.join(' → '))}</small>` : ''}</span></div>`; // 会話が残っている通話（第57版・第59版で裏も）
+  if (m.kind === 'callog' && m.meta && m.meta.group && m.meta.log && !m.retracted) return `<div class="bub call log" data-gclog="${esc(m.id)}"><span class="ic">${m.meta.story ? '🎭' : m.meta.sleep ? '🌙' : '📞'}</span><span><b>${m.meta.story ? `ストーリー「${esc(m.meta.story.title)}」${m.meta.from ? '（続き）' : ''}` : m.meta.sleep ? '寝落ち通話' : m.meta.from ? 'グループ通話（続き）' : 'グループ通話'} ${durText(m.meta.dur)}</b><small>${m.meta.story ? `出来事 ${Math.min(m.meta.story.step, m.meta.story.total)}/${m.meta.story.total}${m.meta.story.step >= m.meta.story.total ? '（アドリブまで）' : ''}・タップで読む・続きから` : 'タップで会話を読む・続きから話す'}</small>${Array.isArray(m.meta.scenes) && m.meta.scenes.length ? `<small class="tinfo">📝 状況：${esc(m.meta.scenes.join(' → '))}</small>` : ''}</span></div>`; // 会話が残っている通話（第57版・第59版で裏も）
   if (m.kind === 'callog') { const mt = m.meta || {}; return `<div class="bub call log" data-callback="1"><span class="ic">${mt.sleep ? '🌙' : mt.morning ? '⏰' : mt.remind ? '📅' : '📞'}</span><span><b>${mt.sleep ? '寝落ち通話' : mt.morning ? 'モーニングコール' : mt.remind ? `予定のお知らせ（${esc(mt.remind)}）` : mt.group ? 'グループ通話' : '通話'}${mt.test && !mt.morning ? '（テスト）' : ''} ${durText(mt.dur)}</b><small>${mt.nokeep ? '記憶に残さない通話（キャラは知りません）・' : ''}${mt.usd != null ? `約$${Number(mt.usd).toFixed(3)}（約${yenOf(Number(mt.usd))}円）` : 'タップでかけ直す'}</small>${mt.testInfo ? `<small class="tinfo">${esc(testInfoText(mt.testInfo, mt.dir)).replace(/\n/g, '<br>')}</small>` : ''}${Array.isArray(mt.scenes) && mt.scenes.length ? `<small class="tinfo">📝 状況：${esc(mt.scenes.join(' → '))}</small>` : ''}</span></div>`; }
   if (m.image || m.localImg) return `<div class="bub photo"><img ${src ? `src="${src}"` : `data-img="${esc(m.image)}"`} alt="${esc(m.alt || '写真')}"></div>${m.text ? `<div class="bub">${esc(m.text)}</div>` : ''}`;
   return `<div class="bub">${quoteHTML(m)}${esc(m.text)}</div>`;
@@ -4409,8 +4422,9 @@ async function openGcLog(id) {
   const g = callGroupNow(); if (!g) return;
   const ura = isUraGroup(g);
   const m = (S.msgs[ura ? keyOf(g.id, 'ura') : g.id] || []).find((x) => String(x.id) === String(id)); if (!m) return;
-  glog = { g, id: m.id, log: null, ura };
-  $('glogContAll').hidden = !ura && g.lateJoin === false; // 「遅れて入る」オフの表のグループは、もともと全員出るので1つだけ（裏は第62版から2つ）
+  glog = { g, id: m.id, log: null, ura, story: !!(m.meta && m.meta.story) };
+  $('glogCont').textContent = glog.story ? '🎭 ストーリーの続きから' : '📞 続きから話す'; // 第100版：ストーリーは全員出るので1つだけ
+  $('glogContAll').hidden = glog.story || (!ura && g.lateJoin === false); // 「遅れて入る」オフの表のグループは、もともと全員出るので1つだけ（裏は第62版から2つ）
   const d = new Date(m.at);
   $('glogTitle').textContent = `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}・${durText((m.meta || {}).dur)}`;
   $('glogBody').innerHTML = '<div class="hint">読み込み中…</div>';
@@ -4453,8 +4467,85 @@ function callGroupAsk(g) {
     { v: 'n', label: '📞 ふつうにかける', sub: ura ? '今の流れや時間によって、出られない子もいます' : '' },
     ...(ura ? [{ v: 'a', label: '📞 必ず全員出る', sub: '声の名前がある子が全員すぐに出ます', color: '#2fb46c' }] : []),
     { v: 's', label: '📖 勉強会でかける', sub: 'だれかが先生役になって、みんなで勉強します', color: '#2b8a6e' }, // 第91版
-  ], (v) => { if (v === 's') studySheet(`「${g.name}」`, (study) => startGroupCall(g, false, undefined, undefined, true, { study })); else startGroupCall(g, v === 'a', undefined, undefined, true); });
+    { v: 'st', label: '🎭 ストーリーではじめる', sub: '書いておいた状況と出来事のとおりに、その場にいる形で話が進みます', color: '#7a4fc4' }, // 第100版
+  ], (v) => { if (v === 'st') { openStories(g); return; } if (v === 's') studySheet(`「${g.name}」`, (study) => startGroupCall(g, false, undefined, undefined, true, { study })); else startGroupCall(g, v === 'a', undefined, undefined, true); });
 }
+// ---- 第100版：ストーリーモード（グループ通話）。お話はサーバーに保存（2台で同じ一覧）。関係はキャラごと（ほかのグループで使うときは、そのグループのメンバーの欄が出る）
+const ST = { g: null, list: [], edit: null };
+async function openStories(g) {
+  ST.g = g; ST.edit = null;
+  $('stTitle').textContent = `🎭 ストーリー（${g.name}）`;
+  $('stBody').innerHTML = '<div class="form"><div class="hint">読み込み中…</div></div>';
+  show('story');
+  try { ST.list = (await api('GET', '/stories')).stories || []; } catch (e) { toast(e.message); ST.list = []; }
+  renderStories();
+}
+const stMembers = (g) => g.members.map((id) => charById(id)).filter((c) => c && c.voice);
+function renderStories() {
+  const g = ST.g; if (!g) return;
+  if (ST.edit) { renderStoryEdit(); return; }
+  const ms = stMembers(g), ura = isUraGroup(g);
+  $('stBody').innerHTML = `<div class="form" style="gap:10px">
+    <div class="hint" style="margin:0">書いておいた「最初の状況」と「これから起こる出来事」のとおりに、通話ではなく、その場にみんなでいる形で話が進みます。出来事のあいだは少し雑談をはさみ、全部終わったらアドリブで続きます。記憶には残りません（記録と、続きからの再開だけ）。</div>
+    <button class="btn" id="stNew" style="background:#7a4fc4">＋ 新しいお話を書く</button>
+    ${ST.list.length ? ST.list.map((x) => `<div class="stItem" data-st="${esc(x.id)}"><b>${esc(x.title)}</b>
+      <div class="sub">${esc((x.situation || '').slice(0, 80))}${(x.situation || '').length > 80 ? '…' : ''}${x.events.length ? `\n出来事 ${x.events.length}つ` : '\n出来事なし（アドリブだけ）'}${x.userName || x.userRole ? `・あなた：${esc([x.userName, x.userRole].filter(Boolean).join('／').slice(0, 40))}` : ''}${ms.some((c) => x.rels[c.id]) ? `・関係：${esc(ms.filter((c) => x.rels[c.id]).map((c) => gcCharName(c, ura)).join('・'))}` : ''}</div>
+      <div class="row"><button class="go" data-a="go">▶ このお話ではじめる</button><button data-a="edit">✎ 書き直す</button><button data-a="copy">複製</button><button class="del" data-a="del">消す</button></div></div>`).join('') : '<div class="hint">まだお話がありません。「＋ 新しいお話を書く」から作ってください。</div>'}
+  </div>`;
+}
+function stBlank() { return { id: '', title: '', userName: '', userRole: '', situation: '', events: [], rels: {} }; }
+function renderStoryEdit() {
+  const g = ST.g, x = ST.edit, ms = stMembers(g), ura = isUraGroup(g);
+  $('stBody').innerHTML = `<div class="form">
+    <div class="field"><label class="t" for="stT">お話の名前</label><input type="text" id="stT" maxlength="60" placeholder="例：放課後の屋上で雨宿り" value="${esc(x.title)}"></div>
+    <div class="field"><label class="t" for="stUN">あなたの名前（この物語の中で）</label><input type="text" id="stUN" maxlength="30" placeholder="空ならいつものあなた" value="${esc(x.userName)}"></div>
+    <div class="field"><label class="t" for="stUR">あなたの立場</label><textarea id="stUR" maxlength="500" style="min-height:70px" placeholder="例：転校してきたばかりの2年生。テニス部に入るか迷っている">${esc(x.userRole)}</textarea></div>
+    <div class="field"><label class="t" for="stSit">最初の状況</label><textarea id="stSit" maxlength="2000" style="min-height:110px" placeholder="例：放課後の屋上。部活が休みになり、みんなで集まってお菓子を食べている。空が少し暗い">${esc(x.situation)}</textarea></div>
+    <div class="field"><label class="t" for="stEv">これから起こる出来事（1行に1つ・この順番で起こります）</label><textarea id="stEv" style="min-height:130px" placeholder="例：&#10;雨が降り出して、みんなで階段の踊り場に避難する&#10;〇〇が傘を忘れたと言い出す&#10;校舎の電気が急に消える">${esc(x.events.join('\n'))}</textarea>
+      <div class="hint">出来事と出来事のあいだは、5〜6回くらいの雑談・アドリブをはさんでから次に進みます。全部終わったあとは、アドリブで話が続きます。30個まで。</div></div>
+    <div class="field"><label class="t">キャラたちとの関係（この物語の中だけ）</label>
+      ${ms.map((c) => `<div style="margin-top:8px"><div style="font-size:13px;font-weight:700;margin-bottom:4px">${esc(gcCharName(c, ura))}</div><textarea data-rel="${esc(c.id)}" maxlength="500" style="min-height:60px" placeholder="例：幼なじみ。あなたのことが少し気になっている">${esc(x.rels[c.id] || '')}</textarea></div>`).join('')}
+      <div class="hint">このグループのメンバー（声の名前がある子）の欄です。空なら、ふだんの関係のまま。ほかのグループで同じお話を使うと、そのグループのメンバーの欄が出ます（ここで書いた分は残ります）。</div></div>
+    <button class="btn" id="stSave">保存</button>
+    <button class="btn" id="stSaveGo" style="background:#7a4fc4">▶ 保存してはじめる</button>
+    <button class="btn" id="stCancel" style="background:#888">やめる（一覧に戻る）</button>
+  </div>`;
+}
+function stRead() {
+  const x = ST.edit, rels = { ...(x.rels || {}) };
+  document.querySelectorAll('#stBody [data-rel]').forEach((t) => { const v = t.value.trim(); if (v) rels[t.dataset.rel] = v; else delete rels[t.dataset.rel]; });
+  return { ...x, title: $('stT').value.trim(), userName: $('stUN').value.trim(), userRole: $('stUR').value.trim(), situation: $('stSit').value.trim(), events: $('stEv').value.split('\n').map((e) => e.trim()).filter(Boolean), rels };
+}
+async function stSave() {
+  const x = stRead();
+  if (!x.title) { toast('お話の名前を入れてください'); return null; }
+  if (!x.situation && !x.events.length) { toast('最初の状況か出来事を入れてください'); return null; }
+  try { const st = (await api('POST', '/story', { story: x })).story; ST.list = [st, ...ST.list.filter((y) => y.id !== st.id)]; return st; } catch (e) { toast(e.message); return null; }
+}
+function stGo(st) {
+  const g = ST.g; if (!g || !st) return;
+  if (!confirm(`「${g.name}」のみんなと、お話「${st.title}」をはじめますか？（全員がその場にいます）`)) return;
+  openChat(g.id, isUraGroup(g) ? 'ura' : 'omote');
+  startGroupCall(g, false, undefined, undefined, true, { story: st.id }); // 全員出るのはサーバーが決める（テスト通話の表示を出さないように false）
+}
+$('stBody').onclick = async (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'stNew') { ST.edit = stBlank(); renderStoryEdit(); $('stBody').scrollTop = 0; return; }
+  if (b.id === 'stCancel') { ST.edit = null; renderStories(); return; }
+  if (b.id === 'stSave') { const st = await stSave(); if (st) { toast('保存しました'); ST.edit = null; renderStories(); } return; }
+  if (b.id === 'stSaveGo') { const st = await stSave(); if (st) { ST.edit = null; renderStories(); stGo(st); } return; }
+  const it = b.closest('[data-st]'); if (!it) return;
+  const x = ST.list.find((y) => y.id === it.dataset.st); if (!x) return;
+  const a = b.dataset.a;
+  if (a === 'go') stGo(x);
+  else if (a === 'edit') { ST.edit = JSON.parse(JSON.stringify(x)); renderStoryEdit(); $('stBody').scrollTop = 0; }
+  else if (a === 'copy') { ST.edit = { ...JSON.parse(JSON.stringify(x)), id: '', title: (x.title + '（コピー）').slice(0, 60) }; renderStoryEdit(); $('stBody').scrollTop = 0; }
+  else if (a === 'del') {
+    if (!confirm(`お話「${x.title}」を消しますか？（これまでの記録と、続きからの再開はそのまま使えます）`)) return;
+    try { await api('DELETE', '/story?id=' + encodeURIComponent(x.id)); ST.list = ST.list.filter((y) => y.id !== x.id); renderStories(); } catch (err) { toast(err.message); }
+  }
+};
+$('btnStBack').onclick = () => { if (ST.edit) { ST.edit = null; renderStories(); return; } const g = ST.g; if (g) openChat(g.id, isUraGroup(g) ? 'ura' : 'omote'); else show('list'); };
 // ---- 第91版：通話の勉強会（📞の前に選ぶ）。内容（科目・難しさ）を入れる。前に入れたものは10件まで覚えて、押すだけで選べる
 const studyHistC = () => { const v = store.get('study.hist', []); return Array.isArray(v) ? v : []; };
 function studySheet(name, cb) {
@@ -4801,7 +4892,7 @@ const GAMES = { shiritori: '🔤 しりとり', riddle: '❓ なぞなぞ', whic
 const GAMES_GROUP = ['ngword', 'werewolf']; // グループ通話だけ
 function renderCvMode() {
   const cur = CALL.cur, el = $('cvMode');
-  const t = cur ? [cur.study ? '📖 勉強会：' + cur.study.subject : '', cur.game && GAMES[cur.game] ? '🎲 ' + GAMES[cur.game].replace(/^\S+ /, '') + '中' : ''].filter(Boolean).join('　') : '';
+  const t = cur ? [cur.story ? `🎭 ${cur.story.title}（${cur.story.step >= cur.story.total ? 'アドリブ中' : `出来事 ${cur.story.step}/${cur.story.total}`}）` : '', cur.study ? '📖 勉強会：' + cur.study.subject : '', cur.game && GAMES[cur.game] ? '🎲 ' + GAMES[cur.game].replace(/^\S+ /, '') + '中' : ''].filter(Boolean).join('　') : '';
   el.hidden = !t || CALL.screenMode !== 'active'; el.textContent = t;
   $('cvGameBtn').classList.toggle('on', !!(cur && cur.game));
 }
@@ -4887,6 +4978,7 @@ function glogContinue(all) { // all：必ず全員出る（テスト通話と同
   const g = glogGroup(); if (!g) return;
   const from = glog.id, old = glog.log ? (glog.log.transcript || []).slice(-8) : [];
   openChat(g.id, glog.ura ? 'ura' : 'omote');
+  if (glog.story) { startGroupCall(g, false, from, old, true); return; } // 第100版：進み具合もそのまま
   startGroupCall(g, !!all, from, old);
 }
 $('glogCont').onclick = () => glogContinue(false);
@@ -5004,16 +5096,18 @@ async function startGroupCall(g, test, from, old, picked, opt) { // opt：{ slee
   ac();
   const sl = opt && opt.sleep ? { sleep: true, keep: opt.keep !== false } : null; // 第81版：裏のグループの🌙も寝落ち通話に（第70版から、ここで外れていた）
   const study = opt && opt.study && !sl ? { subject: opt.study.subject } : null; // 第91版：勉強会
+  const story = opt && opt.story ? String(opt.story) : ''; // 第100版：ストーリーモード（お話の id）
   CALL.cur = { group: g.id, ura, dir: 'out', gpuStart: Date.now(), muted: false, invited: ms.map((c) => c.id), members: [], started: 0, batchDone: true, queued: [], ...(sl || {}), ...(study ? { study } : {}) };
   gcScreen(g, 'dial'); setStat('呼び出し中…'); $('cvTime').textContent = '';
   playRingback();
   const gpuT0 = Date.now(), warm = warmGPU(test ? 180000 : 90000);
   let r;
-  try { r = await api('POST', '/gcall/start', { groupId: g.id, test: !!test, force: true, ...(from ? { from } : {}), ...(sl || {}), ...(study ? { study } : {}) }); }
+  try { r = await api('POST', '/gcall/start', { groupId: g.id, test: !!test, force: true, ...(from ? { from } : {}), ...(sl || {}), ...(study ? { study } : {}), ...(story ? { story } : {}) }); }
   catch (e) { toast(e.message); closeCallScreen(); return; }
   const cancel = () => api('POST', '/gcall/end', { id: r.call.id }).catch(() => {});
   if (!CALL.cur) { cancel(); return; }
   CALL.cur.id = r.call.id; CALL.cur.invited = r.call.invited || CALL.cur.invited; CALL.cur.old = old || [];
+  if (r.call.story) { CALL.cur.story = r.call.story; renderCvMode(); } // 第100版
   const pinger = setInterval(() => api('POST', '/call/ping', { id: r.call.id }).catch(() => {}), 20000); // GPU を待つ間も、呼び出しが消されないように（第58版）
   try { await gcDial(g, test, r, warm, gpuT0, cancel); } finally { clearInterval(pinger); }
 }
@@ -5047,7 +5141,7 @@ async function gcDial(g, test, r, warm, gpuT0, cancel) {
 }
 function beginGroupActive(g, d) {
   const cur = CALL.cur; if (!cur) return;
-  Object.assign(cur, { id: d.call.id, answeredAt: Date.now(), members: d.call.members, ramblers: d.call.ramblers || [] });
+  Object.assign(cur, { id: d.call.id, answeredAt: Date.now(), members: d.call.members, ramblers: d.call.ramblers || [], ...(d.call.story ? { story: d.call.story } : {}) });
   RMB.p = {}; rambleAdd(cur, d.ramble); syncRmbBtn(); // しゃべり続ける子（第81版・第82版で何人でも）
   gcScreen(g, 'active'); setStat('通話中'); startClock(cur.answeredAt);
   sleepBegin(cur);
@@ -5225,6 +5319,7 @@ async function gcAsk(text, scene, photo, pid, mode) { // mode：［🎲 遊ぶ�
     if (CALL.cur !== cur) return;
     if (d.ended) { endGroupCall(); return; }
     if (d.mode) applyMode(cur, d.mode); // 第91版
+    if (d.story) { cur.story = d.story; renderCvMode(); } // 第100版：ストーリーの進み具合
     rambleAdd(cur, d.ramble);
     if (d.askPhoto) vAsk(); // 「見せて」（第83版）
     if (scene === '') { setStat('通話中'); if (gcAuto()) gcNext(1500); return; } // 消しただけ（返事なし）

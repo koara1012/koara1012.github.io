@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第100版（2026-12-10 15:00:00 更新・グループ通話のストーリーモード：書いた状況と出来事のとおりに、その場にいる形で話が進む）';
+const VERSION = '第101版（2026-12-10 15:00:00 更新・裏の通話が終わったら、止めていても動かす例外を自動で外す）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -224,6 +224,14 @@ async function getSettings(env) {
 // 表のAIをキャラごとに止める（第48版）：一括の omotePaused か、その子が omotePausedIds に入っていれば止める
 // 第88版：裏を一括で止めていても、uraAllowIds に入っているトーク（キャラの id）・グループ（grp-…）だけは動かす。
 // 動くのはトークの返事・電話・会う場面。裏のタイムライン（投稿・反応）は止めたまま（ユーザーの希望）
+async function uraAllowOff(env, id) { // 第101版：裏の通話（1対1・グループ）が終わったら、その子・グループの例外（止めていても動かす）を自動で外す（ユーザーの依頼。表はそのまま）
+  id = String(id || '').replace(/#ura$/, '');
+  const st = await getSettings(env);
+  if (!id || !(st.uraAllowIds || []).includes(id)) return false;
+  st.uraAllowIds = st.uraAllowIds.filter((x) => x !== id);
+  await kvSet(env, 'settings', st);
+  return true;
+}
 function uraStop(st, id) { return !!(st && st.uraPaused && !(st.uraAllowIds || []).includes(String(id || '').replace(/#ura$/, ''))); }
 function omoteStop(st, id) { return !!(st && (st.omotePaused || (id && (st.omotePausedIds || []).includes(String(id).replace(/#ura$/, ''))))); }
 function num(v, d) { const n = Number(v); return Number.isFinite(n) ? n : d; }
@@ -3696,7 +3704,9 @@ async function finishCall(env, cl, c, { by = 'me', est = null } = {}) {
   if (cl.morning) await kvDel(env, 'mc:run'); // 出た＝起こし終わり
   if (cl.remind) await kvDel(env, 'rem:run');
   const meta = { dur, by, dir: cl.dir, ...(cl.sleep ? { sleep: true } : {}), ...(cl.morning ? { morning: true } : {}), ...(cl.remind ? { remind: cl.remind.map((x) => x.what).join('・').slice(0, 100) } : {}), ...(cl.test ? { test: true, ...(cl.testInfo ? { testInfo: cl.testInfo } : {}) } : {}), ...(cl.nokeep ? { nokeep: true } : {}), ...(sum ? { sum } : {}), ...sceneMeta(cl), ...(cl.photos && !cl.nokeep ? { photos: cl.photos } : {}), ...(est && Number.isFinite(Number(est.usd)) ? { usd: Math.round(Number(est.usd) * 1e4) / 1e4, gpuMs: Math.round(num(est.gpuMs, 0)) } : {}) };
-  return callMsg(env, callKey(cl), cl.dir === 'in' ? 'char' : 'me', 'callog', '', meta);
+  const msg = await callMsg(env, callKey(cl), cl.dir === 'in' ? 'char' : 'me', 'callog', '', meta);
+  if (cl.ura) await uraAllowOff(env, c.id); // 第101版：裏の通話が終わったら例外を外す
+  return msg;
 }
 
 // ================================================================ 表のグループ通話（第55版）
@@ -4009,6 +4019,7 @@ async function finishGroupCall(env, cl, { by = 'me', est = null } = {}) {
     const all = cl.transcript.map((m) => ({ who: m.who, text: m.text, at: m.at, ...(m.old ? { old: true } : {}), ...(m.scene ? { scene: true } : {}), ...(m.photo ? { photo: true, seen: m.seen || [] } : {}) })).slice(-GCLOG_MAX);
     await kvSet(env, gclogKey(g.id, msg.id), { at: now, dur, members: cl.members, from: cl.from || 0, transcript: all, ...(cl.story ? { story: cl.story } : {}) });
   }
+  if (g.ura) await uraAllowOff(env, g.id); // 第101版
   return msg;
 }
 

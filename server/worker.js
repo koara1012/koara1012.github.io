@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第102版（2026-12-11 02:30:00 更新・「2つの本当と1つの嘘」で嘘がいつも3番目になるのを直した）';
+const VERSION = '第104版（2026-12-11 14:30:00 更新・📚 教材を立ち絵の画面でも貼れる・ふつう／LINE参照のトークでも使える）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -800,6 +800,11 @@ async function route(key, url, body, env, ctx, req) {
       const t = await txSetProg(env, String(body.id || ''), (p, tt) => (go === 'next' ? (p.ch < tt.chapters.length ? { ch: p.ch + 1 } : !p.final ? { final: Date.now() } : {}) : go === 'final' ? { ch: tt.chapters.length, final: 0 } : go === 'reset' ? { ch: 0, final: 0 } : Number.isInteger(go) ? { ch: go, ...(go < tt.chapters.length ? { final: 0 } : {}) } : {}));
       if (!t) throw new HttpError(404, 'この教材は見つかりません');
       return json({ text: t });
+    }
+    case 'POST /text/block': { // ノベル画面の「ふつう」「LINE参照」のトーク（返事はノベル画面が自分で作る）：勉強会の指示（今の章）を返す。第104版
+      const st = await studyRes(env, studyOf({ subject: 'x', textId: body.id, four: body.four }));
+      if (!st || !st.tx) throw new HttpError(404, 'この教材は見つかりません');
+      return json({ block: studyText(st, !!body.group).replace(/^【状況・指示】/, ''), text: st.tx });
     }
     case 'GET /text/record': {
       const t = await txGet(env, url.searchParams.get('id') || ''); if (!t) throw new HttpError(404, 'この教材は見つかりません');

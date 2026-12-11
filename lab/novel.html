@@ -362,13 +362,15 @@ body.rotmode #rotwrap{transform:var(--RT)}
 <script>
 'use strict';
 /* ====== 版 ====== */
-const VERSION = { no: 31, at: '2026-12-11 15:00:00' };
+const VERSION = { no: 32, at: '2026-12-11 14:30:00' };
 const VERSION_TEXT = `${/\/lab\//.test(location.pathname) ? '試作・' : ''}統合 第${VERSION.no}回（${VERSION.at} 更新・akari.html 第6回がもと）`;
 
 /* ====== 改善ログ（他のAIへの引き継ぎ用）======
    改善のたびに「## 第〜回」を先頭側へ追記し、概要も最新に保つ */
 const DEV_LOG = `# 朱里ノベル 統合の試作（lab/novel.html） 改善ログ
 ※ 本番 akari.html 第6回をもとにした試作。保存先は本番と分けている（localStorage lab.settings / lab.logs、IndexedDB akariLab）。
+## 統合 第32回（2026-12-11 14:30:00・LINE風 第104版）
+- ユーザーの依頼：①立ち絵の画面でも教材を貼れるように（［📖勉強会］の画面の［＋ 教材を貼る］→ 名前と中身 → POST /text。LINE風アプリの教材の一覧にも入る。保存したらすぐその教材で始める）②「ふつう」「LINE参照」のトークでも教材を使えるように（返事はこの画面が作るので、送る前にサーバー POST /text/block から今の章の指示をもらって TXBLK に入れ、systemPrompt の勉強会のところをそれに替える。もらえなければ今までどおり内容の名前だけ）。txRoomOk は ROOM があれば true。
 ## 統合 第31回（2026-12-11 15:00:00・LINE風 第103版）
 - 📚 教材（LINE風 第103版の新機能）を勉強会で選べるようにした。［📖勉強会］の画面に「📚 教材から」（サーバー GET /texts。裏・会う場面＝サーバーで返事を作るトークだけ。ふつう・LINE参照は今までどおり科目を入れる）。選ぶと ROOM.study = { subject: 教材の名前, four, textId }。サーバーは /reply・/meet/say・/novel/choices で教材を読み、今の章だけ AI に渡す（章の確認問題 → 次へ進むかはユーザーが決める）。
 - 教材の勉強会中は、［📖勉強会］の画面の上に今の章と［📚 次の章へ］［📝 まとめテストへ］［📋 学習の記録を残す］（POST /text/prog・/text/record）。左上の札は「📚 教材名（第n章/全m章）」。［勉強会を終える］で、会話の最後のほう（HIST の80件）から学習の記録を自動で残す（LINE風アプリの教材の画面で［📋 学習の記録をコピー］→ Claude に貼る）。
@@ -1206,7 +1208,7 @@ function systemPrompt(ms){
   const extra = ex ? (ms.length > 1
     ? `\n\n# このトークの設定（全員共通。各キャラクターの設定と食い違うところは、このトークの中ではこちらを優先する。口調・一人称など食い違わないところは各キャラクターの設定のまま）\n${ex}`
     : `\n\n# このトークでの追加設定（キャラクター設定と食い違うところは、このトークの中ではこちらを優先する）\n${ex}`) : '';
-  return systemPromptBase(ms) + '\n' + DIR_RULE + extra + (ROOM && ROOM.kind === 'ref' && REF_CTX ? '\n\n' + REF_CTX : '') + (ROOM && ROOM.study ? '\n\n# 今は勉強会\n' + studyText(ROOM.study, ms.length > 1).replace(DIR, '') : '');
+  return systemPromptBase(ms) + '\n' + DIR_RULE + extra + (ROOM && ROOM.kind === 'ref' && REF_CTX ? '\n\n' + REF_CTX : '') + (ROOM && ROOM.study ? '\n\n' + (ROOM.study.textId && TXBLK.id === ROOM.study.textId && TXBLK.text ? TXBLK.text : '# 今は勉強会\n' + studyText(ROOM.study, ms.length > 1).replace(DIR, '')) : ''); // 第32回：教材は TXBLK
 }
 const promptOf = c => c.prompt || (ROOM && ROOM.kind === 'ref' && c.lineId && REF_PROMPT[c.lineId]) || '';   // LINE参照：ノベルのキャラ設定が空なら LINE風のキャラ設定を使う
 function systemPromptBase(ms){
@@ -1382,6 +1384,7 @@ async function send(text, opt = {}){
   startThinking();
   try{
     if (room.kind === 'ref') await loadRefContext(room);   // LINE風のこれまでを読むだけ（ここでの会話は LINE風に送らない）
+    if (room.study && room.study.textId) await txBlockLoad(room);   // 第32回：教材の今の章の指示をもらう
     CONT_EXTRA = opt.cont ? CONT_TEXT : '';   // ずっと話す：会話には残さず、AIにだけ「続けて」と伝える
     const c = await callAI().finally(() => { CONT_EXTRA = ''; });
     if (room !== ROOM) return;
@@ -1733,6 +1736,12 @@ $('#choiceOv').addEventListener('click', e => {
   const t = CH.list && CH.list[+a]; if (t){ playSE(); send(t); }
 });
 const TXN = {}; let TXL = []; // 第31回：教材（drawModes より前に置く）
+const TXBLK = { id:'', text:'' };   // 第32回：ふつう・LINE参照のトーク用（サーバーで作った勉強会の指示）
+async function txBlockLoad(room){
+  const st = room.study; TXBLK.id = ''; TXBLK.text = '';
+  try{ const r = await srv('POST', '/text/block', { id:st.textId, four:!!st.four, group:(room.members || []).length > 1 }); TXBLK.id = st.textId; TXBLK.text = r.block || ''; if (r.text){ TXN[r.text.id] = r.text; drawModes(); } }
+  catch(e){ log('warn', '教材を読めませんでした（内容の名前だけで続けます）：' + e.message); }
+}
 function drawModes(){
   const st = ROOM && ROOM.study;
   $('#modes').style.display = ROOM ? '' : 'none';
@@ -1756,14 +1765,16 @@ $('#mChoice').onclick = e => { e.stopPropagation(); setChoiceMode(!(ROOM && ROOM
 $('#mFour').onclick = e => { e.stopPropagation(); setChoiceMode(!(ROOM && ROOM.study && ROOM.study.four), true); };
 const STUDY_HIST = (IS_LAB ? 'lab.' : 'novel.') + 'studyHist';
 // 第31回：教材（LINE風アプリの「📚 教材」と同じ一覧。サーバーで返事を作るトーク＝裏・会う場面だけ）
-const txRoomOk = () => !!(ROOM && (ROOM.kind === 'ura' || ROOM.kind === 'omote'));
+const txRoomOk = () => !!ROOM; // 第32回：ふつう・LINE参照のトークでも使える
 const txProg = t => t.prog.ch < t.chapters.length ? `第${t.prog.ch + 1}章「${t.chapters[t.prog.ch].title}」/ 全${t.chapters.length}章` : t.prog.final ? 'まとめテストまで終わり（復習）' : `全${t.chapters.length}章おわり → まとめテスト`;
 function txKeep(t){ if (t){ TXN[t.id] = t; TXL = TXL.map(x => x.id === t.id ? t : x); } return t; }
 async function txLoadN(){ try{ TXL = (await srv('GET', '/texts')).texts || []; TXL.forEach(t => TXN[t.id] = t); }catch(e){ TXL = []; } return TXL; }
 function drawTxOv(){
   const st = ROOM && ROOM.study, tx = st && st.textId ? TXN[st.textId] : null;
   $('#stTxCtl').innerHTML = tx ? `<div class="now">📚 ${esc(tx.title)}：${esc(txProg(tx))}</div><button data-tg="next">📚 次の章へ</button><button data-tg="final">📝 まとめテストへ</button><button data-tg="rec">📋 学習の記録を残す<small>ここまでの会話から、確認問題の結果・分からなかったところをまとめて残します</small></button>` : '';
-  $('#stTx').innerHTML = !txRoomOk() ? '' : (TXL.length ? '<div style="font-weight:700;margin:4px 0 2px">📚 教材から</div>' + TXL.filter(t => !tx || t.id !== tx.id).map(t => `<button data-tx="${esc(t.id)}">📚 ${esc(t.title)}<small>${esc(txProg(t))}</small></button>`).join('') : '<div class="note">📚 教材は、LINE風アプリの勉強会の画面（［📖 勉強会でかける］→「教材を貼る・管理する」）で貼れます。</div>');
+  $('#stTx').innerHTML = !txRoomOk() ? '' : (TXL.length ? '<div style="font-weight:700;margin:4px 0 2px">📚 教材から</div>' + TXL.filter(t => !tx || t.id !== tx.id).map(t => `<button data-tx="${esc(t.id)}">📚 ${esc(t.title)}<small>${esc(txProg(t))}</small></button>`).join('') : '')
+    + `<button data-txnew="1" style="border-style:dashed;background:transparent;color:#bfe9d9">＋ 教材を貼る<small style="color:#9cc9b8">Claude がまとめた教材をそのまま貼ります（LINE風アプリの教材の一覧にも入ります）</small></button>`
+    + `<div id="txPaste" style="display:none;margin:6px 0"><input id="txPT" type="text" maxlength="60" placeholder="教材の名前（空なら最初の見出し）" autocomplete="off"><textarea id="txPB" maxlength="8000" style="width:100%;min-height:150px;margin-top:6px;box-sizing:border-box;font-size:16px;background:#1a161d;color:#fff;border:1px solid #6e5a74;border-radius:8px;padding:8px;-webkit-user-select:text;user-select:text" placeholder="## 第1章 〜&#10;- 要点&#10;確認問題：〜（答え：〜）"></textarea><div class="note" id="txPC"></div><div class="row"><button class="p" data-txsave="1">保存してこの教材で始める</button></div></div>`;
 }
 function txLines(){ // 学習の記録用：最後のほうの会話
   const out = [];
@@ -1778,14 +1789,24 @@ async function txRecordN(quiet){
   try{ const r = await srv('POST', '/text/record', { id:st.textId, world: ROOM.kind === 'ura' ? 'ura' : 'omote', where:`ノベル画面（${(charById(ROOM.target) || {}).name || ROOM.name || ''}）`, lines: txLines() }); if (!quiet) toast(r.record ? '学習の記録を残しました（LINE風アプリの教材の画面でコピーできます）' : 'まだ記録にすることがありません', false, 3200); }
   catch(e){ if (!quiet) toast('記録を残せませんでした：' + e.message, true, 4000); }
 }
-$('#stTx').onclick = async e => {
-  const b = e.target.closest('[data-tx]'); if (!b || !ROOM) return;
-  const t = TXN[b.dataset.tx]; if (!t) return;
+$('#stTx').oninput = e => { if (e.target.id === 'txPB'){ const v = e.target.value, n = (v.match(/^\s*(#{1,3}\s|第\s*[0-9０-９一二三四五六七八九十]+\s*[章節回])/gm) || []).length; $('#txPC').textContent = `${v.length}字・章 ${n || 1}つ（「## 」の見出しで区切ります）`; } };
+async function txStart(t){
   const four = $('#stFour').checked, was = ROOM.study;
   ROOM.study = { subject:t.title, four, textId:t.id }; if (four) ROOM.choice = false;
   await saveRooms(); drawModes(); CH.key = ''; $('#studyOv').classList.remove('show'); stopCont(true);
   log('info', `勉強会：教材「${t.title}」（${txProg(t)}）`);
   if (state !== 'thinking') send(DIR + (was ? `勉強の内容を変える。教材「${t.title}」を使う。` : `今から勉強会を始める。教材「${t.title}」を使う。`) + `今の章（${txProg(t)}）の説明から始める。`);
+}
+$('#stTx').onclick = async e => {
+  if (e.target.closest('[data-txnew]')){ const p = $('#txPaste'); p.style.display = p.style.display === 'none' ? 'block' : 'none'; if (p.style.display === 'block') $('#txPB').focus(); return; }
+  if (e.target.closest('[data-txsave]')){
+    const body = $('#txPB').value.trim(); if (!body){ toast('教材の中身を貼ってください', true, 3000); return; }
+    try{ const t = (await srv('POST', '/text', { text:{ title:$('#txPT').value.trim(), body } })).text; TXN[t.id] = t; TXL = [t, ...TXL.filter(x => x.id !== t.id)]; toast(`保存しました（章 ${t.chapters.length}つ）`, false, 2500); await txStart(t); }
+    catch(err){ toast('保存できませんでした：' + err.message, true, 4000); }
+    return;
+  }
+  const b = e.target.closest('[data-tx]'); if (!b || !ROOM) return;
+  const t = TXN[b.dataset.tx]; if (t) await txStart(t);
 };
 $('#stTxCtl').onclick = async e => {
   const b = e.target.closest('[data-tg]'); if (!b || !ROOM || !ROOM.study || !ROOM.study.textId) return;

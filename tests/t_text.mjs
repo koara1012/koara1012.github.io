@@ -80,6 +80,9 @@ const lastAll = () => ai.at(-1);
 ok(ai.some((x) => (x.sys + x.user).includes('今の章：第1章') && (x.sys + x.user).includes('ユーザーが画面のボタンで決める')), 'novel meet: material + button rule');
 await call('POST', '/novel/choices', { charId: a.id, world: 'omote', kind: 'study', lines: [{ who: 'char', text: '光合成の場所は？' }], study: { subject: '光合成', textId: t.id, four: true } });
 ok(lastAll().sys.includes('場所：葉緑体'), 'choices use material');
+let bl = await call('POST', '/text/block', { id: t.id, group: false, four: true }); // 第104版：ふつう・LINE参照のトーク用
+ok(bl.block.startsWith('# 今は勉強会（教材：光合成）') && bl.block.includes('今の章：第1章') && bl.block.includes('ユーザーが画面のボタンで決める') && bl.block.includes('4つの選択肢') && bl.text.id === t.id, 'block for local rooms');
+try { await call('POST', '/text/block', { id: 'txnope1' }); ok(false, 'missing'); } catch (e) { ok(e.status === 404, 'block 404'); }
 r = await call('POST', '/text/prog', { id: t.id, go: 'next' });
 ok(r.text.prog.ch === 1, 'novel: next chapter button');
 r = await call('POST', '/text/record', { id: t.id, where: 'ノベル画面（朱里）', lines: [{ who: 'char', name: '朱里', text: '問題です' }, { who: 'me', text: '酸素' }] });

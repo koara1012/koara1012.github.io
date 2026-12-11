@@ -115,6 +115,25 @@ await page.waitForFunction(() => state === 'thinking', null, { timeout: 5000 }).
 await page.waitForFunction(() => state === 'idle', null, { timeout: 15000 }).catch(() => {});
 ok(await page.evaluate(() => !ROOM.study && $('#mFour').hidden && !$('#studyTag').classList.contains('show')), 'study ended');
 ok(REP.length > nEnd && REP.at(-1).includes('勉強会はここまで') && !REP.at(-1).includes('今は勉強会の時間'), 'end message sent, no note');
+// ⑤第32回（LINE風 第104版）：立ち絵の画面で教材を貼る → その教材で始まる
+await page.click('#mStudy'); await page.waitForTimeout(800);
+ok(await page.evaluate(() => /＋ 教材を貼る/.test($('#stTx').textContent)), 'paste button in study panel');
+await page.click('#stTx [data-txnew]'); await page.waitForTimeout(200);
+await page.fill('#txPB', '## 第1章 光合成とは\n- 葉緑体で行う\n確認問題：場所は？（答え：葉緑体）\n## 第2章 材料\n- CO2と水');
+await page.waitForTimeout(100);
+ok(await page.evaluate(() => /章 2つ/.test($('#txPC').textContent)), 'paste counter');
+await page.screenshot({ path: '/tmp/nv_txpaste.png' });
+const nTx = REP.length;
+await page.click('#stTx [data-txsave]');
+await page.waitForFunction(() => state === 'idle' && ROOM.study && ROOM.study.textId, null, { timeout: 15000 }).catch(() => {});
+ok(await page.evaluate(() => ROOM.study && ROOM.study.textId && /📚 第1章 光合成とは（第1章\/全2）/.test($('#studyTag').textContent)), 'started with pasted text: ' + await page.evaluate(() => $('#studyTag').textContent));
+ok((await wapi('GET', '/texts')).texts.some((t) => t.chapters.length === 2), 'saved to server list');
+ok(REP.length > nTx && REP.at(-1).includes('今の章：第1章') && REP.at(-1).includes('葉緑体で行う'), 'ura reply got the chapter');
+await page.click('#mStudy'); await page.waitForTimeout(800);
+ok(await page.evaluate(() => /次の章へ/.test($('#stTxCtl').textContent)), 'chapter controls');
+await page.click('#stTxCtl [data-tg="next"]');
+await page.waitForFunction(() => state === 'idle' && /第2章\/全2/.test($('#studyTag').textContent), null, { timeout: 15000 }).catch(() => {});
+ok(await page.evaluate(() => /第2章\/全2/.test($('#studyTag').textContent)) && REP.at(-1).includes('今の章：第2章'), 'next chapter by button');
 await browser.close();
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
 process.exit(fails ? 1 : 0);

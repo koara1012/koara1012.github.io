@@ -523,11 +523,11 @@ async function route(key, url, body, env, ctx, req) {
       if (world === 'ura' ? uraStop(st, base) : base ? omoteStop(st, base) : st.omotePaused) return json({ choices: [], paused: true });
       const lines = (Array.isArray(body.lines) ? body.lines : []).slice(-30).map((l) => `${String((l && l.who) || '').slice(0, 30) || '（描写）'}: ${trunc(String((l && l.text) || '').replace(/\s+/g, ' '), 300)}`).join('\n');
       if (!lines) return json({ choices: [] });
-      const study = studyOf(body.study);
+      const study = await studyRes(env, studyOf(body.study));
       const sys = kind === 'study'
         ? `あなたは、勉強会の問題の答えの選択肢を作る係です。会話の最後に出された問題への答えの候補を、ちょうど4つ作る。
 - 正解はちょうど1つ。残りの3つは、まちがえやすい、それらしい答え。順番はばらばら（正解をいつも同じ位置にしない）。
-- 答えだけを短く（各30字以内）。記号（A〜D・番号）は付けない。${study ? `\n- 勉強の内容：${study.subject}` : ''}
+- 答えだけを短く（各30字以内）。記号（A〜D・番号）は付けない。${study ? `\n- 勉強の内容：${study.subject}` : ''}${study && study.tx ? `\n- 教材（答えはこの内容に合わせる）：\n${txNow(study.tx)}` : ''}
 - 最後の発言に、まだ答えていない問題が無ければ choices は []。`
         : `あなたは、ノベルゲームの選択肢を作る係です。会話を読んで、「あなた」（ユーザー）が次に言うこと・することの候補を、ちょうど4つ作る。
 - 4つは、方向のちがうもの（例：素直に答える・からかう／ふざける・照れる／ためらう・話を進める行動）。どれも自然で、物語が動くもの。
@@ -542,7 +542,7 @@ async function route(key, url, body, env, ctx, req) {
       const text = String(body.text || '').trim().slice(0, 2000);
       if (text) { const lg = await kvGet(env, 'meetlog:' + c.id, []); lg.push({ who: 'me', text }); await kvSet(env, 'meetlog:' + c.id, lg.slice(-MEET_LOG_MAX)); }
       if (omoteStop(await getSettings(env), c.id)) return json({ lines: [], paused: true }); // 話したことは残す（再開したら返事）
-      return json({ lines: await meetReply(env, c, false, !text && body.cont, studyOf(body.study)) });
+      return json({ lines: await meetReply(env, c, false, !text && body.cont, await studyRes(env, studyOf(body.study))) });
     }
     // ---- 電話（第47版）
     case 'POST /call/start': { // ユーザーからかける：出るかどうかを先に決める（アプリは呼び出し音の間に GPU を起こす）
@@ -561,7 +561,7 @@ async function route(key, url, body, env, ctx, req) {
       const test = !!body.test; // テスト発信（第49版）：AI がどう決めても必ず出る。ふだんなら出たかどうかと、その理由を返す。第77版：テストは記憶に残さない
       const testInfo = test ? { would: !!d.answer, reason: String(d.reason || '').slice(0, 200), now: ura ? '' : activityText(await getState(env, c.id), Date.now(), c.id).slice(0, 200) } : null;
       const cl = { id: newCallId(), charId: c.id, members: [c.id], dir: 'out', status: 'dialing', created: Date.now(), answer: test || !!d.answer, after: d.after || 'none', line: String(d.line || '').slice(0, 200), transcript: [], test, ...(test ? { nokeep: true, testInfo } : {}), ...(ura ? { ura: true } : {}), ...(body.sleep ? { sleep: true, ...(body.keep === false ? { nokeep: true } : {}) } : {}) }; // 寝落ち通話（第66版）
-      { const sst = studyOf(body.study); if (sst && !body.sleep) cl.study = { subject: sst.subject }; } // 第91版：勉強会（📞の前に選ぶ）
+      { const sst = studyOf(body.study); if (sst && !body.sleep) cl.study = { subject: sst.subject, ...(sst.textId ? { textId: sst.textId } : {}) }; } // 第91版：勉強会（📞の前に選ぶ）
       await putCall(env, cl);
       const out = { call: callPublic(cl), ringMs: test ? 3000 : cl.answer ? Math.round(4000 + Math.random() * 9000) : CALL_RING_MS };
       if (test) out.test = { wouldAnswer: testInfo.would, reason: testInfo.reason, now: testInfo.now };
@@ -613,7 +613,7 @@ async function route(key, url, body, env, ctx, req) {
       const c = await callCharOf(env, cl);
       if (cl.status !== 'active') throw new HttpError(409, 'この電話はもう切れています');
       callVideoIn(cl, body); // ビデオ通話（第83版）
-      const sc = callModeIn(cl, body) || callSceneIn(cl, body); // ［📝状況］（第81版）・［🎲 遊ぶ］・勉強会（第91版）
+      const sc = callModeIn(cl, body) || await callStudyGo(env, cl, body) || callSceneIn(cl, body); // ［📝状況］（第81版）・［🎲 遊ぶ］・勉強会（第91版）・教材の章（第103版）
       const ph = sc ? null : callPhotoIn(cl, body); // 写真（第83版）
       const text = sc || (ph && !ph.album) ? '' : String(body.text || '').trim().slice(0, 2000); // 第97版：アルバムの写真には、ひとこと添えられる
       if (text) cl.transcript.push({ who: 'me', text, at: Date.now(), ...(ph ? { withPhoto: true } : {}) });
@@ -638,7 +638,7 @@ async function route(key, url, body, env, ctx, req) {
       })());
       if (out.ended) return json({ lines: [], ended: true });
       const { r, now2 } = out;
-      return json({ lines: r.lines, hangup: r.hangup, ...(r.faces ? { faces: r.faces } : {}), ...(r.askPhoto ? { askPhoto: true } : {}), ...(sc ? { scene: now2.scene || '' } : {}), ...(sc || now2.game ? { mode: gamePublic(now2) } : {}), ...(r.promise ? { promise: r.promise } : {}), ...(r.rems ? { rems: r.rems } : {}) });
+      return json({ lines: r.lines, hangup: r.hangup, ...(r.faces ? { faces: r.faces } : {}), ...(r.askPhoto ? { askPhoto: true } : {}), ...(sc ? { scene: now2.scene || '' } : {}), ...(sc || now2.game ? { mode: gamePublic(now2) } : {}), ...(cl._tx ? { studyProg: studyPub(cl) } : {}), ...(r.promise ? { promise: r.promise } : {}), ...(r.rems ? { rems: r.rems } : {}) });
     }
     case 'GET /call/photo': { // 第85版：写真を見せたのに返事を受け取れなかった（通信が切れた）とき、アプリがあとで取りに来る。state：done（返事あり）・pending（作っている）・failed（届かなかった）
       const cl = await kvGet(env, 'call:' + String(url.searchParams.get('id') || ''), null), pid = String(url.searchParams.get('pid') || '');
@@ -780,6 +780,37 @@ async function route(key, url, body, env, ctx, req) {
       await kvSet(env, 'gmem:' + g.id, list);
       return json({ memory: list });
     }
+    case 'GET /texts': return json({ texts: await loadTexts(env) }); // 第103版：教材の一覧
+    case 'POST /text': {
+      const l = await loadTexts(env), old = body.text && l.find((x) => x.id === body.text.id);
+      const t = normText(body.text, old);
+      if (!t.body) throw new HttpError(400, '教材の中身を貼ってください');
+      if (!old && l.length >= TX_MAX) throw new HttpError(400, `教材は${TX_MAX}個までです`);
+      await kvSet(env, 'texts', [t, ...l.filter((x) => x.id !== t.id)]);
+      return json({ text: t });
+    }
+    case 'DELETE /text': {
+      const id = url.searchParams.get('id') || '';
+      await kvSet(env, 'texts', (await loadTexts(env)).filter((x) => x.id !== id));
+      await env.DB.prepare('DELETE FROM kv WHERE k=?').bind('txrec:' + id).run();
+      return json({ ok: true });
+    }
+    case 'POST /text/prog': { // { id, go: 'next'|'final'|'reset'|章の番号 }
+      const go = body.go;
+      const t = await txSetProg(env, String(body.id || ''), (p, tt) => (go === 'next' ? (p.ch < tt.chapters.length ? { ch: p.ch + 1 } : !p.final ? { final: Date.now() } : {}) : go === 'final' ? { ch: tt.chapters.length, final: 0 } : go === 'reset' ? { ch: 0, final: 0 } : Number.isInteger(go) ? { ch: go, ...(go < tt.chapters.length ? { final: 0 } : {}) } : {}));
+      if (!t) throw new HttpError(404, 'この教材は見つかりません');
+      return json({ text: t });
+    }
+    case 'GET /text/record': {
+      const t = await txGet(env, url.searchParams.get('id') || ''); if (!t) throw new HttpError(404, 'この教材は見つかりません');
+      const recs = await kvGet(env, 'txrec:' + t.id, []);
+      return json({ records: recs, copy: txRecordText(t, recs) });
+    }
+    case 'POST /text/record': { // ノベル画面の勉強会のあと：{ id, where, world, lines:[{who,name,text}] }
+      const t = await txGet(env, String(body.id || '')); if (!t) throw new HttpError(404, 'この教材は見つかりません');
+      const lines = (Array.isArray(body.lines) ? body.lines : []).slice(-120).map((m) => ({ who: m && m.who === 'me' ? 'me' : 'char', name: String((m && m.name) || '').slice(0, 30), text: String((m && m.text) || '').slice(0, 600) }));
+      return json({ record: await txRecord(env, t, String(body.where || 'ノベル画面'), lines, body.world) });
+    }
     case 'GET /stories': return json({ stories: await loadStories(env) }); // 第100版：ストーリーモードのお話の一覧
     case 'POST /story': { // 作る・書き直す
       const st = normStory(body.story);
@@ -828,7 +859,7 @@ async function route(key, url, body, env, ctx, req) {
       const rmb = g.ura && !isStory ? groupRamblers(g).map((x) => x.id).filter((id) => joined.includes(id)) : []; // しゃべり続ける子（第81版・裏だけ。第82版で何人でも）
       const ramblers = rmb.length >= joined.length ? rmb.slice(0, joined.length - 1) : rmb; // 出た子が全員しゃべり続ける子なら、最後の1人はふつうに話す（会話の土台を残す）
       const cl = { id: newCallId(), group: g.id, ...(g.ura ? { ura: true } : {}), ...(ramblers.length ? { ramblers } : {}), ...(body.sleep ? { sleep: true, ...(body.keep === false ? { nokeep: true } : {}) } : {}), charId: g.id, members: joined, invited: ms.map((c) => c.id), dir: 'out', status: 'dialing', created: Date.now(), transcript: [], batch: 0, test };
-      { const sst = studyOf(body.study); if (sst && !body.sleep) cl.study = { subject: sst.subject }; } // 第91版：勉強会（📞の前に選ぶ）
+      { const sst = studyOf(body.study); if (sst && !body.sleep) cl.study = { subject: sst.subject, ...(sst.textId ? { textId: sst.textId } : {}) }; } // 第91版：勉強会（📞の前に選ぶ）
       if (story) cl.story = storyStart(story, joined);
       if (body.from) { // 前の通話の最後の流れを、そのまま覚えてかけ直す（言ったことにはしない＝old）
         const prev = prevLog;
@@ -870,7 +901,7 @@ async function route(key, url, body, env, ctx, req) {
       const g = await getCallGroup(env, cl.group);
       gcallCut(cl, body.heard);
       callVideoIn(cl, body); // ビデオ通話（第83版・表だけ）
-      const sc = callModeIn(cl, body) || callSceneIn(cl, body); // ［📝状況］（第81版）・［🎲 遊ぶ］・勉強会（第91版）
+      const sc = callModeIn(cl, body) || await callStudyGo(env, cl, body) || callSceneIn(cl, body); // ［📝状況］（第81版）・［🎲 遊ぶ］・勉強会（第91版）・教材の章（第103版）
       const ph = sc ? null : callPhotoIn(cl, body); // 写真（第83版）
       const text = sc || (ph && !ph.album) ? '' : String(body.text || '').trim().slice(0, 2000); // 第97版：アルバムの写真には、ひとこと添えられる
       if (text) cl.transcript.push({ who: 'me', text, at: Date.now(), ...(ph ? { withPhoto: true } : {}) });
@@ -898,7 +929,7 @@ async function route(key, url, body, env, ctx, req) {
       })());
       if (out.ended) return json({ lines: [], ended: true });
       const { r, now2 } = out;
-      return json({ lines: r.lines, wait: r.wait, ...(r.askPhoto ? { askPhoto: true } : {}), ...(sc ? { scene: now2.scene || '' } : {}), ...(sc || now2.game ? { mode: gamePublic(now2) } : {}), ...(now2.story ? { story: storyPublic(now2) } : {}), ...(r.ramble ? { ramble: r.ramble } : {}) });
+      return json({ lines: r.lines, wait: r.wait, ...(r.askPhoto ? { askPhoto: true } : {}), ...(sc ? { scene: now2.scene || '' } : {}), ...(sc || now2.game ? { mode: gamePublic(now2) } : {}), ...(cl._tx ? { studyProg: studyPub(cl) } : {}), ...(now2.story ? { story: storyPublic(now2) } : {}), ...(r.ramble ? { ramble: r.ramble } : {}) });
     }
     case 'POST /gcall/ramble': { // しゃべり続ける子のひとり話の続き（第81版・裏のグループ通話）。アプリは、ほかの子が話している間に足りなくなったら頼む
       const cl = await getCall(env, body.id);
@@ -1408,7 +1439,7 @@ async function route(key, url, body, env, ctx, req) {
         if (uraStop(await getSettings(env), base)) return json({ messages: [], paused: true });
         const hist = await aiRecent(env, key, 60);
         const last = hist[hist.length - 1];
-        const gst = studyOf(body.study), gx = gst ? [studyMsg(gst, true)] : []; // 第90版：勉強会（ノベル画面）
+        const gst = await studyRes(env, studyOf(body.study)), gx = gst ? [studyMsg(gst, true)] : []; // 第90版：勉強会（ノベル画面）
         if (body.cont && hist.length) { const m = await keep(ctx, withReplyLock(env, key, () => groupReply(env, group, [...hist, ...gx, contMsg()], key))); return json(m ? { messages: m } : { messages: [], busy: true }); } // ずっと話す（ノベル画面）：メッセージは増やさず「続けて」と伝える
         if (!(body.start && !hist.length) && (!last || last.sender !== 'me' || last.kind)) return json({ messages: [] }); // start：あらすじから物語を始める。通話の記録（kind）には返事しない（第59版）
         const gm = await keep(ctx, withReplyLock(env, key, () => groupReply(env, group, [...hist, ...gx], key))); // 第98版：もう一方の端末が作っていれば busy
@@ -1421,7 +1452,7 @@ async function route(key, url, body, env, ctx, req) {
       const cont = world === 'ura' && body.cont && last; // ずっと話す（ノベル画面の裏）：ユーザーが黙っていても続ける
       if (!last || (last.sender !== 'me' && !cont && !(stamp && (STAMPS[stamp].cont || stamp === '😴')))) return json({ messages: [] });
       if (world === 'ura' && uraStop(await getSettings(env), base)) return json({ messages: [], paused: true }); // 裏は止めている（再開したら返す）
-      const ust = world === 'ura' ? studyOf(body.study) : null, ux = ust ? [studyMsg(ust, false)] : []; // 第90版：勉強会（ノベル画面の裏）
+      const ust = world === 'ura' ? await studyRes(env, studyOf(body.study)) : null, ux = ust ? [studyMsg(ust, false)] : []; // 第90版：勉強会（ノベル画面の裏）
       if (cont) { const m = await keep(ctx, withReplyLock(env, key, async () => generateAndStore(env, c, { mode: 'reply' }, [...hist, ...ux, contMsg()], await getRead(env, key), world))); return json(m ? { messages: m } : { messages: [], busy: true }); }
       if (world === 'omote' && omoteStop(await getSettings(env), base)) return json({ messages: [], paused: true }); // 表は止めている（再開したら返す）
       // 表：その子が今していることによって、すぐ返す／あとで返す（あとで返す分はサーバーが毎分確認して送る）
@@ -2240,8 +2271,10 @@ const OMOTE_PAUSED_MSG = '表のAIは止めています（LINE風アプリで再
 const CONT_TEXT = '【状況・指示】ユーザーは何も言わずに見守っている。登場人物たちは、そのまま自然に会話や場面を続ける。同じことのくり返しにならないよう、話題や場面を少しずつ進める。ユーザーに返事を求めて待たない。';
 const contMsg = () => ({ sender: 'me', text: CONT_TEXT, at: Date.now() });
 // 第90版：ノベル画面の勉強会モード。返事を作るときだけ、AIに「今は勉強会」と伝える（保存しない）
-function studyOf(v) { if (!v || typeof v !== 'object') return null; const subject = String(v.subject || '').replace(/\s+/g, ' ').trim().slice(0, 120); return subject ? { subject, four: !!v.four } : null; }
+function studyOf(v) { if (!v || typeof v !== 'object') return null; const subject = String(v.subject || '').replace(/\s+/g, ' ').trim().slice(0, 120); const textId = /^tx\w{4,40}$/.test(String(v.textId || '')) ? String(v.textId) : ''; return subject ? { subject, four: !!v.four, ...(textId ? { textId } : {}) } : null; }
+async function studyRes(env, st) { if (st && st.textId) { const tx = await txGet(env, st.textId); if (tx) st.tx = tx; } return st; } // 第103版：教材を読み込む（ノベル画面・選択肢）
 function studyText(st, group) {
+  if (st && st.tx) return '【状況・指示】' + txBlock(st.tx, { group, novel: true }) + (st.four ? '\n- 問題（確認問題・まとめテスト）は、答えが1つに決まる、4つの選択肢から選べる問題にする（選択肢はアプリが別に出すので、台詞の中に選択肢を書かない）。' : '');
   return `【状況・指示】今は勉強会の時間。内容：${st.subject}。${group ? '登場人物のうち誰かが先生役になり、ほかの人は一緒に勉強する仲間として' : '先生役・一緒に勉強する仲間として、'}キャラクターらしい話し方のまま、この内容を教える。
 - 説明は短く分かりやすく。1回の返事で出す問題は1問だけにして、ユーザーの答えを待つ。
 - ユーザーが答えたら、正しいかどうかと、その理由を分かりやすく伝え、ほめたり励ましたりしてから、次の説明か問題へ進む。分からないと言われたら、ヒントや、もっとやさしい説明をする。
@@ -3104,6 +3137,112 @@ function gameApply(cl, o) {
 function lieRoll(prev) { let n = 1 + Math.floor(Math.random() * 3); if (n === prev && Math.random() < 0.5) n = 1 + Math.floor(Math.random() * 3); return n; }
 const gamePublic = (cl) => ({ game: cl.game || '', study: cl.study || null, ...(cl.game && cl.gameInfo ? { info: cl.gameInfo } : {}) });
 
+// ================================================================ 第103版：教材（Claude にまとめてもらった教材を貼る → 通話の勉強会・ノベル画面の勉強会で、キャラが教材から教える）
+// 章（「## 」の見出し）ごとに区切り、今の章だけを AI に送る（ほかは見出しだけ）。章の確認問題 → 次の章 → 全部終わったらまとめテスト → あとは復習。
+// 進み具合は教材ごとにサーバーが覚える（通話もノベル画面も同じ）。終わったら「学習の記録」（AI が要点だけまとめる）→ アプリで［📋 コピー］して Claude に貼る。
+const TX_MAX = 60, TX_BODY = 8000, TXREC_MAX = 40;
+function txChapters(body) {
+  const lines = String(body || '').split('\n'), out = []; let cur = null;
+  for (const ln of lines) {
+    const m = ln.match(/^\s*#{1,3}\s*(.+?)\s*$/) || ln.match(/^\s*(第\s*[0-9０-９一二三四五六七八九十]+\s*[章節回].*?)\s*$/);
+    if (m) { cur = { title: m[1].replace(/\*\*/g, '').trim().slice(0, 80), body: '' }; out.push(cur); continue; }
+    if (!cur) { if (!ln.trim()) continue; cur = { title: 'はじめに', body: '' }; out.push(cur); }
+    cur.body += ln + '\n';
+  }
+  return out.map((c) => ({ title: c.title, body: c.body.trim() })).filter((c) => c.body || c.title).slice(0, 40);
+}
+function normText(x, old) {
+  x = x && typeof x === 'object' ? x : {};
+  const body = String(x.body || '').replace(/\r/g, '').trim().slice(0, TX_BODY);
+  const ch = txChapters(body);
+  const keep = old && old.body === body ? old.prog : null; // 中身が同じなら進み具合はそのまま
+  return { id: /^tx\w{4,40}$/.test(String(x.id || '')) ? String(x.id) : 'tx' + Date.now().toString(36) + randomAlnum(4), title: String(x.title || '').replace(/\s+/g, ' ').trim().slice(0, 60) || (ch[0] && ch[0].title) || '（名前のない教材）', body, chapters: ch, prog: keep || { ch: 0, final: 0 }, created: (old && old.created) || Date.now(), updated: Date.now() };
+}
+const loadTexts = async (env) => { const l = await kvGet(env, 'texts', []); return Array.isArray(l) ? l : []; };
+const txGet = async (env, id) => (await loadTexts(env)).find((x) => x.id === id) || null;
+async function txSetProg(env, id, f) { // 進み具合を書きかえる（f(prog) が新しい prog を返す）
+  const l = await loadTexts(env), t = l.find((x) => x.id === id); if (!t) return null;
+  t.prog = { ch: 0, final: 0, ...t.prog, ...f({ ch: 0, final: 0, ...t.prog }, t) };
+  t.prog.ch = Math.max(0, Math.min(t.chapters.length, num(t.prog.ch, 0)));
+  await kvSet(env, 'texts', l); return t;
+}
+const txAdvance = (env, t) => txSetProg(env, t.id, (p, tt) => (p.ch < tt.chapters.length ? { ch: p.ch + 1 } : !p.final ? { final: Date.now() } : {}));
+const txNow = (t) => { const p = t.prog || {}; const c = t.chapters[p.ch]; return c ? `## ${c.title}\n${c.body}` : t.chapters.map((x) => `## ${x.title}\n${x.body}`).join('\n\n').slice(0, 4000); };
+function txBlock(t, { group = false, call = false, novel = false } = {}) {
+  const p = t.prog || { ch: 0, final: 0 }, n = t.chapters.length, c = t.chapters[p.ch];
+  const list = t.chapters.map((x, i) => `${i + 1}. ${x.title}${i < p.ch ? '（終わった）' : i === p.ch ? '（今ここ）' : ''}`).join('\n');
+  const who = group ? '登場人物のうち誰かが先生役になり（性格や得意なことから自然に）、ほかの人は一緒に勉強する仲間として' : '先生役（一緒に勉強する仲間でもよい）として、';
+  let now;
+  if (c) now = `## 今の章：第${p.ch + 1}章「${c.title}」（全${n}章）\n${c.body}\n## この章の進め方\n- この章の内容を、少しずつ（1回に1つか2つの点）説明する。ときどき「ここまで大丈夫？」と確かめる。\n- 章の説明が終わったら、確認問題を1問出して、答えを待つ（教材に「確認問題」があればそれを使う。なければこの章の内容から1問作る）。\n- 答えを聞いたら、正しいかどうかと解説を伝える。まちがえたら、もう一度やさしく説明して、同じところを確かめる。\n- ${call ? '確認問題が終わって次の章に進むときだけ、study_next を true にする（同じ返事の中で、次の章の始まりの一言を言ってよい）。それ以外は false。' : '確認問題が終わったら、「次の章に進みますか？」と聞く（章を進めるのは、ユーザーが画面のボタンで決める）。次の章の内容を先に話さない。'}`;
+  else if (!p.final) now = `## 今：全部の章が終わった → まとめテスト\n教材全体：\n${txNow(t)}\n## まとめテストの進め方\n- 教材全体から、大事なところを4〜5問。1回に1問だけ出して、答えを待つ。正しいかどうかと解説を伝えてから次の問題へ。\n- 最後に「〇問中〇問正解」と結果を伝え、まちがえたところをもう一度短く振り返って、ほめる。${call ? '\n- 最後の結果を伝えた返事だけ、study_next を true にする。それ以外は false。' : ''}`;
+  else now = `## 今：まとめテストも終わった → 復習\n教材全体：\n${txNow(t)}\n- ユーザーの質問に答えたり、苦手そうなところを短く復習したりする。`;
+  return `# 今は勉強会（教材：${t.title}）${call ? '（通話のあいだ続く）' : ''}
+- ${who}キャラクターらしい話し方のまま、**下の教材の内容を**、自分の言葉でかみくだいて教える。教材は要点だけの短いメモなので、例えや言い換えでふくらませてよい。
+- **教材に書いていない事実（数字・名前・定義など）は作らない。** 補足するなら、一般的に確かなことだけを短く。数字・用語・名前は教材のとおり。分からないことは「教材には書いていない」と正直に言う。
+- 1回の返事で出す問題は1問だけ。分からないと言われたら、ヒントやもっとやさしい説明をする。雑談は少しだけにして、勉強に戻る。${call ? '\n- 電話なので、説明は短く、耳で聞いて分かる言い方にする（式や記号は読み上げやすい言葉で）。' : ''}
+## 章の一覧
+${list}
+${now}`;
+}
+const TX_REC_SCHEMA = { type: 'object', properties: { chapters: { type: 'string' }, quiz: { type: 'array', items: { type: 'object', properties: { q: { type: 'string' }, answer: { type: 'string' }, ok: { type: 'string', enum: ['正解', '不正解', '途中'] } }, required: ['q', 'answer', 'ok'], additionalProperties: false } }, unclear: { type: 'array', items: { type: 'string' } }, offtext: { type: 'array', items: { type: 'string' } }, note: { type: 'string' } }, required: ['chapters', 'quiz', 'unclear', 'offtext', 'note'], additionalProperties: false };
+async function txRecord(env, t, where, lines, world) { // 勉強会の会話から「学習の記録」を作る（要点だけ）
+  const said = lines.filter((m) => m && m.text && !m.scene).slice(-120);
+  if (!said.some((m) => m.who === 'me')) return null;
+  const text = said.map((m) => (m.who === 'me' ? 'ユーザー: ' : (m.name || '先生') + ': ') + trunc(String(m.text), 300)).join('\n');
+  let r;
+  try { r = await aiJson(env, world === 'ura' ? 'ura' : 'omote', `あなたは、ユーザーがAIキャラクターから教材で勉強した会話を読み、あとで別のAI（教材を作る係）が苦手なところに合わせた教材を作れるように、学習の記録を要点だけ短くまとめる係です。
+- chapters：やった章（例「第2章〜第3章」「まとめテスト」）。
+- quiz：確認問題・まとめテストの問題ごとに、問題（短く）・ユーザーの答え（短く）・正解／不正解／途中。会話に問題が出ていなければ空。
+- unclear：ユーザーが「分からない」「もう一回」と言った、またはまちがえた内容（短く）。
+- offtext：キャラクターの説明のうち、下の教材に書いていない事実（数字・名前・定義など）を言った部分（まちがいかもしれないので確かめたいところ）。なければ空。
+- note：全体の様子を1文（よく分かっていた所・つまずいた所）。
+# 教材（${t.title}）
+${t.chapters.map((x, i) => `${i + 1}. ${x.title}\n${x.body}`).join('\n').slice(0, 6000)}`, text, TX_REC_SCHEMA, 'study_record'); }
+  catch (e) { await log(env, `学習の記録（${t.title}）: ${e.message}`); return null; }
+  const rec = { at: Date.now(), where: String(where || '').slice(0, 60), chapters: trunc(String(r.chapters || ''), 80), quiz: (r.quiz || []).slice(0, 20).map((q) => ({ q: trunc(String(q.q), 120), answer: trunc(String(q.answer), 80), ok: q.ok })), unclear: (r.unclear || []).slice(0, 10).map((x) => trunc(String(x), 120)), offtext: (r.offtext || []).slice(0, 10).map((x) => trunc(String(x), 160)), note: trunc(String(r.note || ''), 200) };
+  const l = await kvGet(env, 'txrec:' + t.id, []);
+  await kvSet(env, 'txrec:' + t.id, [...l, rec].slice(-TXREC_MAX));
+  return rec;
+}
+function txRecordText(t, recs) { // Claude に貼る用（短く）
+  const p = t.prog || {}, d = (ms) => { const x = new Date(ms + 9 * 3600e3); return `${x.getUTCMonth() + 1}/${x.getUTCDate()}`; };
+  let out = `【学習の記録】教材「${t.title}」\n進み具合：${p.ch >= t.chapters.length ? `全${t.chapters.length}章おわり・まとめテスト${p.final ? '済み' : 'まだ'}` : `第${p.ch + 1}章「${(t.chapters[p.ch] || {}).title || ''}」まで（全${t.chapters.length}章）`}\n`;
+  for (const r of recs.slice(-10)) {
+    out += `\n■ ${d(r.at)} ${r.where}：${r.chapters}\n`;
+    for (const q of r.quiz) out += `・${q.ok === '正解' ? '○' : q.ok === '不正解' ? '×' : '△'} ${q.q}（答え：${q.answer}）\n`;
+    if (r.unclear.length) out += `・分からなかった：${r.unclear.join('／')}\n`;
+    if (r.offtext.length) out += `・教材にない説明（要確認）：${r.offtext.join('／')}\n`;
+    if (r.note) out += `・様子：${r.note}\n`;
+  }
+  return out.trim() + '\n\nこの記録をもとに、苦手なところの復習用の教材を、同じ形（## 章・確認問題つき・2,000〜3,000字）で作ってください。';
+}
+async function txAttach(env, cl) { // 通話：教材を読み込んで cl._tx に（保存しない＝列挙しない）
+  const t = cl.study && cl.study.textId ? await txGet(env, cl.study.textId) : null;
+  Object.defineProperty(cl, '_tx', { value: t, enumerable: false, configurable: true, writable: true });
+  return t;
+}
+function studySchema(base, cl, check) { // 通話：教材の勉強会のときだけ study_next（章が終わって次へ進む・まとめテストが終わった）
+  const t = cl._tx; if (!t || check || (t.prog && t.prog.final && t.prog.ch >= t.chapters.length)) return base;
+  const props = { ...base.properties, study_next: { type: 'boolean' } };
+  return { type: 'object', properties: props, required: Object.keys(props), additionalProperties: false };
+}
+async function studyAfter(env, cl, r, check) { if (cl._tx && r && r.study_next === true && !check) cl._tx = await txAdvance(env, cl._tx); }
+async function callStudyGo(env, cl, body) { // 通話中の［次の章へ］［まとめテストへ］［この章から］
+  if (!body.studyGo || !cl.study || !cl.study.textId) return '';
+  const g = body.studyGo, t0 = await txGet(env, cl.study.textId); if (!t0) return '';
+  const t = await txSetProg(env, t0.id, (p, tt) => (g === 'next' ? (p.ch < tt.chapters.length ? { ch: p.ch + 1 } : {}) : g === 'final' ? { ch: tt.chapters.length, final: 0 } : Number.isInteger(g) ? { ch: g, ...(g < tt.chapters.length ? { final: 0 } : {}) } : {}));
+  if (!t) return '';
+  const c = t.chapters[t.prog.ch];
+  cl.transcript.push({ who: 'me', text: SCENE_PFX + (c ? `教材の第${t.prog.ch + 1}章「${c.title}」に進む。` : 'まとめテストをする。'), scene: true, at: Date.now() });
+  return 'set';
+}
+async function txCallRecord(env, cl, where, world) {
+  if (!cl.study || !cl.study.textId) return;
+  const t = await txGet(env, cl.study.textId); if (!t) return;
+  await txRecord(env, t, where, cl.transcript.filter((m) => !m.old).map((m) => ({ who: m.who === 'me' ? 'me' : 'char', name: m.name || m.speaker || '', text: m.text, scene: !!m.scene })), world);
+}
+const studyPub = (cl) => (cl._tx ? { title: cl._tx.title, ch: cl._tx.prog.ch, total: cl._tx.chapters.length, final: !!cl._tx.prog.final } : null);
+
 // ================================================================ 第100版：グループ通話のストーリーモード（表・裏）
 // 書いておいた「最初の状況・これから起こる出来事・キャラとの関係・あなたの名前と立場」のとおりに、通話ではなく「その場に一緒にいる」つもりで話が進む。
 // 出来事のあいだは雑談を5〜6回はさむ（サーバーが数えて、今回起こすかどうかを AI に指示する）。全部終わったらアドリブ。記憶に残さない。続きから再開できる（gclog に進み具合）。
@@ -3168,7 +3307,7 @@ function callModeIn(cl, body) { // ［🎲 遊ぶ］・勉強会の切り替え�
   }
   if (body.study !== undefined) {
     const s = studyOf(body.study), was = cl.study;
-    if (s && (!was || was.subject !== s.subject)) { cl.study = { subject: s.subject }; t += `勉強会をする。内容は「${s.subject}」。`; }
+    if (s && (!was || was.subject !== s.subject || (was.textId || '') !== (s.textId || ''))) { cl.study = { subject: s.subject, ...(s.textId ? { textId: s.textId } : {}) }; t += s.textId ? `勉強会をする。教材「${s.subject}」を使う。` : `勉強会をする。内容は「${s.subject}」。`; }
     else if (!s && was) { cl.study = undefined; t += '勉強会はここまで。おつかれさまの気持ちで、ふだんの話に戻る。'; }
   }
   if (t) cl.transcript.push({ who: 'me', text: SCENE_PFX + t, scene: true, at: Date.now() });
@@ -3176,7 +3315,8 @@ function callModeIn(cl, body) { // ［🎲 遊ぶ］・勉強会の切り替え�
 }
 function modeRule(cl, group) {
   let t = '\n- ユーザーに遊び（しりとり・なぞなぞ・クイズ・「どっちが好き？」・20の質問・ウミガメのスープ・物語リレー・2つの本当と1つの嘘・読み聞かせなど）に誘われたら、性格らしく乗って、ルールを守って遊んでよい。';
-  if (cl.study) t += `\n# 今は勉強会（通話のあいだ続く）\n内容：${cl.study.subject}\n- ${group ? '登場人物のうち誰かが先生役になり、ほかの人は一緒に勉強する仲間として' : '先生役・一緒に勉強する仲間として、'}キャラクターらしい話し方のまま、この内容を教える。\n- 電話なので、説明は短く、耳で聞いて分かる言い方にする（式や記号は読み上げやすい言葉で。例：「エックスの二乗」）。1回に出す問題は1問だけにして、答えを待つ。\n- 答えを聞いたら、正しいかどうかと理由を伝え、ほめたり励ましたりしてから次へ。分からないと言われたら、ヒントやもっとやさしい説明をする。事実や答えをまちがえない。雑談は少しだけにして、勉強に戻る。`;
+  if (cl.study && cl._tx) t += '\n' + txBlock(cl._tx, { group, call: true });
+  else if (cl.study) t += `\n# 今は勉強会（通話のあいだ続く）\n内容：${cl.study.subject}\n- ${group ? '登場人物のうち誰かが先生役になり、ほかの人は一緒に勉強する仲間として' : '先生役・一緒に勉強する仲間として、'}キャラクターらしい話し方のまま、この内容を教える。\n- 電話なので、説明は短く、耳で聞いて分かる言い方にする（式や記号は読み上げやすい言葉で。例：「エックスの二乗」）。1回に出す問題は1問だけにして、答えを待つ。\n- 答えを聞いたら、正しいかどうかと理由を伝え、ほめたり励ましたりしてから次へ。分からないと言われたら、ヒントやもっとやさしい説明をする。事実や答えをまちがえない。雑談は少しだけにして、勉強に戻る。`;
   const gm = gameOf(cl);
   if (gm) t += `\n# 今は遊んでいる：${gm.name}\n- ${gm.rule}${group ? (gm.long ? '\n- グループなので、語り手は1人（性格や流れから自然に）。ほかの子は、聞きながら短く反応する程度にする。' : '\n- みんなで遊ぶ。ユーザーも順番に入れて、順番を回す。ユーザーの番が来たら、返事を待つ。') : ''}${gm.long ? `\n- このあいだは、ふだんより長く話してよい（言葉は${GAME_MAX_LINES}個まで）。` : ''}${cl.game === 'truthlie' && cl.liePos ? `\n- **キャラクターが次に3つ言うときは、嘘を${cl.liePos}番目にする**（何番目を嘘にするかは、毎回このくじで決めている。いつも同じ場所にしない）。すでに3つ言って答えを待っているときは、game_secret のとおりのまま。` : ''}${gm.secret ? `\n- game_secret には、今のゲームの答え・真相・役わりなど、覚えておくことを書く（ユーザーには見えない。口に出さない）。決まったあとは、下の「内緒のメモ」をそのまま写す（新しい問題・やり直しのときだけ書き直す）。まだ何も決めていないときは空でよい。game_info は、ユーザーの画面に出してよい情報だけ（なければ空）。\n- 内緒のメモ（今のゲームの答えなど・ユーザーには言わない）：${cl.gameSecret ? cl.gameSecret : '（まだ決めていない）'}${cl.gameInfo ? `\n- ユーザーの画面に出ている情報：${cl.gameInfo}` : ''}` : ''}\n- やめようと言われたり、自然に終わったりしたら、ふだんの話に戻ってよい。`;
   return t + '\n';
@@ -3275,6 +3415,7 @@ ${cl.transcript.length ? '' : cl.dir === 'in' ? '\n# 今回\nユーザーが電�
 }
 async function callReply(env, cl, c, check = '', photo = null) {
   if (cl.ura) return uraCallReply(env, cl, c, check, photo);
+  await txAttach(env, cl); // 第103版：教材
   const lastMe = [...cl.transcript].reverse().find((m) => m.who === 'me');
   const userTurn = !check && phoneChar(c) && lastMe && cl.transcript[cl.transcript.length - 1] === lastMe; // あなたが話した直後の返事（第74版：合図の言葉で絞らず、毎回 AI が意味で判断する）
   const wake = !!userTurn;
@@ -3293,7 +3434,7 @@ async function callReply(env, cl, c, check = '', photo = null) {
   addPhotoPart(turns, photo); // 写真はこの番だけ見せる（第83版）
   const faces = cl.video ? await facesOf(env, c.id, 'omote') : null; // カメラがオン：立ち絵の表情を選ぶ
   const wb = await worldBlock(env, c.prompt + '\n' + cl.transcript.slice(-20).map((m) => m.text).join('\n'));
-  const r = await callAIObj(env, 'omote', wb + buildCallSystem(c, cl, lifeInfo, talk, state, now, check, wake) + videoRule(cl, photo, faces ? callFaceRule(faces) : '') + (rem ? remRule(rem, now) : ''), turns, gameSchema(videoSchema(callSchema(wake, !!rem), !!photo), cl), 'call_reply');
+  const r = await callAIObj(env, 'omote', wb + buildCallSystem(c, cl, lifeInfo, talk, state, now, check, wake) + videoRule(cl, photo, faces ? callFaceRule(faces) : '') + (rem ? remRule(rem, now) : ''), turns, studySchema(gameSchema(videoSchema(callSchema(wake, !!rem), !!photo), cl), cl, check), 'call_reply');
   const fl = (Array.isArray(r && r.messages) ? r.messages : []).map((t) => takeFace(String(t || '').replace(/^「([\s\S]*)」$/, '$1').trim(), faces)).map((x) => ({ text: String(x.text).replace(/^「([\s\S]*)」$/, '$1').trim(), face: x.face })).filter((x) => x.text).slice(0, gameOf(cl) && gameOf(cl).long ? GAME_MAX_LINES : 3);
   const lines = fl.map((x) => x.text);
   if (!lines.length) throw new Error('返答が空でした');
@@ -3305,6 +3446,7 @@ async function callReply(env, cl, c, check = '', photo = null) {
   if (rem) rems = await remFromAI(env, c, r && r.reminders, { keep: !cl.nokeep, src: cl.sleep ? 'sleep' : cl.morning ? 'morning' : cl.remind ? 'remind' : 'call' }).catch((e) => { log(env, '予定のお知らせ: ' + e.message); return null; });
   const vid = { ...(faces ? { faces: fl.map((x) => x.face || '').slice(0, check === 'ask' ? 1 : GAME_MAX_LINES) } : {}), ...(r && r.ask_photo ? { askPhoto: true } : {}), ...(photo ? { photoDesc: String((r && r.photo_desc) || '') } : {}) };
   const game = gameOut(r);
+  await studyAfter(env, cl, r, check); // 第103版：章が終わったら進める
   return { lines: check === 'ask' ? lines.slice(0, 1) : lines, hangup, ...vid, ...(promise ? { promise } : {}), ...(rems && rems.length ? { rems } : {}), ...(game ? { game } : {}) };
 }
 function callTurns(cl, check) {
@@ -3318,15 +3460,17 @@ function callTurns(cl, check) {
   return turns;
 }
 async function uraCallReply(env, cl, c, check = '', photo = null) { // 裏の1対1の電話（第70版）。第96版：アルバムの写真（photo.album）も見る
+  await txAttach(env, cl); // 第103版：教材
   const now = Date.now(), talk = await callTalk(env, c, 16, true);
   const wb = await worldBlock(env, c.prompt + '\n' + (c.uraCharPrompt || '') + '\n' + (c.uraScene || '') + '\n' + cl.transcript.slice(-20).map((m) => m.text).join('\n'));
   const turns = callTurns(cl, check); addPhotoPart(turns, photo);
-  const r = await callAIObj(env, 'ura', wb + buildUraCallSystem(c, cl, talk, now, check) + await omoteMemBlock(env, [c]) + videoRule(cl, photo, ''), turns, gameSchema(photoSchema(CALL_SCHEMA, photo), cl), 'call_reply');
+  const r = await callAIObj(env, 'ura', wb + buildUraCallSystem(c, cl, talk, now, check) + await omoteMemBlock(env, [c]) + videoRule(cl, photo, ''), turns, studySchema(gameSchema(photoSchema(CALL_SCHEMA, photo), cl), cl, check), 'call_reply');
   const lines = (Array.isArray(r && r.messages) ? r.messages : []).map((t) => String(t || '').replace(/^\s*[＊*].*$/gm, '').replace(/^「([\s\S]*)」$/, '$1').trim()).filter(Boolean).slice(0, gameOf(cl) && gameOf(cl).long ? GAME_MAX_LINES : 3);
   if (!lines.length) throw new Error('返答が空でした');
   if (looksRefused(lines)) throw new AiRefused();
   const hangup = !cl.sleep && check !== 'ask' && (!!(r && r.hangup) || (cl.answeredAt && now - cl.answeredAt > CALL_MAX_MS + 3 * MIN)); // 第93版：確かめているときは切らない
   const game = gameOut(r);
+  await studyAfter(env, cl, r, check); // 第103版：章が終わったら進める
   return { lines: check === 'ask' ? lines.slice(0, 1) : lines, hangup, ...(photo ? { photoDesc: String((r && r.photo_desc) || '') } : {}), ...(game ? { game } : {}) };
 }
 const CALL_SUM_SCHEMA = MEET_SUM_SCHEMA;
@@ -3712,6 +3856,7 @@ async function finishCall(env, cl, c, { by = 'me', est = null } = {}) {
   const meta = { dur, by, dir: cl.dir, ...(cl.sleep ? { sleep: true } : {}), ...(cl.morning ? { morning: true } : {}), ...(cl.remind ? { remind: cl.remind.map((x) => x.what).join('・').slice(0, 100) } : {}), ...(cl.test ? { test: true, ...(cl.testInfo ? { testInfo: cl.testInfo } : {}) } : {}), ...(cl.nokeep ? { nokeep: true } : {}), ...(sum ? { sum } : {}), ...sceneMeta(cl), ...(cl.photos && !cl.nokeep ? { photos: cl.photos } : {}), ...(est && Number.isFinite(Number(est.usd)) ? { usd: Math.round(Number(est.usd) * 1e4) / 1e4, gpuMs: Math.round(num(est.gpuMs, 0)) } : {}) };
   const msg = await callMsg(env, callKey(cl), cl.dir === 'in' ? 'char' : 'me', 'callog', '', meta);
   if (cl.ura) await uraAllowOff(env, c.id); // 第101版：裏の通話が終わったら例外を外す
+  await txCallRecord(env, cl, cl.ura ? `裏の電話（${c.uraName || c.name}）` : `電話（${c.name}）`, cl.ura ? 'ura' : 'omote'); // 第103版：学習の記録
   return msg;
 }
 
@@ -3867,6 +4012,7 @@ ${fresh ? '' : cl.from ? `\n# 今回\n前回（${fmtTime(cl.fromAt || now)}）�
 出力は {"lines": [{"speaker": "名前", "text": "セリフ"}], "wait_user": false} の形のJSONのみ。`;
 }
 async function gcallReply(env, cl, g, cont = false, check = '', photo = null) {
+  await txAttach(env, cl); // 第103版：教材
   const st = await getSettings(env), now = Date.now(), today = jstDay(now);
   const chars = await loadChars(env);
   const ms = cl.members.map((id) => chars.find((c) => c.id === id)).filter(Boolean);
@@ -3904,7 +4050,7 @@ ${activityText(state, now, c.id)}${mem ? `\n### ${c.name}が覚えているユ�
   const fr = Object.keys(faces).length ? `- ビデオ通話でみんなの顔が見えているので、各セリフの text の先頭に、そのときの表情を《表情名》の形で1つ付ける（例：《通常》もしもし）。《》は言葉には含めない（読み上げない）。表情名は、その子の次の中から、セリフの気持ちに一番合うものを選ぶ：\n${ms.filter((c) => faces[c.id]).map((c) => `  - ${gcName(c, g)}：${faceList(faces[c.id])}`).join('\n')}\n` : '';
   const base = rbs.length ? GCALL_RAMBLE_SCHEMA : GCALL_SCHEMA;
   const sch = gameSchema(g.ura ? photoSchema(base, photo) : videoSchema(base, !!photo), cl);
-  const r = await callAIObj(env, g.ura ? 'ura' : 'omote', wb + sys + (rbs.length ? rambleRules(g, rbs, rlog) : '') + videoRule(cl, photo, fr) + storyRule(cl, ms, g) + (cl.story ? storyIdle(check) : sleepRules(cl, check, true)), turns, check ? sch : storySchema(sch, cl), 'group_call_reply');
+  const r = await callAIObj(env, g.ura ? 'ura' : 'omote', wb + sys + (rbs.length ? rambleRules(g, rbs, rlog) : '') + videoRule(cl, photo, fr) + storyRule(cl, ms, g) + (cl.story ? storyIdle(check) : sleepRules(cl, check, true)), turns, check ? sch : studySchema(storySchema(sch, cl), cl, check), 'group_call_reply');
   let lines = [];
   for (const x of (r && Array.isArray(r.lines) ? r.lines : [])) {
     const c = findSpeaker(ms, x && x.speaker);
@@ -3913,6 +4059,7 @@ ${activityText(state, now, c.id)}${mem ? `\n### ${c.name}が覚えているユ�
     if (c && text) lines.push({ id: c.id, text: text.slice(0, 600), ...(tf.face ? { face: tf.face } : {}) });
   }
   const game = gameOut(r);
+  await studyAfter(env, cl, r, check); // 第103版：章が終わったら進める
   const vid = { ...(r && r.ask_photo ? { askPhoto: true } : {}), ...(photo ? { photoDesc: String((r && r.photo_desc) || '') } : {}), ...(game ? { game } : {}), ...(r && r.story_event ? { storyEv: true } : {}) };
   let ramble = null;
   if (rbs.length) { // しゃべり続ける子（第81版・第82版で何人でも）：ふだんの返事には出さない（あなたが話した直後だけ、その子に向けた話なら返事をしてよい）。ひとり話は ramble で別に返す（{ キャラid: [話…] }）
@@ -4026,6 +4173,7 @@ async function finishGroupCall(env, cl, { by = 'me', est = null } = {}) {
     await kvSet(env, gclogKey(g.id, msg.id), { at: now, dur, members: cl.members, from: cl.from || 0, transcript: all, ...(cl.story ? { story: cl.story } : {}) });
   }
   if (g.ura) await uraAllowOff(env, g.id); // 第101版
+  await txCallRecord(env, cl, `グループ通話（${g.name}）`, g.ura ? 'ura' : 'omote'); // 第103版：学習の記録
   return msg;
 }
 

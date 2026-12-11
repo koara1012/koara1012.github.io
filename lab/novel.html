@@ -112,6 +112,9 @@ html,body{margin:0;height:100%;background:#000;color:#fff;overflow:hidden;
 .chNote{font:calc(var(--S)*23) var(--ff);color:#fff;text-align:center;text-shadow:0 0 6px #000,0 0 3px #000}
 #studyOv{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:20;align-items:center;justify-content:center}
 #studyOv.show{display:flex}
+#stTx button,#stTxCtl button{display:block;width:100%;text-align:left;margin:4px 0;padding:8px 10px;border-radius:9px;border:1px solid #2b8a6e;background:#eef8f4;color:#1d6b54;font-size:14px}
+#stTx small,#stTxCtl small{display:block;color:#5b7f74;font-size:12px}
+#stTxCtl{margin-bottom:6px}#stTxCtl .now{font-weight:700;margin:2px 0 4px}
 .sbox{width:min(560px,92vw);max-height:90vh;overflow:auto;background:rgba(30,24,34,.97);border:1px solid #6e5a74;border-radius:14px;padding:14px;color:#fff;font:15px var(--ff)}
 .sbox h3{margin:0 0 8px;font-size:17px}
 .sbox input[type=text]{width:100%;box-sizing:border-box;font:16px var(--ff);padding:10px 12px;border-radius:8px;border:1px solid #6e5a74;background:#1a161d;color:#fff;-webkit-user-select:text;user-select:text}
@@ -223,7 +226,9 @@ body.rotmode #rotwrap{transform:var(--RT)}
 
 <div id="studyOv"><div class="sbox">
   <h3>📖 勉強会</h3>
-  <div>何を勉強しますか？（科目・内容・難しさ）</div>
+  <div id="stTxCtl"></div>
+  <div id="stTx"></div>
+  <div>教材を使わないときは、何を勉強するか（科目・内容・難しさ）</div>
   <input id="stSubject" type="text" maxlength="120" placeholder="例：中学の数学・一次関数・やさしめ" autocomplete="off">
   <div class="hist" id="stHist"></div>
   <label><input type="checkbox" id="stFour"> 4択で答える（4つの選択肢から選ぶ）</label>
@@ -357,13 +362,16 @@ body.rotmode #rotwrap{transform:var(--RT)}
 <script>
 'use strict';
 /* ====== 版 ====== */
-const VERSION = { no: 30, at: '2026-12-07 12:30:00' };
+const VERSION = { no: 31, at: '2026-12-11 15:00:00' };
 const VERSION_TEXT = `${/\/lab\//.test(location.pathname) ? '試作・' : ''}統合 第${VERSION.no}回（${VERSION.at} 更新・akari.html 第6回がもと）`;
 
 /* ====== 改善ログ（他のAIへの引き継ぎ用）======
    改善のたびに「## 第〜回」を先頭側へ追記し、概要も最新に保つ */
 const DEV_LOG = `# 朱里ノベル 統合の試作（lab/novel.html） 改善ログ
 ※ 本番 akari.html 第6回をもとにした試作。保存先は本番と分けている（localStorage lab.settings / lab.logs、IndexedDB akariLab）。
+## 統合 第31回（2026-12-11 15:00:00・LINE風 第103版）
+- 📚 教材（LINE風 第103版の新機能）を勉強会で選べるようにした。［📖勉強会］の画面に「📚 教材から」（サーバー GET /texts。裏・会う場面＝サーバーで返事を作るトークだけ。ふつう・LINE参照は今までどおり科目を入れる）。選ぶと ROOM.study = { subject: 教材の名前, four, textId }。サーバーは /reply・/meet/say・/novel/choices で教材を読み、今の章だけ AI に渡す（章の確認問題 → 次へ進むかはユーザーが決める）。
+- 教材の勉強会中は、［📖勉強会］の画面の上に今の章と［📚 次の章へ］［📝 まとめテストへ］［📋 学習の記録を残す］（POST /text/prog・/text/record）。左上の札は「📚 教材名（第n章/全m章）」。［勉強会を終える］で、会話の最後のほう（HIST の80件）から学習の記録を自動で残す（LINE風アプリの教材の画面で［📋 学習の記録をコピー］→ Claude に貼る）。
 ## 統合 第30回（2026-12-07 12:30:00）
 - 不具合：「バックアップから復元」で、合言葉を入れずに書き出したファイルを読むと、LINE風アプリのサーバーの合言葉（と読み上げの合言葉）が空になり、LINE風アプリの合言葉まで消していた（S を置き換えたあと saveS → syncLineCfg(true) で chat.cfg に空の合言葉を書いていた）。予備の iPhone に復元したら「裏トークを読み込めませんでした（401）」。→ ファイルに無い apiKey・geminiKey・srvUrl・srvToken・ttsUrl・ttsKey は、この iPhone のものを残す。
 ## 統合 第29回（2026-12-02 01:30:00・LINE風 第90版）
@@ -1724,13 +1732,16 @@ $('#choiceOv').addEventListener('click', e => {
   if (a === 'begin') return send(null, { cont:true });
   const t = CH.list && CH.list[+a]; if (t){ playSE(); send(t); }
 });
+const TXN = {}; let TXL = []; // 第31回：教材（drawModes より前に置く）
 function drawModes(){
   const st = ROOM && ROOM.study;
   $('#modes').style.display = ROOM ? '' : 'none';
   $('#mChoice').classList.toggle('on', !!(ROOM && ROOM.choice));
   $('#mStudy').classList.toggle('on', !!st); $('#mStudy').textContent = st ? '📖勉強会中' : '📖勉強会';
   $('#mFour').hidden = !st; $('#mFour').classList.toggle('on', !!(st && st.four));
-  $('#studyTag').textContent = st ? `📖 ${st.subject}${st.four ? '（4択）' : ''}` : ''; $('#studyTag').classList.toggle('show', !!st);
+  const tx = st && st.textId ? TXN[st.textId] : null; // 第31回：教材
+  if (st && st.textId && !tx && !drawModes.loading){ drawModes.loading = true; txLoadN().then(() => { drawModes.loading = false; if (TXN[st.textId]) drawModes(); }); }
+  $('#studyTag').textContent = st ? `${st.textId ? '📚' : '📖'} ${st.subject}${tx ? `（${tx.prog.ch < tx.chapters.length ? `第${tx.prog.ch + 1}章/全${tx.chapters.length}` : tx.prog.final ? '復習' : 'まとめテスト'}）` : ''}${st.four ? '（4択）' : ''}` : ''; $('#studyTag').classList.toggle('show', !!st);
 }
 async function setChoiceMode(on, four){   // four：勉強会の4択を切り替える
   if (!ROOM) return;
@@ -1744,6 +1755,49 @@ async function setChoiceMode(on, four){   // four：勉強会の4択を切り替
 $('#mChoice').onclick = e => { e.stopPropagation(); setChoiceMode(!(ROOM && ROOM.choice), false); };
 $('#mFour').onclick = e => { e.stopPropagation(); setChoiceMode(!(ROOM && ROOM.study && ROOM.study.four), true); };
 const STUDY_HIST = (IS_LAB ? 'lab.' : 'novel.') + 'studyHist';
+// 第31回：教材（LINE風アプリの「📚 教材」と同じ一覧。サーバーで返事を作るトーク＝裏・会う場面だけ）
+const txRoomOk = () => !!(ROOM && (ROOM.kind === 'ura' || ROOM.kind === 'omote'));
+const txProg = t => t.prog.ch < t.chapters.length ? `第${t.prog.ch + 1}章「${t.chapters[t.prog.ch].title}」/ 全${t.chapters.length}章` : t.prog.final ? 'まとめテストまで終わり（復習）' : `全${t.chapters.length}章おわり → まとめテスト`;
+function txKeep(t){ if (t){ TXN[t.id] = t; TXL = TXL.map(x => x.id === t.id ? t : x); } return t; }
+async function txLoadN(){ try{ TXL = (await srv('GET', '/texts')).texts || []; TXL.forEach(t => TXN[t.id] = t); }catch(e){ TXL = []; } return TXL; }
+function drawTxOv(){
+  const st = ROOM && ROOM.study, tx = st && st.textId ? TXN[st.textId] : null;
+  $('#stTxCtl').innerHTML = tx ? `<div class="now">📚 ${esc(tx.title)}：${esc(txProg(tx))}</div><button data-tg="next">📚 次の章へ</button><button data-tg="final">📝 まとめテストへ</button><button data-tg="rec">📋 学習の記録を残す<small>ここまでの会話から、確認問題の結果・分からなかったところをまとめて残します</small></button>` : '';
+  $('#stTx').innerHTML = !txRoomOk() ? '' : (TXL.length ? '<div style="font-weight:700;margin:4px 0 2px">📚 教材から</div>' + TXL.filter(t => !tx || t.id !== tx.id).map(t => `<button data-tx="${esc(t.id)}">📚 ${esc(t.title)}<small>${esc(txProg(t))}</small></button>`).join('') : '<div class="note">📚 教材は、LINE風アプリの勉強会の画面（［📖 勉強会でかける］→「教材を貼る・管理する」）で貼れます。</div>');
+}
+function txLines(){ // 学習の記録用：最後のほうの会話
+  const out = [];
+  for (const h of HIST.slice(-80)){
+    if (h.role === 'user'){ if (!h.text.startsWith(DIR)) out.push({ who:'me', text:h.text }); }
+    else for (const l of h.lines || []) out.push({ who:'char', name: l.who ? ((charById(l.who) || {}).name || '') : '', text:l.text });
+  }
+  return out;
+}
+async function txRecordN(quiet){
+  const st = ROOM && ROOM.study; if (!st || !st.textId) return;
+  try{ const r = await srv('POST', '/text/record', { id:st.textId, world: ROOM.kind === 'ura' ? 'ura' : 'omote', where:`ノベル画面（${(charById(ROOM.target) || {}).name || ROOM.name || ''}）`, lines: txLines() }); if (!quiet) toast(r.record ? '学習の記録を残しました（LINE風アプリの教材の画面でコピーできます）' : 'まだ記録にすることがありません', false, 3200); }
+  catch(e){ if (!quiet) toast('記録を残せませんでした：' + e.message, true, 4000); }
+}
+$('#stTx').onclick = async e => {
+  const b = e.target.closest('[data-tx]'); if (!b || !ROOM) return;
+  const t = TXN[b.dataset.tx]; if (!t) return;
+  const four = $('#stFour').checked, was = ROOM.study;
+  ROOM.study = { subject:t.title, four, textId:t.id }; if (four) ROOM.choice = false;
+  await saveRooms(); drawModes(); CH.key = ''; $('#studyOv').classList.remove('show'); stopCont(true);
+  log('info', `勉強会：教材「${t.title}」（${txProg(t)}）`);
+  if (state !== 'thinking') send(DIR + (was ? `勉強の内容を変える。教材「${t.title}」を使う。` : `今から勉強会を始める。教材「${t.title}」を使う。`) + `今の章（${txProg(t)}）の説明から始める。`);
+};
+$('#stTxCtl').onclick = async e => {
+  const b = e.target.closest('[data-tg]'); if (!b || !ROOM || !ROOM.study || !ROOM.study.textId) return;
+  const g = b.dataset.tg;
+  if (g === 'rec'){ $('#studyOv').classList.remove('show'); txRecordN(false); return; }
+  try{
+    const t = txKeep((await srv('POST', '/text/prog', { id:ROOM.study.textId, go:g })).text);
+    drawModes(); CH.key = ''; $('#studyOv').classList.remove('show'); stopCont(true);
+    const c = t.chapters[t.prog.ch];
+    if (state !== 'thinking') send(DIR + (c ? `教材の第${t.prog.ch + 1}章「${c.title}」に進む。この章の説明から始める。` : 'まとめテストをする。教材全体から、1問ずつ出す。'));
+  }catch(err){ toast(err.message, true, 3500); }
+};
 function studyHist(){ try{ return JSON.parse(lsGet(STUDY_HIST) || '[]') || []; }catch(e){ return []; } }
 $('#mStudy').onclick = e => {
   e.stopPropagation(); if (!ROOM){ toast('先にトークを開いてください', true, 3000); return; }
@@ -1751,6 +1805,7 @@ $('#mStudy').onclick = e => {
   $('#stSubject').value = st ? st.subject : ''; $('#stFour').checked = !!(st && st.four);
   $('#stHist').innerHTML = studyHist().map(x => `<button data-sh="${esc(x)}">${esc(x)}</button>`).join('');
   $('#stStart').textContent = st ? '内容を変える' : '始める'; $('#stEnd').hidden = !st;
+  drawTxOv(); if (txRoomOk()) txLoadN().then(() => { drawTxOv(); drawModes(); }); // 第31回：教材
   $('#studyOv').classList.add('show');
 };
 $('#stHist').onclick = e => { const b = e.target.closest('[data-sh]'); if (b) $('#stSubject').value = b.dataset.sh; };
@@ -1768,6 +1823,7 @@ $('#stStart').onclick = async () => {
 };
 $('#stEnd').onclick = async () => {
   if (!ROOM || !ROOM.study) return;
+  if (ROOM.study.textId) txRecordN(true); // 第31回：教材の勉強会を終えたら、学習の記録を残す
   ROOM.study = null; await saveRooms(); drawModes(); CH.key = ''; $('#studyOv').classList.remove('show');
   log('info', '勉強会：終えました'); toast('勉強会を終えました', false, 2500);
   if (state !== 'thinking') send(DIR + '勉強会はここまで。おつかれさまの気持ちを込めて、いつもの会話に戻る。');

@@ -398,6 +398,9 @@ body.ura #list.tlMode{background:#efe9f0}
 .stItem b{font-size:15px}.stItem .sub{color:var(--sub);font-size:12.5px;margin-top:4px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
 .stItem .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.stItem .row button{border:1px solid var(--line);background:#fff;border-radius:9px;padding:7px 10px;font-size:13.5px;color:#222}
 .stItem .row button.go{background:#7a4fc4;color:#fff;border-color:#7a4fc4;font-weight:700}.stItem .row button.del{color:#d33}
+.txCopyOv{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px}
+.txCopyOv .box{background:#fff;border-radius:14px;padding:14px;width:100%;max-width:520px}.txCopyOv textarea{width:100%;height:50vh;font-size:13px;box-sizing:border-box}
+#gcPickBox button.stTx{display:block;width:100%;text-align:left;border:1px solid #2b8a6e;color:#1d6b54;background:#eef8f4;border-radius:10px;padding:9px 11px;margin:4px 0;font-size:14px;font-weight:600}#gcPickBox button.stTx small{display:block;color:#5b7f74;font-size:12px;font-weight:400}
 .glbar{flex:none;padding:10px 14px calc(env(safe-area-inset-bottom) + 10px);border-top:1px solid var(--line);background:var(--bg)}
 #cvSub .old{opacity:.55}
 /* ビデオ通話（第83版・表の通話）：キャラの立ち絵（ノベル画面の「表」の素材）・あなたのカメラ（外カメラ）・シャッター */
@@ -798,6 +801,15 @@ body.ura #list.tlMode{background:#efe9f0}
   </header>
   <div class="scroll" id="glogBody"></div>
   <div class="glbar" style="display:flex;gap:8px"><button class="btn" id="glogCont" style="background:#3672c7;flex:1">📞 続きから話す</button><button class="btn" id="glogContAll" style="background:#2fb46c;flex:1">📞 続きから（必ず全員出る）</button></div>
+</section>
+
+<!-- 第103版：教材（一覧・貼る画面） -->
+<section class="view" id="txView">
+  <header class="bar">
+    <button class="ib" id="btnTxBack" aria-label="戻る">‹</button>
+    <h1>📚 教材</h1>
+  </header>
+  <div class="scroll" id="txBody"></div>
 </section>
 
 <!-- 第100版：グループ通話のストーリーモード（お話の一覧・書く画面） -->
@@ -1209,7 +1221,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第102版（2026-12-11 02:30:00 更新・「2つの本当と1つの嘘」で嘘がいつも3番目になるのを直した）' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第103版（2026-12-11 15:00:00 更新・📚 教材：Claude がまとめた教材を貼ると、通話・ノベル画面の勉強会でキャラが章ごとに教える。確認問題・まとめテスト・学習の記録）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1916,7 +1928,7 @@ function renderAll(keepPos, forceBottom) {
 function show(view) {
   S.view = view;
   if (typeof renderMcBars === 'function') try { renderMcBars(); renderRemBars(); } catch (_) {}
-  for (const [v, id] of [['list', 'listView'], ['chat', 'chatView'], ['edit', 'editView'], ['set', 'setView'], ['post', 'postView'], ['grp', 'grpView'], ['ogr', 'ogrView'], ['glog', 'glogView'], ['story', 'stView']]) $(id).classList.toggle('on', v === view);
+  for (const [v, id] of [['list', 'listView'], ['chat', 'chatView'], ['edit', 'editView'], ['set', 'setView'], ['post', 'postView'], ['grp', 'grpView'], ['ogr', 'ogrView'], ['glog', 'glogView'], ['story', 'stView'], ['texts', 'txView']]) $(id).classList.toggle('on', v === view);
   if (view !== 'chat') {
     // 別画面に移ったら、待ち中の吹き出しはすぐ出す
     if (revealQ.length) { revealQ.forEach((m) => S.hidden.delete(m.id)); revealQ.length = 0; }
@@ -3968,7 +3980,7 @@ async function startOutgoing(c, test, opt) { // test：必ず出るテスト発�
   const ura = !!(opt && opt.ura), nm = ura ? dispName(c, 'ura') : c.name; // 裏の1対1（第70版）
   if (ura ? uraStopApp(c.id) : S.settings.omotePaused || charPaused(c.id)) { toast(`${ura ? '裏' : S.settings.omotePaused ? '表' : c.name}は止めています（電話もできません）`); return; }
   const sl = opt && opt.sleep ? { sleep: true, keep: opt.keep !== false } : null;
-  const study = opt && opt.study && !sl ? { subject: opt.study.subject } : null; // 第91版：勉強会
+  const study = opt && opt.study && !sl ? { subject: opt.study.subject, ...(opt.study.textId ? { textId: opt.study.textId } : {}) } : null; // 第91版：勉強会・第103版：教材
   if (!sl && !(opt && opt.picked) && !confirm(test ? `テスト：${nm}さんに電話をかけます（必ず出ます）。よろしいですか？` : `${nm}さん${ura ? '（裏）' : ''}に電話をかけますか？`)) return;
   ac();
   CALL.cur = { charId: c.id, dir: 'out', gpuStart: Date.now(), muted: false, ...(sl || {}), ...(ura ? { ura: true } : {}), ...(study ? { study } : {}) };
@@ -4054,6 +4066,7 @@ async function callAfterSay(cur, d) { // 話した・状況を書いたあとの
     cur.busy = false;
     if (d.ended) { endCall('char'); return; }
     if (d.mode) applyMode(cur, d.mode); // 第99版：ゲームの情報
+    if (d.studyProg) { cur.studyProg = d.studyProg; renderCvMode(); } // 第103版：教材の進み具合
     if (d.promise) { mcPromiseToast(d.promise); sync(); } // モーニングコールの約束（第70版）
     if (d.rems) { d.rems.forEach((o) => remSeen.add(o.op === 'cancel' ? 'x' + o.id : o.op === 'change' ? o.id + o.at + o.what : o.id)); remToast(d.rems, CALL.cur && CALL.cur.charId); sync(); } // 予定のお知らせ（第72版）
     if (CALL.cur === cur) setStat('通話中');
@@ -4477,6 +4490,87 @@ function callGroupAsk(g) {
     { v: 'st', label: '🎭 ストーリーではじめる', sub: '書いておいた状況と出来事のとおりに、その場にいる形で話が進みます', color: '#7a4fc4' }, // 第100版
   ], (v) => { if (v === 'st') { openStories(g); return; } if (v === 's') studySheet(`「${g.name}」`, (study) => startGroupCall(g, false, undefined, undefined, true, { study })); else startGroupCall(g, v === 'a', undefined, undefined, true); });
 }
+// ---- 第103版：教材（Claude にまとめてもらった教材を貼る → 通話の勉強会で、キャラが教材から教える）。一覧はサーバー（2台で同じ）。ノベル画面の勉強会でも同じ教材を選べる
+const TXV = { list: [], edit: null, back: null };
+async function copyText(v) { // 文字列か、文字列を返す Promise。iPhone は押した直後でないとコピーできないので、Promise のまま ClipboardItem に渡す。だめなら選んで見せる
+  const p = Promise.resolve(v);
+  try {
+    if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) await navigator.clipboard.write([new ClipboardItem({ 'text/plain': p.then((t) => new Blob([t], { type: 'text/plain' })) })]);
+    else await navigator.clipboard.writeText(await p);
+    return true;
+  } catch (_) {
+    const t = await p.catch(() => ''); if (!t) return false;
+    const ov = document.createElement('div'); ov.className = 'txCopyOv';
+    ov.innerHTML = '<div class="box"><div style="font-weight:700;margin-bottom:6px">自動でコピーできませんでした。全部選んでコピーしてください</div><textarea readonly></textarea><button class="btn" style="margin-top:8px">閉じる</button></div>';
+    ov.querySelector('textarea').value = t; document.body.appendChild(ov);
+    ov.querySelector('button').onclick = () => ov.remove();
+    setTimeout(() => { const a = ov.querySelector('textarea'); a.focus(); a.select(); }, 50);
+    return false;
+  }
+}
+const TX_ASK = `次の内容を、AIキャラクターが説明するための教材にまとめてください。
+・できるだけ短く圧縮。文章ではなく要点の箇条書き（言い回しは削る。例えは1項目に1つまで）
+・「## 第1章 〜」の形で章に分ける（1章 300〜500字くらい）
+・数字・用語の定義・名前は省かない
+・各章の最後に「確認問題：〜（答え：〜）」を1つ
+・全体で 2,000〜3,000字
+
+（ここに学びたい内容・資料を貼る）`;
+const txProgText = (t) => { const p = t.prog || {}, n = t.chapters.length; return p.ch >= n ? (p.final ? '✅ まとめテストまで終わり' : `全${n}章おわり → まとめテスト`) : `第${p.ch + 1}章 / 全${n}章`; };
+async function txLoad() { try { TXV.list = (await api('GET', '/texts')).texts || []; } catch (e) { toast(e.message); } return TXV.list; }
+async function openTexts(back) {
+  TXV.edit = null; TXV.back = back || null;
+  $('txBody').innerHTML = '<div class="form"><div class="hint">読み込み中…</div></div>';
+  show('texts'); await txLoad(); renderTexts();
+}
+function renderTexts() {
+  if (TXV.edit) { renderTextEdit(); return; }
+  $('txBody').innerHTML = `<div class="form" style="gap:10px">
+    <div class="hint" style="margin:0">Claude に圧縮してもらった教材を貼ると、通話の勉強会（［📖 勉強会でかける］）やノベル画面の勉強会で、キャラが教材をもとに章ごとに教えてくれます。章の終わりに確認問題、全部終わったらまとめテスト。終わるたびに「学習の記録」が残るので、［📋 記録をコピー］して Claude に貼れば、苦手なところの教材を作ってもらえます。</div>
+    <button class="btn" id="txNew" style="background:#2b8a6e">＋ 教材を貼る</button>
+    <button class="btn" id="txAsk" style="background:#888">📋 Claude への頼み方をコピー</button>
+    ${TXV.list.length ? TXV.list.map((t) => `<div class="stItem" data-tx="${esc(t.id)}"><b>📚 ${esc(t.title)}</b>
+      <div class="sub">${esc(txProgText(t))}・${t.body.length}字\n${esc(t.chapters.map((c, i) => `${i < (t.prog || {}).ch ? '✓' : i === (t.prog || {}).ch ? '▶' : '・'} ${c.title}`).join('\n'))}</div>
+      <div class="row"><button class="go" data-a="rec" style="background:#2b8a6e;border-color:#2b8a6e">📋 学習の記録をコピー</button><button data-a="ch">章を選ぶ</button><button data-a="edit">✎ 書き直す</button><button class="del" data-a="del">消す</button></div></div>`).join('') : '<div class="hint">まだ教材がありません。</div>'}
+  </div>`;
+}
+function renderTextEdit() {
+  const t = TXV.edit;
+  $('txBody').innerHTML = `<div class="form">
+    <div class="field"><label class="t" for="txT">教材の名前</label><input type="text" id="txT" maxlength="60" placeholder="空なら最初の見出し" value="${esc(t.title)}"></div>
+    <div class="field"><label class="t" for="txB">中身（Claude がまとめたものをそのまま貼る）</label><textarea id="txB" maxlength="8000" style="min-height:260px" placeholder="## 第1章 〜&#10;- 要点&#10;確認問題：〜（答え：〜）&#10;## 第2章 〜">${esc(t.body)}</textarea>
+      <div class="hint" id="txCnt"></div></div>
+    <button class="btn" id="txSave" style="background:#2b8a6e">保存</button>
+    <button class="btn" id="txCancel" style="background:#888">やめる（一覧に戻る）</button>
+  </div>`;
+  const cnt = () => { const b = $('txB').value, n = (b.match(/^\s*(#{1,3}\s|第\s*[0-9０-９一二三四五六七八九十]+\s*[章節回])/gm) || []).length; $('txCnt').textContent = `${b.length}字・章 ${n || 1}つ（「## 」の見出しで区切ります）${b.length > 3500 ? '　※長いほど料金が増えます（今の章だけ送るので、1章 300〜500字がおすすめ）' : ''}`; };
+  $('txB').oninput = cnt; cnt();
+}
+$('txBody').onclick = async (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'txNew') { TXV.edit = { id: '', title: '', body: '' }; renderTextEdit(); $('txBody').scrollTop = 0; return; }
+  if (b.id === 'txAsk') { if (await copyText(TX_ASK)) toast('頼み方をコピーしました。Claude との会話に貼って、学びたい内容を足してください'); return; }
+  if (b.id === 'txCancel') { TXV.edit = null; renderTexts(); return; }
+  if (b.id === 'txSave') {
+    const body = $('txB').value.trim(); if (!body) { toast('中身を貼ってください'); return; }
+    try { const t = (await api('POST', '/text', { text: { ...TXV.edit, title: $('txT').value.trim(), body } })).text; TXV.list = [t, ...TXV.list.filter((x) => x.id !== t.id)]; TXV.edit = null; renderTexts(); toast(`保存しました（章 ${t.chapters.length}つ）`); } catch (err) { toast(err.message); }
+    return;
+  }
+  const it = b.closest('[data-tx]'); if (!it) return;
+  const t = TXV.list.find((x) => x.id === it.dataset.tx); if (!t) return;
+  const a = b.dataset.a;
+  if (a === 'edit') { TXV.edit = { id: t.id, title: t.title, body: t.body }; renderTextEdit(); $('txBody').scrollTop = 0; }
+  else if (a === 'rec') { let n = 0; const p = api('GET', '/text/record?id=' + encodeURIComponent(t.id)).then((d) => { n = d.records.length; return d.copy; }); try { if (await copyText(p)) toast(n ? `学習の記録（${n}回分）をコピーしました。Claude に貼ってください` : 'まだ記録はありません（進み具合だけコピーしました）', 4500); } catch (err) { toast(err.message); } }
+  else if (a === 'ch') {
+    pickSheet(`📚 ${t.title}：どこから？`, [...t.chapters.map((c, i) => ({ v: i, label: `${i < t.prog.ch ? '✓' : i === t.prog.ch ? '▶' : ''} ${c.title}` })), { v: 'final', label: '📝 まとめテスト', color: '#2b8a6e' }, { v: 'reset', label: '↺ 最初からやり直す', color: '#888' }], async (go) => {
+      try { const x = (await api('POST', '/text/prog', { id: t.id, go })).text; TXV.list = TXV.list.map((y) => (y.id === x.id ? x : y)); renderTexts(); } catch (err) { toast(err.message); }
+    });
+  } else if (a === 'del') {
+    if (!confirm(`教材「${t.title}」を消しますか？（学習の記録も消えます）`)) return;
+    try { await api('DELETE', '/text?id=' + encodeURIComponent(t.id)); TXV.list = TXV.list.filter((y) => y.id !== t.id); renderTexts(); } catch (err) { toast(err.message); }
+  }
+};
+$('btnTxBack').onclick = () => { if (TXV.edit) { TXV.edit = null; renderTexts(); return; } const b = TXV.back; TXV.back = null; if (b) b(); else show('list'); };
 // ---- 第100版：ストーリーモード（グループ通話）。お話はサーバーに保存（2台で同じ一覧）。関係はキャラごと（ほかのグループで使うときは、そのグループのメンバーの欄が出る）
 const ST = { g: null, list: [], edit: null };
 async function openStories(g) {
@@ -4556,13 +4650,18 @@ $('btnStBack').onclick = () => { if (ST.edit) { ST.edit = null; renderStories();
 // ---- 第91版：通話の勉強会（📞の前に選ぶ）。内容（科目・難しさ）を入れる。前に入れたものは10件まで覚えて、押すだけで選べる
 const studyHistC = () => { const v = store.get('study.hist', []); return Array.isArray(v) ? v : []; };
 function studySheet(name, cb) {
-  $('gcPickBox').innerHTML = `<div class="t">📖 ${esc(name)}と勉強会</div><div style="font-size:13px">何を勉強しますか？（科目・内容・難しさ）</div>
+  $('gcPickBox').innerHTML = `<div class="t">📖 ${esc(name)}と勉強会</div>
+    <div id="stTxList" style="font-size:13px;margin-bottom:6px">📚 教材を読み込み中…</div>
+    <div style="font-size:13px">教材を使わないときは、何を勉強するか（科目・内容・難しさ）</div>
     <input class="stIn" id="stIn" maxlength="120" placeholder="例：中学の数学・一次関数・やさしめ" autocomplete="off">
     <div class="stH">${studyHistC().map((x) => `<button data-sh="${esc(x)}">${esc(x)}</button>`).join('')}</div>
     <button data-go="1" style="background:#2b8a6e">📞 かける</button><button class="x" data-go="x">やめる</button>`;
   $('gcPick').classList.add('on');
+  txLoad().then((l) => { const el = $('stTxList'); if (!el) return; el.innerHTML = (l.length ? '<div style="font-weight:700;margin-bottom:2px">📚 教材から</div>' + l.map((t) => `<button class="stTx" data-tx="${esc(t.id)}">📚 ${esc(t.title)}<small>${esc(txProgText(t))}</small></button>`).join('') : '') + '<button class="stTx" data-txm="1" style="border-style:dashed;background:#fff">📚 教材を貼る・管理する</button>'; });
   $('gcPick').onclick = (e) => {
     const h = e.target.closest('[data-sh]'); if (h) { $('stIn').value = h.dataset.sh; return; }
+    const tx = e.target.closest('[data-tx]'); if (tx) { const t = TXV.list.find((x) => x.id === tx.dataset.tx); if (t) { $('gcPick').classList.remove('on'); cb({ subject: t.title, textId: t.id }); } return; } // 第103版：教材
+    if (e.target.closest('[data-txm]')) { $('gcPick').classList.remove('on'); openTexts(() => openChat(S.current, S.world)); return; }
     const b = e.target.closest('[data-go]');
     if (!b && e.target.id !== 'gcPick') return;
     if (b && b.dataset.go === '1') {
@@ -4899,7 +4998,7 @@ const GAMES = { shiritori: '🔤 しりとり', riddle: '❓ なぞなぞ', whic
 const GAMES_GROUP = ['ngword', 'werewolf']; // グループ通話だけ
 function renderCvMode() {
   const cur = CALL.cur, el = $('cvMode');
-  const t = cur ? [cur.story ? `🎭 ${cur.story.title}（${cur.story.step >= cur.story.total ? 'アドリブ中' : `出来事 ${cur.story.step}/${cur.story.total}`}）` : '', cur.study ? '📖 勉強会：' + cur.study.subject : '', cur.game && GAMES[cur.game] ? '🎲 ' + GAMES[cur.game].replace(/^\S+ /, '') + '中' : ''].filter(Boolean).join('　') : '';
+  const t = cur ? [cur.story ? `🎭 ${cur.story.title}（${cur.story.step >= cur.story.total ? 'アドリブ中' : `出来事 ${cur.story.step}/${cur.story.total}`}）` : '', cur.study ? (cur.study.textId ? '📚 ' : '📖 勉強会：') + cur.study.subject + (cur.study.textId && cur.studyProg ? `（${cur.studyProg.ch < cur.studyProg.total ? `第${cur.studyProg.ch + 1}章/${cur.studyProg.total}` : cur.studyProg.final ? '復習' : 'まとめテスト'}）` : '') : '', cur.game && GAMES[cur.game] ? '🎲 ' + GAMES[cur.game].replace(/^\S+ /, '') + '中' : ''].filter(Boolean).join('　') : '';
   el.hidden = !t || CALL.screenMode !== 'active'; el.textContent = t;
   $('cvGameBtn').classList.toggle('on', !!(cur && cur.game));
 }
@@ -4919,8 +5018,8 @@ $('cvGameBtn').onclick = () => {
 };
 $('cvMode').onclick = () => {
   const cur = CALL.cur; if (!(cur && cur.answeredAt)) return;
-  const o = [...(cur.study ? [{ v: 'study', label: '📖 勉強会をやめる', color: '#2b8a6e' }] : []), ...(cur.game ? [{ v: 'game', label: '🎲 遊ぶのをやめる', color: '#c26b2c' }] : [])];
-  if (o.length) pickSheet(cur.game && cur.gameInfo ? '🎲 ' + cur.gameInfo : 'やめる', o, (v) => sendMode(v === 'study' ? { study: null } : { game: '' }));
+  const o = [...(cur.study && cur.study.textId ? [{ v: 'next', label: '📚 次の章へ', color: '#2b8a6e' }, { v: 'final', label: '📝 まとめテストへ', color: '#2b8a6e' }] : []), ...(cur.study ? [{ v: 'study', label: '📖 勉強会をやめる', color: '#2b8a6e' }] : []), ...(cur.game ? [{ v: 'game', label: '🎲 遊ぶのをやめる', color: '#c26b2c' }] : [])];
+  if (o.length) pickSheet(cur.game && cur.gameInfo ? '🎲 ' + cur.gameInfo : 'やめる', o, (v) => sendMode(v === 'next' || v === 'final' ? { studyGo: v } : v === 'study' ? { study: null } : { game: '' }));
 };
 async function sendMode(m) {
   const cur = CALL.cur; if (!cur || !cur.answeredAt || cur.ending) return;
@@ -4930,6 +5029,7 @@ async function sendMode(m) {
   stopVoice(); if (cur.group) gcTalking('');
   if ('game' in m) { cur.game = m.game; subLine('scene', m.game ? `🎲 ${GAMES[m.game].replace(/^\S+ /, '')}をはじめます` : '🎲 遊ぶのをやめました'); }
   if ('study' in m) { cur.study = m.study; subLine('scene', m.study ? '📖 勉強会：' + m.study.subject : '📖 勉強会をやめました'); }
+  if (m.studyGo) subLine('scene', m.studyGo === 'final' ? '📝 まとめテストへ' : '📚 次の章へ'); // 第103版
   renderCvMode();
   if (cur.group) { gcAsk('', null, null, null, m); return; }
   cur.busy = true; setStat('…');
@@ -5102,7 +5202,7 @@ async function startGroupCall(g, test, from, old, picked, opt) { // opt：{ slee
   if (!picked && !confirm(test && from ? `「${g.name}」に、前回の続きからグループ通話をかけます（必ず全員出ます）。よろしいですか？` : test ? `テスト：「${g.name}」にグループ通話をかけます（全員出ます）。よろしいですか？` : from ? `「${g.name}」に、前回の続きからグループ通話をかけますか？` : `「${g.name}」にグループ通話をかけますか？`)) return;
   ac();
   const sl = opt && opt.sleep ? { sleep: true, keep: opt.keep !== false } : null; // 第81版：裏のグループの🌙も寝落ち通話に（第70版から、ここで外れていた）
-  const study = opt && opt.study && !sl ? { subject: opt.study.subject } : null; // 第91版：勉強会
+  const study = opt && opt.study && !sl ? { subject: opt.study.subject, ...(opt.study.textId ? { textId: opt.study.textId } : {}) } : null; // 第91版：勉強会・第103版：教材
   const story = opt && opt.story ? String(opt.story) : ''; // 第100版：ストーリーモード（お話の id）
   CALL.cur = { group: g.id, ura, dir: 'out', gpuStart: Date.now(), muted: false, invited: ms.map((c) => c.id), members: [], started: 0, batchDone: true, queued: [], ...(sl || {}), ...(study ? { study } : {}) };
   gcScreen(g, 'dial'); setStat('呼び出し中…'); $('cvTime').textContent = '';
@@ -5327,6 +5427,7 @@ async function gcAsk(text, scene, photo, pid, mode) { // mode：［🎲 遊ぶ�
     if (d.ended) { endGroupCall(); return; }
     if (d.mode) applyMode(cur, d.mode); // 第91版
     if (d.story) { cur.story = d.story; renderCvMode(); } // 第100版：ストーリーの進み具合
+    if (d.studyProg) { cur.studyProg = d.studyProg; renderCvMode(); } // 第103版：教材の進み具合
     rambleAdd(cur, d.ramble);
     if (d.askPhoto) vAsk(); // 「見せて」（第83版）
     if (scene === '') { setStat('通話中'); if (gcAuto()) gcNext(1500); return; } // 消しただけ（返事なし）

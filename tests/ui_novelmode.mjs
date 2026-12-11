@@ -77,7 +77,7 @@ await page.setViewportSize({ width: 667, height: 375 });
 await page.goto('https://app.test/chat/novel.html?ura=' + encodeURIComponent(a.id + '#ura') + '&from=line');
 await page.waitForFunction(() => typeof ROOM !== 'undefined' && ROOM && ROOM.kind === 'ura', null, { timeout: 15000 });
 await page.waitForTimeout(500);
-ok(await page.evaluate(() => /第29回/.test(VERSION_TEXT) && $('#modes').style.display !== 'none' && $('#mFour').hidden), 'version + mode buttons (4択 hidden)');
+ok(await page.evaluate(() => /統合 第\d+回/.test(VERSION_TEXT) && $('#modes').style.display !== 'none' && $('#mFour').hidden), 'version + mode buttons (4択 hidden)');
 // ①選択肢モード
 await page.click('#mChoice'); await page.waitForTimeout(800);
 ok(await page.evaluate(() => ROOM.choice === true && $('#mChoice').classList.contains('on')), 'choice mode on');

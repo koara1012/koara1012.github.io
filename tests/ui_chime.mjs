@@ -74,18 +74,18 @@ await page.evaluate(() => show('settings')).catch(() => {});
 await page.evaluate(() => { const el = $('stHfChime'); el.checked = true; el.onchange(); });
 ok(await page.evaluate(() => store.get('hf.chime', false) === true && BEEPS === 2), 'turning on plays a preview (2 notes)');
 ok(await page.evaluate(() => PREF_KEYS.includes('hf.chime')), 'saved as this-iPhone setting');
-// 聞き取りの始まり：ふつうは鳴る・黙って自動で始め直したときは鳴らない
+// 第108版：合図を先に鳴らし、鳴り終わってから聞き取りを始める・黙って始め直したときは鳴らさない・［オート］を押したときはすぐ始める（鳴らさない）
 await page.evaluate(() => {
   window.FAKE = [];
-  class SR { constructor() { FAKE.push(this); } start() { setTimeout(() => this.onstart && this.onstart(), 10); } abort() {} stop() {} }
+  class SR { constructor() { FAKE.push(this); } start() { this.started = Date.now(); } abort() {} stop() {} }
   window.SpeechRecognition = SR; window.webkitSpeechRecognition = SR;
-  CALL.cur = { id: 'x', answeredAt: Date.now(), hfOn: true }; BEEPS = 0;
+  CALL.cur = { id: 'x', answeredAt: Date.now(), hfAuto: true }; CALL.screenMode = 'active'; BEEPS = 0; hfQuietRe = false;
 });
-const can = await page.evaluate(() => { try { hfStart(); return FAKE.length; } catch (e) { return 'err ' + e.message; } });
-if (can === 0) { console.log('(hfWanted false in this setup; checking onstart logic directly)'); }
-await page.evaluate(() => { const r = { }; hf = r; hfQuietRe = false; BEEPS = 0; });
-ok(await page.evaluate(async () => { const r = new SpeechRecognition(); hf = r; hfQuietRe = false; r.onstart = () => { if (hf !== r) return; if (!hfQuietRe) hfChime(); hfQuietRe = false; }; r.start(); await new Promise((z) => setTimeout(z, 50)); const a = BEEPS; hfQuietRe = true; r.start(); await new Promise((z) => setTimeout(z, 50)); return a === 2 && BEEPS === 2; }), 'chime on start, not on quiet restart');
-ok(await page.evaluate(() => /hfQuietRe = true/.test(hfStart.toString()) && /hfChime\(\)/.test(hfStart.toString())), 'hfStart wires the chime');
+ok(await page.evaluate(async () => { hfStop(); hfStart(); const now = FAKE.length; await new Promise((z) => setTimeout(z, 800)); return BEEPS === 2 && now === 0 && FAKE.length === 1 && FAKE[0].started; }), 'chime first, then start recognition');
+ok(await page.evaluate(async () => { BEEPS = 0; const r = hf; r.onend(); await new Promise((z) => setTimeout(z, 700)); return BEEPS === 0 && FAKE.length === 2 && FAKE[1].started; }), 'quiet restart: no chime');
+ok(await page.evaluate(async () => { hfStop(); BEEPS = 0; hfQuietRe = false; hfSoon(10); await new Promise((z) => setTimeout(z, 900)); return BEEPS === 2 && FAKE.length === 3; }), 'after a reply (hfSoon): chime again');
+ok(await page.evaluate(() => { hfStop(); BEEPS = 0; hfStart(true); return BEEPS === 0 && FAKE.length === 4; }), 'tap start: immediate, no chime');
+ok(await page.evaluate(async () => { hfStop(); store.set('hf.chime', false); BEEPS = 0; hfQuietRe = false; hfStart(); return BEEPS === 0 && FAKE.length === 5; }), 'chime off: immediate start');
 await browser.close();
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
 process.exit(fails ? 1 : 0);

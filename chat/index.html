@@ -1225,7 +1225,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第107版（2026-12-13 01:50:00 更新・オートの合図の音を、小さくやさしい音に）' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第108版（2026-12-13 02:05:00 更新・合図の音をオンにすると予備の iPhone でオートが聞き取らなくなったのを直した（音を鳴らし終えてから聞き始める））' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -4717,8 +4717,11 @@ function hfFailNote(why) {
   toast('画面に触らずにマイクを始められませんでした。［🎧 オート］を押すと、もう一度始めます（返事は🎤や文字でもできます）', 8000);
   renderHfBtn();
 }
-function hfStart() {
+function hfStart(chimed) {
   if (hf || !hfWanted()) return;
+  // 第108版：合図の音を聞き取りの始まり（onstart）で鳴らすと、予備の iPhone（iOS 18）で聞き取らなくなった → 音を先に鳴らし、鳴り終わってから聞き取りを始める（声を流したあとと同じ順番）
+  if (!chimed && !hfQuietRe && store.get('hf.chime', false)) { hfChime(); clearTimeout(hfTimer); hfTimer = setTimeout(() => hfStart(true), 650); return; }
+  hfQuietRe = false;
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { hfFailNote('この端末では音声認識が使えません'); return; }
   const r = new SR(); hf = r; let sendT = 0;
@@ -4732,17 +4735,16 @@ function hfStart() {
   };
   r.onerror = (e) => { if (hf !== r) return; if (e.error === 'not-allowed' || e.error === 'service-not-allowed' || e.error === 'audio-capture') { hfStop(); hfFailNote(e.error); } };
   r.onend = () => { if (hf === r) { hf = null; hfBusyText = false; hfQuietRe = true; hfSoon(400); } }; // 黙っていると止まるので、また始める（第106版：このときは合図を鳴らさない）
-  r.onstart = () => { if (hf !== r) return; if (!hfQuietRe) hfChime(); hfQuietRe = false; }; // 第106版：黙っていて自動で始め直したときは鳴らさない
   try { r.start(); } catch (e) { hf = null; hfFailNote(e.message); return; }
   if (!$('cvHeard').textContent) $('cvHeard').textContent = '🎙 聞いています…（話しかけると返事になります）';
 }
 function hfStop() { clearTimeout(hfTimer); const r = hf; hf = null; hfBusyText = false; if (r) { r.onend = null; try { r.abort(); } catch (_) {} } }
-function hfSoon(ms = 700) { clearTimeout(hfTimer); if (hfOn(CALL.cur)) hfTimer = setTimeout(hfStart, ms); }
+function hfSoon(ms = 700) { clearTimeout(hfTimer); if (hfOn(CALL.cur)) hfTimer = setTimeout(() => hfStart(), ms); }
 $('cvHfBtn').onclick = () => { // さわったときに始める（iPhone はタップの中ならマイクを始めさせてくれる）
   const cur = CALL.cur; if (!cur) return;
   const on = !(hfOn(cur) && !cur.hfFail);
   cur.hfAuto = on; cur.hfFail = false;
-  if (on) { if (CALL.screenMode === 'active' && !voiceSrc && !rec) { hfStop(); hfStart(); } else hfSoon(300); toast('🎧 オート：話しかけると、そのまま返事になります', 3000); }
+  if (on) { if (CALL.screenMode === 'active' && !voiceSrc && !rec) { hfStop(); hfStart(true); /* 第108版：押したときはすぐ始める（タップの中でないとマイクを始められないことがある）。合図の音は鳴らさない */ } else hfSoon(300); toast('🎧 オート：話しかけると、そのまま返事になります', 3000); }
   else { hfStop(); $('cvHeard').textContent = ''; toast('🎧 オートをやめました（🎤 か文字で話してください）', 3000); }
   renderHfBtn();
 };

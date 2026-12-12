@@ -1034,6 +1034,8 @@ body.ura #list.tlMode{background:#efe9f0}
       <div class="inline" id="stPhoneQBox" style="margin-top:6px"><select id="stPhoneQS"></select> 時から <select id="stPhoneQE"></select> 時まで</div>
       <div class="hint">この時間は、キャラから電話がかかってきません（あなたからはかけられます）。「通知と同じ」は、下の「静かな時間」と同じです。</div>
       <label class="chk" style="margin-top:8px"><input type="checkbox" id="stCallSubs"> 通話の字幕を出す</label>
+      <label class="chk" style="margin-top:8px"><input type="checkbox" id="stHfChime"> 🎧 オートで聞き始めたときに、合図の音（ポピン♪）をアプリで鳴らす（この iPhone だけ）</label>
+      <div class="hint">新しい iOS では iPhone 自身が合図の音を鳴らしますが、古い iOS（18 など）では鳴りません。鳴らない iPhone だけオンにしてください（鳴る iPhone でオンにすると二重になります）。</div>
       <label class="chk"><input type="checkbox" id="stVmSubs"> 留守電の字幕を出す</label>
       <label class="chk" style="margin-top:8px"><input type="checkbox" id="stCallFx"> 通話の声を電話っぽくする（電話の音）</label>
       <div class="t" style="margin-top:8px">電話の音の強さ</div>
@@ -1223,7 +1225,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第105版（2026-12-13 01:30:00 更新・裏の通話に🎨 挿絵モード：イラストを送ると、映っている子がその場面のセリフを当事者として話す）' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第106版（2026-12-13 01:45:00 更新・オートで聞き始めたときの合図の音を、アプリでも鳴らせるように（この iPhone だけの設定））' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -3241,7 +3243,7 @@ function renderR2Use(u) {
 $('r2Scan').onclick = async () => { const b = $('r2Scan'); b.disabled = true; try { renderR2Use(await api('GET', '/backup/usage?scan=1')); toast('数え直しました'); } catch (e) { toast(e.message); } finally { b.disabled = false; } };
 
 // この iPhone だけの設定（store に入れているもの）をサーバーへ預ける。合言葉・URL（chat.cfg）は入れない
-const PREF_KEYS = ['call.fx', 'call.fxLevel', 'call.fxNoise', 'vol.char', 'sleep.min', 'gcall.auto', 'list.kind.omote', 'list.kind.ura', 'call.mode', 'call.subs', 'vm.subs', 'chat.world', 'chat.mode'];
+const PREF_KEYS = ['call.fx', 'call.fxLevel', 'call.fxNoise', 'vol.char', 'sleep.min', 'gcall.auto', 'list.kind.omote', 'list.kind.ura', 'call.mode', 'call.subs', 'vm.subs', 'chat.world', 'chat.mode', 'hf.chime'];
 const PREF_NAME = { 'call.fx': '電話の音', 'vol.char': 'キャラごとの音量', 'sleep.min': '寝落ちの分数', 'gcall.auto': '勝手に話す', 'list.kind.omote': 'ホームのタブ' };
 let prefT = 0, prefLast = '';
 function prefsNow() { const o = {}; for (const k of PREF_KEYS) { const v = store.get(k, undefined); if (v !== undefined) o[k] = v; } return o; }
@@ -3572,6 +3574,11 @@ function beep(freq, dur, at = 0, vol = 0.12, mod = 0) {
   const o = c.createOscillator(), g = c.createGain(); o.frequency.value = freq; g.gain.value = vol;
   if (mod) { const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = mod; lg.gain.value = vol; lfo.connect(lg); lg.connect(g.gain); lfo.start(c.currentTime + at); lfo.stop(c.currentTime + at + dur); toneNodes.push(lfo); }
   o.connect(g); g.connect(c.destination); o.start(c.currentTime + at); o.stop(c.currentTime + at + dur); toneNodes.push(o);
+}
+let hfQuietRe = false;
+function hfChime() { // 第106版：オートで聞き始めた合図（iOS 18 などで iPhone が鳴らさないとき用）。「ポ」→「ピン♪」と上がる2音
+  if (!store.get('hf.chime', false)) return;
+  beep(784, 0.07, 0, 0.09); beep(1568, 0.16, 0.08, 0.08);
 }
 function playRingback() { stopTones(); const one = () => beep(400, 1, 0, 0.1, 16); one(); toneTimer = setInterval(one, 3000); } // 日本の呼び出し音（1秒鳴って2秒休む）
 async function playRingtone() {
@@ -4348,7 +4355,7 @@ function renderPhoneSettings() {
   const mode = st.phoneQuietMode || 'same';
   $('stPhoneQuiet').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === mode));
   $('stPhoneQBox').style.display = mode === 'custom' ? '' : 'none';
-  $('stCallSubs').checked = callSubsOn(); $('stVmSubs').checked = vmSubsOn();
+  $('stCallSubs').checked = callSubsOn(); $('stVmSubs').checked = vmSubsOn(); $('stHfChime').checked = store.get('hf.chime', false);
   const fx = callFx(); $('stCallFx').checked = fx.on; renderVolList();
   $('stSleepMin').value = sleepMin() || 0;
   $('stCallFxLevel').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === fx.level));
@@ -4369,6 +4376,7 @@ async function savePhoneSettings() {
 $('stPhoneOn').onchange = $('stPhoneAllOff').onchange = $('stPhoneQS').onchange = $('stPhoneQE').onchange = savePhoneSettings;
 $('stPhoneQuiet').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $('stPhoneQuiet').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); savePhoneSettings(); });
 $('stCallSubs').onchange = () => store.set('call.subs', $('stCallSubs').checked);
+$('stHfChime').onchange = () => { store.set('hf.chime', $('stHfChime').checked); if ($('stHfChime').checked) { ac(); hfChime(); } }; // 第106版
 $('stCallFx').onchange = () => { store.set('call.fx', $('stCallFx').checked); fxSync(); };
 $('stSleepMin').onchange = () => { const v = Math.max(0, Math.min(600, Math.floor(Number($('stSleepMin').value) || 0))); $('stSleepMin').value = v; store.set('sleep.min', v); };
 for (const [id, k] of [['stCallFxLevel', 'call.fxLevel'], ['stCallFxNoise', 'call.fxNoise']]) $(id).addEventListener('click', (e) => {
@@ -4716,7 +4724,8 @@ function hfStart() {
     if (t) sendT = setTimeout(() => { if (hf !== r) return; hfStop(); hfBusyText = false; $('cvHeard').textContent = ''; sayInCall(t); }, 1500); // 1.5秒言葉が止まったら、返事として送る
   };
   r.onerror = (e) => { if (hf !== r) return; if (e.error === 'not-allowed' || e.error === 'service-not-allowed' || e.error === 'audio-capture') { hfStop(); hfFailNote(e.error); } };
-  r.onend = () => { if (hf === r) { hf = null; hfBusyText = false; hfSoon(400); } }; // 黙っていると止まるので、また始める
+  r.onend = () => { if (hf === r) { hf = null; hfBusyText = false; hfQuietRe = true; hfSoon(400); } }; // 黙っていると止まるので、また始める（第106版：このときは合図を鳴らさない）
+  r.onstart = () => { if (hf !== r) return; if (!hfQuietRe) hfChime(); hfQuietRe = false; }; // 第106版：黙っていて自動で始め直したときは鳴らさない
   try { r.start(); } catch (e) { hf = null; hfFailNote(e.message); return; }
   if (!$('cvHeard').textContent) $('cvHeard').textContent = '🎙 聞いています…（話しかけると返事になります）';
 }

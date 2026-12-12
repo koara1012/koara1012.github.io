@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第104版（2026-12-11 14:30:00 更新・📚 教材を立ち絵の画面でも貼れる・ふつう／LINE参照のトークでも使える）';
+const VERSION = '第105版（2026-12-13 01:30:00 更新・裏の通話に🎨 挿絵モード：イラストを送ると、映っている子がその場面のセリフを当事者として話す）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -613,10 +613,11 @@ async function route(key, url, body, env, ctx, req) {
       const c = await callCharOf(env, cl);
       if (cl.status !== 'active') throw new HttpError(409, 'この電話はもう切れています');
       callVideoIn(cl, body); // ビデオ通話（第83版）
+      if (callIllustIn(cl, body)) { await putCall(env, cl); return json({ lines: [], mode: gamePublic(cl) }); } // 第105版：挿絵モード
       const sc = callModeIn(cl, body) || await callStudyGo(env, cl, body) || callSceneIn(cl, body); // ［📝状況］（第81版）・［🎲 遊ぶ］・勉強会（第91版）・教材の章（第103版）
       const ph = sc ? null : callPhotoIn(cl, body); // 写真（第83版）
       const text = sc || (ph && !ph.album) ? '' : String(body.text || '').trim().slice(0, 2000); // 第97版：アルバムの写真には、ひとこと添えられる
-      if (text) cl.transcript.push({ who: 'me', text, at: Date.now(), ...(ph ? { withPhoto: true } : {}) });
+      if (text) cl.transcript.push({ who: 'me', text: ph && ph.illust ? '（挿絵の状況・指示）' + text : text, at: Date.now(), ...(ph ? { withPhoto: true } : {}), ...(ph && ph.illust ? { illust: true } : {}) });
       cl.lastAt = Date.now();
       await putCall(env, cl);
       if (sc === 'clear') return json({ lines: [], scene: '' });
@@ -630,7 +631,7 @@ async function route(key, url, body, env, ctx, req) {
         if (!now2) return { ended: true };
         if (ph) { photoDescIn(now2, r.photoDesc); if (!r.photoDesc) await log(env, `ビデオ通話の写真（${c.name}・${PHOTO_KB(ph)}KB）：AI が写真の中身を書きませんでした（暗い・ぼやけた写真かもしれません）`); }
         gameApply(now2, r.game); // 第99版：ゲームの答え・画面の情報
-        now2.transcript.push(...r.lines.map((t) => ({ who: 'char', text: t, at: Date.now() })));
+        now2.transcript.push(...r.lines.map((t) => ({ who: 'char', text: t, at: Date.now(), ...(ph && ph.illust ? { illust: true } : {}) })));
         if (ph && ph.pid) now2.photoAns = { pid: ph.pid, lines: r.lines, ...(r.faces ? { faces: r.faces } : {}), ...(r.askPhoto ? { askPhoto: true } : {}) };
         now2.lastAt = Date.now();
         await putCall(env, now2);
@@ -906,10 +907,11 @@ async function route(key, url, body, env, ctx, req) {
       const g = await getCallGroup(env, cl.group);
       gcallCut(cl, body.heard);
       callVideoIn(cl, body); // ビデオ通話（第83版・表だけ）
+      if (callIllustIn(cl, body)) { await putCall(env, cl); return json({ lines: [], mode: gamePublic(cl) }); } // 第105版：挿絵モード
       const sc = callModeIn(cl, body) || await callStudyGo(env, cl, body) || callSceneIn(cl, body); // ［📝状況］（第81版）・［🎲 遊ぶ］・勉強会（第91版）・教材の章（第103版）
       const ph = sc ? null : callPhotoIn(cl, body); // 写真（第83版）
       const text = sc || (ph && !ph.album) ? '' : String(body.text || '').trim().slice(0, 2000); // 第97版：アルバムの写真には、ひとこと添えられる
-      if (text) cl.transcript.push({ who: 'me', text, at: Date.now(), ...(ph ? { withPhoto: true } : {}) });
+      if (text) cl.transcript.push({ who: 'me', text: ph && ph.illust ? '（挿絵の状況・指示）' + text : text, at: Date.now(), ...(ph ? { withPhoto: true } : {}), ...(ph && ph.illust ? { illust: true } : {}) });
       cl.lastAt = Date.now();
       if (cl.transcript.length > 400) cl.transcript = cl.transcript.slice(-300);
       await putCall(env, cl);
@@ -926,7 +928,7 @@ async function route(key, url, body, env, ctx, req) {
         gameApply(now2, r.game); // 第99版
         storyStep(now2, r.storyEv, check); // 第100版：ストーリーの進み具合
         now2.batch = (now2.batch || 0) + 1;
-        now2.transcript.push(...r.lines.map((x) => ({ who: x.id, text: x.text, at: Date.now(), b: now2.batch })));
+        now2.transcript.push(...r.lines.map((x) => ({ who: x.id, text: x.text, at: Date.now(), b: now2.batch, ...(ph && ph.illust ? { illust: true } : {}) })));
         if (ph && ph.pid) now2.photoAns = { pid: ph.pid, lines: r.lines, wait: r.wait, ...(r.askPhoto ? { askPhoto: true } : {}) };
         now2.lastAt = Date.now();
         await putCall(env, now2);
@@ -3140,7 +3142,7 @@ function gameApply(cl, o) {
 }
 // 第102版：「2つの本当と1つの嘘」で、AI が嘘をいつも3番目に置いてしまう（ユーザーの指摘）→ 嘘を何番目にするかはサーバーがサイコロで決めて伝える（前の回と同じ場所が続きすぎないように、同じ数は半分の確率で振り直す）
 function lieRoll(prev) { let n = 1 + Math.floor(Math.random() * 3); if (n === prev && Math.random() < 0.5) n = 1 + Math.floor(Math.random() * 3); return n; }
-const gamePublic = (cl) => ({ game: cl.game || '', study: cl.study || null, ...(cl.game && cl.gameInfo ? { info: cl.gameInfo } : {}) });
+const gamePublic = (cl) => ({ game: cl.game || '', study: cl.study || null, ...(cl.game && cl.gameInfo ? { info: cl.gameInfo } : {}), ...(cl.illust ? { illust: true } : {}) });
 
 // ================================================================ 第103版：教材（Claude にまとめてもらった教材を貼る → 通話の勉強会・ノベル画面の勉強会で、キャラが教材から教える）
 // 章（「## 」の見出し）ごとに区切り、今の章だけを AI に送る（ほかは見出しだけ）。章の確認問題 → 次の章 → 全部終わったらまとめテスト → あとは復習。
@@ -3337,28 +3339,53 @@ const PHOTO_TXT = '（カメラで、今いるところの写真を撮って見�
 // 第96版：通話中の［🖼 写真］：アルバム（カメラロール）にある、前に撮った写真を見せて感想をもらう（表・裏、1対1・グループ。body.album）。ビデオ通話とは別で、カメラはオンにしない。
 // 写真そのものはどこにも残さない（transcript・記録には「アルバムの写真を見せた：〜」と文字だけ）。トークにも残さない
 const ALBUM_TXT = '（アルバムから、前に撮った写真を選んで見せた）';
-const isPhotoMsg = (m) => !!(m && m.photo && (m.text === PHOTO_TXT || m.text === ALBUM_TXT));
+// 第105版：裏の通話の「🎨 挿絵モード」：キャラが映ったイラスト（小説の挿絵）を送ると、映っている子が、その場面の当事者としてセリフを話す（ナレーションなし・ユーザーには話しかけない・1枚ごとに独立・記憶やまとめに入れない）
+const ILLUST_TXT = '（挿絵のイラストを見せた）';
+const isPhotoMsg = (m) => !!(m && m.photo && (m.text === PHOTO_TXT || m.text === ALBUM_TXT || m.text === ILLUST_TXT));
+function callIllustIn(cl, body) { // 挿絵モードのオン・オフ（返事は作らない）
+  if (!('illust' in body) || body.photo || !cl.ura) return false;
+  cl.illust = !!body.illust || undefined; return true;
+}
+function illustRule(cl, photo) {
+  const names = photo.names && photo.names.length ? photo.names : [];
+  const who = names.map((n) => `「${n}」`).join('・');
+  return `
+# 🎨 挿絵モード（ここが最優先。上の「電話」「グループ通話」の決まりより、こちらを優先する）
+- いまユーザーが送ったのは、小説の挿絵のようなイラストで、${who || 'キャラクター'}が映っている（最後のユーザーの発言に、画像として付いている）。これは電話の会話ではない。**この1枚の場面の中で、映っている当事者として、その場で口にしているセリフ**を考える。
+- 話すのは${who}${names.length > 1 ? 'だけ（この人たちのあいだの会話にしてよい）' : 'だけ'}。ほかのメンバーは話さない。
+- イラストをよく見て（表情・しぐさ・服装・場所・ほかに映っている人や物・雰囲気）、その瞬間に何が起きていて、どんな気持ちかを考え、それがセリフから自然に伝わるようにする。見えないことを無理に足さない。
+- **ナレーション・地の文・ト書き・状況説明は書かない。** 客観的な言い回し（「〜している私」「〜な二人」など）も使わない。当事者の視点で、生きたセリフだけ。
+- **ユーザー（あなたに電話している相手）には決して話しかけない。** イラストの中の相手（ほかに映っている人）に向かって話す。イラストに話す相手が誰もいない（その子1人だけが映っている）ときだけ、独り言にしてよい。**相手がいるときは、心の声・独り言は決して入れない。**
+- 前に見せたイラストとは関係ない。**毎回、この1枚だけの新しい場面**として考える（前のセリフの続きにしない）。
+- キャラクターの口調・一人称・性格は、キャラクター設定のとおり。
+- 長さ：読み上げて40秒〜1分くらい（全部で250〜400字ほど）。いくつかの言葉に分けてよい。
+- ユーザーがイラストといっしょに「状況・指示」を書いていたら（イラストのすぐあとの発言）、それに必ず従う（空なら、イラストから考える）。
+- photo_desc に、イラストの場面を短く書く（記録用・40字以内）。
+`;
+}
 function callVideoIn(cl, body) { if (!cl.ura && body.video != null) cl.video = !!body.video; }
 function callPhotoIn(cl, body) { // → Gemini に渡す画像 { mimeType, data } か null
   const album = !!body.album; // 第96版
   if ((cl.ura && !album) || !body.photo) return null;
+  const illust = !!(album && cl.ura && cl.illust); // 第105版：挿絵モード
   const s = String(body.photo), k = s.indexOf(';base64,'); // 第85版：大きな文字列を正規表現で調べない（サーバーの計算時間を食うので、頭と長さだけ見る）
   const mime = k > 0 && k < 40 ? s.slice(5, k) : '', data = k > 0 ? s.slice(k + 8) : '';
   if (!s.startsWith('data:') || !/^image\/(jpeg|png|webp)$/.test(mime) || !data || data.length > PHOTO_MAX || data.length % 4 || !/^[A-Za-z0-9+/]+=*$/.test(data.slice(-64))) throw new HttpError(400, '写真を読み取れませんでした（大きすぎるか、形がちがいます）');
   if (!album) cl.video = true;
   cl.photos = (cl.photos || 0) + 1;
   const pid = String(body.pid || '').slice(0, 40); // アプリが付けた写真の番号（返事を受け取れなかったとき、あとで取りに来る）
-  cl.transcript.push({ who: 'me', photo: true, text: album ? ALBUM_TXT : PHOTO_TXT, at: Date.now(), ...(pid ? { pid } : {}), ...(cl.group ? { seen: [...cl.members] } : {}) });
-  return { mimeType: mime, data, pid, ...(album ? { album: true } : {}) };
+  const who = illust && cl.group ? (Array.isArray(body.who) ? body.who : []).map(String).filter((x) => cl.members.includes(x)) : [];
+  cl.transcript.push({ who: 'me', photo: true, text: illust ? ILLUST_TXT : album ? ALBUM_TXT : PHOTO_TXT, at: Date.now(), ...(pid ? { pid } : {}), ...(cl.group ? { seen: [...cl.members] } : {}), ...(illust ? { illust: true } : {}) });
+  return { mimeType: mime, data, pid, ...(album ? { album: true } : {}), ...(illust ? { illust: true, who: who.length ? who : cl.group ? [...cl.members] : [] } : {}) };
 }
 function photoDescIn(cl, desc) { // 写真に写っていたもの（記録・まとめ用。画像は残さない）
   const d = String(desc || '').replace(/\s+/g, ' ').trim().slice(0, 80);
   const e = [...cl.transcript].reverse().find(isPhotoMsg);
-  if (e) e.text = (e.text === ALBUM_TXT ? '（アルバムの写真を見せた' : '（カメラで写真を撮って見せた') + (d ? '：' + d : '') + '）';
+  if (e) e.text = (e.text === ILLUST_TXT ? '（挿絵のイラストを見せた' : e.text === ALBUM_TXT ? '（アルバムの写真を見せた' : '（カメラで写真を撮って見せた') + (d ? '：' + d : '') + '）';
 }
 function addPhotoPart(turns, photo) { // 第84版：画像の前に「添付した」と書いて、AI が画像を見落とさないように
   const t = turns[turns.length - 1];
-  if (photo && t && t.role === 'user') t.parts.push({ text: photo.album ? '（↓これが、ユーザーがアルバムから選んで見せた、前に撮った写真）' : '（↓これが、ユーザーがいまカメラで撮って見せた写真）' }, { inlineData: { mimeType: photo.mimeType, data: photo.data } });
+  if (photo && t && t.role === 'user') t.parts.push({ text: photo.illust ? '（↓これが、ユーザーが送った挿絵のイラスト）' : photo.album ? '（↓これが、ユーザーがアルバムから選んで見せた、前に撮った写真）' : '（↓これが、ユーザーがいまカメラで撮って見せた写真）' }, { inlineData: { mimeType: photo.mimeType, data: photo.data } });
 }
 async function photoFailed(env, id, why) { // 第84版：写真の番の返事を作れなかった：写真を見せたことを取り消す（あとの番で「写真を見せたのに届いていない」と思わせない）
   const now = await kvGet(env, 'call:' + id, null);
@@ -3372,7 +3399,7 @@ function albumRule(cl, photo) { // 第96版：アルバムの写真が届いた�
 }
 const photoSchema = (base, photo) => (photo ? { type: 'object', properties: { ...base.properties, photo_desc: { type: 'string' } }, required: [...Object.keys(base.properties), 'photo_desc'], additionalProperties: false } : base);
 function videoRule(cl, photo, faceRule) {
-  if (cl.ura) return photo && photo.album ? albumRule(cl, photo) : '';
+  if (cl.ura) return photo && photo.illust ? illustRule(cl, photo) : photo && photo.album ? albumRule(cl, photo) : '';
   const g = !!cl.group;
   let s = '\n# ビデオ通話（ユーザーのカメラ）\n';
   if (cl.video) s += `- いまユーザーはカメラをオンにしている（ビデオ通話）。ユーザーは外カメラで自分のまわりを映していて、${g ? 'みんなの' : 'あなたの'}姿はユーザーの画面に映っている。ユーザーがシャッターを押したときだけ、その瞬間の写真が届く。
@@ -3466,11 +3493,12 @@ function callTurns(cl, check) {
 }
 async function uraCallReply(env, cl, c, check = '', photo = null) { // 裏の1対1の電話（第70版）。第96版：アルバムの写真（photo.album）も見る
   await txAttach(env, cl); // 第103版：教材
+  if (photo && photo.illust) photo.names = [c.uraName || c.name]; // 第105版：挿絵モード
   const now = Date.now(), talk = await callTalk(env, c, 16, true);
   const wb = await worldBlock(env, c.prompt + '\n' + (c.uraCharPrompt || '') + '\n' + (c.uraScene || '') + '\n' + cl.transcript.slice(-20).map((m) => m.text).join('\n'));
   const turns = callTurns(cl, check); addPhotoPart(turns, photo);
   const r = await callAIObj(env, 'ura', wb + buildUraCallSystem(c, cl, talk, now, check) + await omoteMemBlock(env, [c]) + videoRule(cl, photo, ''), turns, studySchema(gameSchema(photoSchema(CALL_SCHEMA, photo), cl), cl, check), 'call_reply');
-  const lines = (Array.isArray(r && r.messages) ? r.messages : []).map((t) => String(t || '').replace(/^\s*[＊*].*$/gm, '').replace(/^「([\s\S]*)」$/, '$1').trim()).filter(Boolean).slice(0, gameOf(cl) && gameOf(cl).long ? GAME_MAX_LINES : 3);
+  const lines = (Array.isArray(r && r.messages) ? r.messages : []).map((t) => String(t || '').replace(/^\s*[＊*].*$/gm, '').replace(/^「([\s\S]*)」$/, '$1').trim()).filter(Boolean).slice(0, (gameOf(cl) && gameOf(cl).long) || (photo && photo.illust) ? GAME_MAX_LINES : 3);
   if (!lines.length) throw new Error('返答が空でした');
   if (looksRefused(lines)) throw new AiRefused();
   const hangup = !cl.sleep && check !== 'ask' && (!!(r && r.hangup) || (cl.answeredAt && now - cl.answeredAt > CALL_MAX_MS + 3 * MIN)); // 第93版：確かめているときは切らない
@@ -3847,8 +3875,8 @@ async function finishCall(env, cl, c, { by = 'me', est = null } = {}) {
   const now = Date.now(), dur = Math.max(0, now - (cl.answeredAt || now));
   let sum = '';
   const nm = callNm(c, cl);
-  if (!cl.nokeep && cl.transcript.some((m) => m.who === 'me') && !callStop(await getSettings(env), cl)) { // 寝落ち通話で「引き継がない」なら、まとめも記憶も残さない
-    const text = cl.transcript.slice(-80).map((m) => (m.scene ? '（状況）' + trunc(sceneOf(m), 200) : (m.who === 'me' ? 'ユーザー: ' : nm + ': ') + trunc(m.text, 200))).join('\n');
+  if (!cl.nokeep && cl.transcript.some((m) => m.who === 'me' && !m.illust) && !callStop(await getSettings(env), cl)) { // 第105版：挿絵だけならまとめない。寝落ち通話で「引き継がない」なら、まとめも記憶も残さない
+    const text = cl.transcript.filter((m) => !m.illust).slice(-80).map((m) => (m.scene ? '（状況）' + trunc(sceneOf(m), 200) : (m.who === 'me' ? 'ユーザー: ' : nm + ': ') + trunc(m.text, 200))).join('\n');
     try {
       const r = await aiJson(env, cl.ura ? 'ura' : 'omote', `あなたは、${nm}とユーザーが電話で話した内容を、${nm}があとで${cl.ura ? '物語の中で' : 'トークで'}思い出せるように、短くまとめる係です。何の話をして、どんな雰囲気だったかを、1〜2文で具体的に書きます。${cl.scenes && cl.scenes.length ? SUM_SCENE_NOTE : ''}${cl.photos ? SUM_PHOTO_NOTE : ''}`, text, CALL_SUM_SCHEMA, 'call_summary');
       sum = String((r && r.summary) || '').trim().slice(0, 200);
@@ -4018,6 +4046,7 @@ ${fresh ? '' : cl.from ? `\n# 今回\n前回（${fmtTime(cl.fromAt || now)}）�
 }
 async function gcallReply(env, cl, g, cont = false, check = '', photo = null) {
   await txAttach(env, cl); // 第103版：教材
+  if (photo && photo.illust) { const all = await loadChars(env); photo.names = (photo.who || []).map((id) => all.find((c) => c.id === id)).filter(Boolean).map((c) => gcName(c, g)); } // 第105版：挿絵モード（映っている子）
   const st = await getSettings(env), now = Date.now(), today = jstDay(now);
   const chars = await loadChars(env);
   const ms = cl.members.map((id) => chars.find((c) => c.id === id)).filter(Boolean);
@@ -4155,7 +4184,7 @@ async function finishGroupCall(env, cl, { by = 'me', est = null } = {}) {
   const now = Date.now(), dur = Math.max(0, now - (cl.answeredAt || now));
   let g = null; try { g = await getCallGroup(env, cl.group); } catch (_) { return null; } // グループが消えていたら記録しない
   let sum = '';
-  const said = cl.nokeep ? [] : cl.transcript.filter((m) => !m.old); // 続きから話したときの前回のセリフは入れない。寝落ち通話で「引き継がない」なら何も残さない（第66版）
+  const said = cl.nokeep ? [] : cl.transcript.filter((m) => !m.old && !m.illust); // 続きから話したときの前回のセリフは入れない。寝落ち通話で「引き継がない」。第105版：挿絵モードのセリフも入れないなら何も残さない（第66版）
   const stS = await getSettings(env);
   if (said.filter((m) => m.who !== 'me').length >= 2 && !(g.ura ? uraStop(stS, g.id) : stS.omotePaused)) {
     const chars = await loadChars(env);

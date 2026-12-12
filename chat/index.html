@@ -401,6 +401,8 @@ body.ura #list.tlMode{background:#efe9f0}
 .txCopyOv{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px}
 .txCopyOv .box{background:#fff;border-radius:14px;padding:14px;width:100%;max-width:520px}.txCopyOv textarea{width:100%;height:50vh;font-size:13px;box-sizing:border-box}
 #gcPickBox button.stTx{display:block;width:100%;text-align:left;border:1px solid #2b8a6e;color:#1d6b54;background:#eef8f4;border-radius:10px;padding:9px 11px;margin:4px 0;font-size:14px;font-weight:600}#gcPickBox button.stTx small{display:block;color:#5b7f74;font-size:12px;font-weight:400}
+#gcPickBox .illWhos{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px}#gcPickBox button.illWho{width:auto;margin:0;padding:7px 12px;border-radius:16px;background:#fff;color:#555;border:1px solid #ccc;font-size:14px}#gcPickBox button.illWho.on{background:#b0458f;color:#fff;border-color:#b0458f}
+#gcPickBox textarea.stIn{resize:none;font:inherit}
 .glbar{flex:none;padding:10px 14px calc(env(safe-area-inset-bottom) + 10px);border-top:1px solid var(--line);background:var(--bg)}
 #cvSub .old{opacity:.55}
 /* ビデオ通話（第83版・表の通話）：キャラの立ち絵（ノベル画面の「表」の素材）・あなたのカメラ（外カメラ）・シャッター */
@@ -1204,7 +1206,7 @@ body.ura #list.tlMode{background:#efe9f0}
   <div id="cvMode" hidden title="押すと、やめられます"></div>
   <div id="cvSub"></div>
   <div id="cvInput" hidden>
-    <div class="cvModes"><button id="cvModeText">⌨ 文字</button><button id="cvModeMic">🎤 声</button><button id="cvHfBtn">🎧 オート OFF</button><button id="cvSceneBtn">📝 状況</button><button id="cvGameBtn">🎲 遊ぶ</button><button id="cvRmbBtn" hidden>🗣 しゃべり続ける</button><button id="cvAlbumBtn" hidden>🖼 写真</button><input type="file" id="cvAlbumIn" accept="image/*" hidden><button id="cvCamBtn" hidden>📹 カメラ OFF</button><button id="cvAuto" hidden>💬 勝手に話す</button></div>
+    <div class="cvModes"><button id="cvModeText">⌨ 文字</button><button id="cvModeMic">🎤 声</button><button id="cvHfBtn">🎧 オート OFF</button><button id="cvSceneBtn">📝 状況</button><button id="cvGameBtn">🎲 遊ぶ</button><button id="cvRmbBtn" hidden>🗣 しゃべり続ける</button><button id="cvAlbumBtn" hidden>🖼 写真</button><button id="cvIllBtn" hidden>🎨 挿絵 OFF</button><input type="file" id="cvAlbumIn" accept="image/*" hidden><button id="cvCamBtn" hidden>📹 カメラ OFF</button><button id="cvAuto" hidden>💬 勝手に話す</button></div>
     <div id="cvSceneRow" hidden><textarea id="cvSceneText" maxlength="400" placeholder="今の状況（例：急に雨が降ってきた／二人とも布団の中）。通話が終わるまでずっと効きます"></textarea><div class="cvSceneBtns"><button id="cvSceneX">閉じる</button><button id="cvSceneClear">消す</button><button id="cvSceneSend">決める</button></div></div>
     <div id="cvTextRow"><input type="text" id="cvText" placeholder="話しかける" autocomplete="off"><button id="cvSend">送る</button></div>
     <div id="cvMicRow" hidden><button id="cvMic">🎤 話す</button><button id="cvMicX" class="off">✕ やめる</button><div id="cvHeard"></div></div>
@@ -1221,7 +1223,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第104版（2026-12-11 14:30:00 更新・📚 教材を立ち絵の画面でも貼れる・ふつう／LINE参照のトークでも使える）' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第105版（2026-12-13 01:30:00 更新・裏の通話に🎨 挿絵モード：イラストを送ると、映っている子がその場面のセリフを当事者として話す）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -4812,6 +4814,9 @@ setInterval(() => { // 口パク（話している子の声が鳴っているあ
 function renderCamBtn() {
   const cur = CALL.cur, b = $('cvCamBtn');
   $('cvAlbumBtn').hidden = !(cur && CALL.screenMode === 'active'); // 第96版：アルバムの写真はすべての通話で
+  $('cvIllBtn').hidden = !(cur && cur.ura && CALL.screenMode === 'active'); // 第105版：挿絵モード（裏の通話だけ）
+  $('cvIllBtn').textContent = cur && cur.illust ? '🎨 挿絵 ON' : '🎨 挿絵 OFF'; $('cvIllBtn').classList.toggle('on', !!(cur && cur.illust));
+  $('cvAlbumBtn').textContent = cur && cur.illust ? '🖼 挿絵を送る' : '🖼 写真';
   b.hidden = !(cur && !cur.ura && camOK() && CALL.screenMode === 'active');
   b.textContent = cur && cur.video ? '📹 カメラ ON' : '📹 カメラ OFF';
   b.classList.toggle('on', !!(cur && cur.video));
@@ -4889,18 +4894,26 @@ $('cvAlbumIn').onchange = async () => {
   const cur = CALL.cur; if (!f || !(cur && cur.answeredAt && !cur.ending)) return;
   let shot;
   try { shot = await albumShrink(f); } catch (e) { toast('写真を読み込めませんでした：' + e.message); logDiag('アルバムの写真：' + e.message); return; }
-  albumSheet(shot, (comment) => { if (CALL.cur === cur && !cur.ending) sendCallPhoto(cur, shot, true, comment); });
+  albumSheet(shot, (comment, who) => { if (CALL.cur === cur && !cur.ending) sendCallPhoto(cur, shot, true, comment, who); }, cur);
 };
-function albumSheet(shot, cb) { // 第97版：写真を選んだら、ひとこと添える（なくてもよい）→［送る］
-  $('gcPickBox').innerHTML = `<div class="t">🖼 この写真を見せる</div><img src="${shot.url}" alt="" style="display:block;max-width:100%;max-height:38vh;margin:0 auto;border-radius:10px;object-fit:contain">
-    <input class="stIn" id="albumCm" maxlength="300" placeholder="ひとこと（なくても大丈夫）" autocomplete="off">
-    <button data-al="send" style="background:#3a6fd8">📨 送る</button><button class="x" data-al="x">やめる</button>`;
+function albumSheet(shot, cb, cur) { // 第97版：写真を選んだら、ひとこと添える（なくてもよい）→［送る］。第105版：挿絵モードなら「映っている子」（グループ）と「状況・指示」
+  const ill = !!(cur && cur.illust), grp = ill && cur.group, key = 'illustWho:' + (cur && cur.group);
+  let who = [];
+  if (grp) { try { who = JSON.parse(localStorage.getItem(key) || '[]').filter((id) => cur.members.includes(id)); } catch (_) { who = []; } }
+  const chip = (id) => { const c = charById(id); return c ? `<button class="illWho${who.includes(id) ? ' on' : ''}" data-who="${esc(id)}">${esc(gcCharName(c, true))}</button>` : ''; };
+  $('gcPickBox').innerHTML = `<div class="t">${ill ? '🎨 この挿絵を送る' : '🖼 この写真を見せる'}</div><img src="${shot.url}" alt="" style="display:block;max-width:100%;max-height:${grp ? 30 : 38}vh;margin:0 auto;border-radius:10px;object-fit:contain">
+    ${grp ? `<div style="font-size:13px;margin-top:6px">映っている子（タップで選ぶ・話すのはこの子たち）</div><div class="illWhos">${cur.members.map(chip).join('')}</div>` : ''}
+    ${ill ? `<textarea class="stIn" id="albumCm" maxlength="300" rows="2" placeholder="状況・指示（空欄でもOK）"></textarea>` : `<input class="stIn" id="albumCm" maxlength="300" placeholder="ひとこと（なくても大丈夫）" autocomplete="off">`}
+    <button data-al="send" style="background:${ill ? '#b0458f' : '#3a6fd8'}">📨 送る</button><button class="x" data-al="x">やめる</button>`;
   $('gcPick').classList.add('on');
   $('gcPick').onclick = (e) => {
+    const w = e.target.closest('[data-who]');
+    if (w) { const id = w.dataset.who; who = who.includes(id) ? who.filter((x) => x !== id) : [...who, id]; w.classList.toggle('on', who.includes(id)); return; }
     const b = e.target.closest('[data-al]');
     if (!b && e.target.id !== 'gcPick') return;
+    if (b && b.dataset.al === 'send' && grp && !who.length) { toast('映っている子を選んでください'); return; }
     $('gcPick').classList.remove('on');
-    if (b && b.dataset.al === 'send') cb($('albumCm').value.replace(/\s+/g, ' ').trim().slice(0, 300));
+    if (b && b.dataset.al === 'send') { if (grp) try { localStorage.setItem(key, JSON.stringify(who)); } catch (_) {} cb($('albumCm').value.replace(/\s+/g, ' ').trim().slice(0, 300), grp ? who : undefined); }
   };
 }
 async function albumShrink(file) { // 長い辺768px・JPEG 0.72（シャッターと同じ）
@@ -4914,17 +4927,17 @@ async function albumShrink(file) { // 長い辺768px・JPEG 0.72（シャッタ�
     return { url: cv.toDataURL('image/jpeg', 0.72), w: cv.width, h: cv.height };
   } finally { URL.revokeObjectURL(url); }
 }
-async function sendCallPhoto(cur, shot, album, comment = '') {
+async function sendCallPhoto(cur, shot, album, comment = '', who) {
   const photo = shot.url, pid = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   logDiag(`${album ? 'アルバムの写真' : 'ビデオ通話'}：写真 ${shot.w}×${shot.h}・約${Math.round(photo.length * 0.75 / 1024)}KB`);
   const box = $('cvSub');
-  box.insertAdjacentHTML('beforeend', `<div class="me photo"><b>あなた：</b>${album ? '🖼 前に撮った写真を見せました' : '📸 写真を見せました'}${comment ? `「${esc(comment)}」` : ''}<img src="${photo}" alt=""></div>`); // 字幕にだけ小さく（残さない）
+  box.insertAdjacentHTML('beforeend', `<div class="me photo"><b>あなた：</b>${album && cur.illust ? '🎨 挿絵を送りました' : album ? '🖼 前に撮った写真を見せました' : '📸 写真を見せました'}${comment ? `「${esc(comment)}」` : ''}<img src="${photo}" alt=""></div>`); // 字幕にだけ小さく（残さない）
   box.scrollTop = box.scrollHeight;
   sleepUser(cur); hfStop();
   for (let i = 0; cur.busy && i < 200 && CALL.cur === cur; i++) await sleep(300);
   if (CALL.cur !== cur || cur.ending) return;
   stopVoice();
-  if (cur.group) { gcTalking(''); gcAsk(comment || '', undefined, photo, pid, album ? { album: true } : undefined); return; }
+  if (cur.group) { gcTalking(''); gcAsk(comment || '', undefined, photo, pid, album ? { album: true, ...(who ? { who } : {}) } : undefined); return; }
   cur.busy = true; setStat('…');
   let d;
   try { d = await api('POST', '/call/say', { id: cur.id, photo, pid, video: !!cur.video, ...(album ? { album: true } : {}), ...(comment ? { text: comment } : {}) }); }
@@ -4998,12 +5011,13 @@ const GAMES = { shiritori: '🔤 しりとり', riddle: '❓ なぞなぞ', whic
 const GAMES_GROUP = ['ngword', 'werewolf']; // グループ通話だけ
 function renderCvMode() {
   const cur = CALL.cur, el = $('cvMode');
-  const t = cur ? [cur.story ? `🎭 ${cur.story.title}（${cur.story.step >= cur.story.total ? 'アドリブ中' : `出来事 ${cur.story.step}/${cur.story.total}`}）` : '', cur.study ? (cur.study.textId ? '📚 ' : '📖 勉強会：') + cur.study.subject + (cur.study.textId && cur.studyProg ? `（${cur.studyProg.ch < cur.studyProg.total ? `第${cur.studyProg.ch + 1}章/${cur.studyProg.total}` : cur.studyProg.final ? '復習' : 'まとめテスト'}）` : '') : '', cur.game && GAMES[cur.game] ? '🎲 ' + GAMES[cur.game].replace(/^\S+ /, '') + '中' : ''].filter(Boolean).join('　') : '';
+  const t = cur ? [cur.illust ? '🎨 挿絵モード（イラストを送ると、映っている子がその場面を話します）' : '', cur.story ? `🎭 ${cur.story.title}（${cur.story.step >= cur.story.total ? 'アドリブ中' : `出来事 ${cur.story.step}/${cur.story.total}`}）` : '', cur.study ? (cur.study.textId ? '📚 ' : '📖 勉強会：') + cur.study.subject + (cur.study.textId && cur.studyProg ? `（${cur.studyProg.ch < cur.studyProg.total ? `第${cur.studyProg.ch + 1}章/${cur.studyProg.total}` : cur.studyProg.final ? '復習' : 'まとめテスト'}）` : '') : '', cur.game && GAMES[cur.game] ? '🎲 ' + GAMES[cur.game].replace(/^\S+ /, '') + '中' : ''].filter(Boolean).join('　') : '';
   el.hidden = !t || CALL.screenMode !== 'active'; el.textContent = t;
   $('cvGameBtn').classList.toggle('on', !!(cur && cur.game));
 }
 function applyMode(cur, m) {
   if (!cur || !m) return;
+  cur.illust = !!m.illust; // 第105版
   if (m.game !== cur.game) cur.gameInfo = '';
   cur.game = m.game || ''; cur.study = m.study || null;
   const info = m.game && m.info ? String(m.info) : ''; // 第99版：NGワード（みんなの NG ワード）・人狼（あなたの役）など、画面に出す情報
@@ -5011,6 +5025,11 @@ function applyMode(cur, m) {
   cur.gameInfo = info || cur.gameInfo || '';
   renderCvMode();
 }
+$('cvIllBtn').onclick = async () => { // 第105版：挿絵モードのオン・オフ（返事は作らない）
+  const cur = CALL.cur; if (!(cur && cur.answeredAt && !cur.ending && cur.ura)) return;
+  try { const d = await api('POST', cur.group ? '/gcall/say' : '/call/say', { id: cur.id, illust: !cur.illust }); if (d.mode) applyMode(cur, d.mode); renderCamBtn(); subLine('scene', cur.illust ? '🎨 挿絵モードにしました（［🖼 挿絵を送る］でイラストを送ってください）' : '🎨 挿絵モードを終えました'); }
+  catch (e) { toast(e.message); }
+};
 $('cvGameBtn').onclick = () => {
   const cur = CALL.cur; if (!(cur && cur.answeredAt)) return;
   pickSheet('🎲 なにして遊ぶ？', [...Object.entries(GAMES).filter(([v]) => cur.group || !GAMES_GROUP.includes(v)).map(([v, label]) => ({ v, label: label + (cur.game === v ? '（今これ）' : ''), color: cur.game === v ? '#8a97a8' : '#c26b2c' })),
@@ -5049,6 +5068,7 @@ function sleepBegin(cur) { // 通話がつながった
 }
 function sleepTick() {
   const cur = CALL.cur; if (!cur || !cur.answeredAt || cur.ending) return;
+  if (cur.illust && !cur.sleep) { cur.lastUser = Date.now(); return; } // 第105版：挿絵モードのあいだは話しかけないので、返事がなくても確かめない
   const min = cur.sleep ? sleepMin() : IDLE_ASK_MIN; if (!min) return;
   if (!cur.lastUser) cur.lastUser = cur.answeredAt;
   const now = Date.now(), quiet = !cur.busy && !voiceSrc && !rec && !hfBusyText;

@@ -1225,7 +1225,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第106版（2026-12-13 01:45:00 更新・オートで聞き始めたときの合図の音を、アプリでも鳴らせるように（この iPhone だけの設定））' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第107版（2026-12-13 01:50:00 更新・オートの合図の音を、小さくやさしい音に）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -3576,9 +3576,16 @@ function beep(freq, dur, at = 0, vol = 0.12, mod = 0) {
   o.connect(g); g.connect(c.destination); o.start(c.currentTime + at); o.stop(c.currentTime + at + dur); toneNodes.push(o);
 }
 let hfQuietRe = false;
-function hfChime() { // 第106版：オートで聞き始めた合図（iOS 18 などで iPhone が鳴らさないとき用）。「ポ」→「ピン♪」と上がる2音
+function hfChime() { // 第106版：オートで聞き始めた合図（iOS 18 などで iPhone が鳴らさないとき用）。第107版：うるさいと言われたので、小さく・低めに・ふわっと（音の出だしと終わりをなめらかに）
   if (!store.get('hf.chime', false)) return;
-  beep(784, 0.07, 0, 0.09); beep(1568, 0.16, 0.08, 0.08);
+  softTone(587, 0, 0.16, 0.035); softTone(880, 0.09, 0.32, 0.03); // レ→ラ（やさしい5度）
+}
+function softTone(freq, at, dur, vol) { // 出だし20ms・終わりはゆっくり消える正弦波（ぷつっという音が出ない）
+  const c = ac(); if (!c) return;
+  const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + at;
+  o.type = 'sine'; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.02); toneNodes.push(o);
 }
 function playRingback() { stopTones(); const one = () => beep(400, 1, 0, 0.1, 16); one(); toneTimer = setInterval(one, 3000); } // 日本の呼び出し音（1秒鳴って2秒休む）
 async function playRingtone() {

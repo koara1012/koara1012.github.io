@@ -68,7 +68,7 @@ await page.waitForTimeout(1200);
 
 
 
-await page.evaluate(() => { window.BEEPS = 0; const b0 = beep; beep = (...a) => { BEEPS++; return b0(...a); }; });
+await page.evaluate(() => { window.BEEPS = 0; const b0 = softTone; softTone = (...a) => { BEEPS++; return b0(...a); }; });
 ok(await page.evaluate(() => { hfChime(); return BEEPS === 0; }), 'off by default: no chime');
 await page.evaluate(() => show('settings')).catch(() => {});
 await page.evaluate(() => { const el = $('stHfChime'); el.checked = true; el.onchange(); });

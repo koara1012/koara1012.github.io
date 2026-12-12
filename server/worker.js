@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第106版（2026-12-13 01:45:00 更新・オートで聞き始めたときの合図の音を、アプリでも鳴らせるように（この iPhone だけの設定））';
+const VERSION = '第107版（2026-12-13 01:50:00 更新・オートの合図の音を、小さくやさしい音に）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備

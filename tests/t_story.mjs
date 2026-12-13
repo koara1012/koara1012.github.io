@@ -103,6 +103,33 @@ r = await call('POST', '/gcall/start', { groupId: og.id, test: true });
 r = await call('POST', '/gcall/connect', { id: r.call.id });
 ok(!r.call.story && !grp().sys.includes('ストーリーモード'), 'normal call unaffected');
 await call('POST', '/gcall/end', { id: r.call.id });
+// ⑧第109版：途中で、これから起こる出来事を足す・書き直す
+SE.v = true;
+r = await call('POST', '/gcall/start', { groupId: og.id, story: st.id });
+r = await call('POST', '/gcall/connect', { id: r.call.id });
+const id3 = r.call.id;
+let sd = (await call('POST', '/gcall/story', { id: id3 })).story;
+ok(sd.step === 0 && sd.done.length === 0 && sd.upcoming.length === st.events.length || sd.upcoming.length >= 1, 'read story in call');
+sd = (await call('POST', '/gcall/story', { id: id3, upcoming: ['隕石が落ちてくる', '', '屋上に閉じ込められる'] })).story;
+ok(sd.upcoming.length === 2 && sd.upcoming[0] === '隕石が落ちてくる', 'edit upcoming (blank removed)');
+await call('POST', '/gcall/say', { id: id3, text: 'ねえ' });
+ok(grp().sys.includes('1. 隕石が落ちてくる（次）') && grp().sys.includes('2. 屋上に閉じ込められる') && grp().sys.includes('まだ次の出来事'), 'prompt uses edited events');
+const r2 = await call('POST', '/gcall/story', { id: id3, upcoming: ['隕石が落ちてくる', '屋上に閉じ込められる'], now: true });
+await call('POST', '/gcall/say', { id: id3, text: 'それで？' });
+ok(grp().sys.includes('次の出来事「隕石が落ちてくる」を自然に起こす') && r2.call.story.total === 2, 'now: happens next reply');
+sd = (await call('POST', '/gcall/story', { id: id3 })).story;
+ok(sd.step === 1 && sd.done[0] === '隕石が落ちてくる', 'done list');
+// 終わった出来事は書き直せない・アドリブ中に足すとまた進む
+sd = (await call('POST', '/gcall/story', { id: id3, upcoming: [] })).story;
+ok(sd.done.length === 1 && sd.upcoming.length === 0, 'cleared upcoming keeps done');
+await call('POST', '/gcall/say', { id: id3, text: 'ふう' });
+ok(grp().sys.includes('全部起きた。ここからはアドリブ'), 'ad-lib after clearing');
+sd = (await call('POST', '/gcall/story', { id: id3, upcoming: ['雷が鳴る'], save: true })).story;
+await call('POST', '/gcall/say', { id: id3, text: '' });
+ok(grp().sys.includes('2. 雷が鳴る（次）') && !grp().sys.includes('全部起きた'), 'adding during ad-lib resumes events');
+ok((await call('GET', '/stories')).stories.find((x) => x.id === st.id).events.join('/') === '隕石が落ちてくる/雷が鳴る', 'save to story list');
+await call('POST', '/gcall/end', { id: id3 });
+try { await call('POST', '/gcall/story', { id: id3 }); ok(false, 'ended'); } catch (e) { ok(e.status === 404, 'ended call → 404'); }
 try { await call('POST', '/gcall/start', { groupId: og.id, story: 'stnope1' }); ok(false, 'missing story'); } catch (e) { ok(e.status === 404, 'missing story → 404'); }
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
 process.exit(fails ? 1 : 0);

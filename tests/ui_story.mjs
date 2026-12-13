@@ -94,6 +94,13 @@ for (let i = 0; i < 7; i++) { await page.evaluate(() => gcAsk('うん')); await 
 await page.waitForFunction(() => /出来事 1\/2/.test($('cvMode').textContent), null, { timeout: 20000 }).catch(() => {});
 ok(await page.evaluate(() => /出来事 1\/2/.test($('cvMode').textContent)), 'progress updates after event');
 await page.screenshot({ path: (process.env.SHOT_DIR || '/tmp') + '/story_call.png' });
+// 第109版：途中で展開を足す・書き直す
+await page.click('#cvMode'); await page.waitForTimeout(800);
+ok(await page.evaluate(() => /展開を追加・編集/.test($('gcPickBox').textContent) && /✓ 1\. 雨が降り出す/.test($('gcPickBox').textContent) && $('stUp').value === '停電する'), 'edit sheet: done + upcoming');
+await page.fill('#stUp', '停電する\n誰かが歌い出す'); await page.check('#stUpNow');
+await page.screenshot({ path: (process.env.SHOT_DIR || '/tmp') + '/story_editsheet.png' });
+await page.click('#gcPickBox [data-se="ok"]'); await page.waitForTimeout(800);
+ok(await page.evaluate(() => /出来事 1\/3/.test($('cvMode').textContent) && /これからの出来事を2つに/.test($('cvSub').textContent)), 'strip updated after edit');
 await page.evaluate(() => endGroupCall()); await page.waitForTimeout(1500);
 ok(await page.evaluate(() => /ストーリー「屋上で雨宿り」/.test($('chatBody') ? $('chatBody').textContent : document.body.textContent)), 'record bubble shows story');
 await page.click('[data-gclog]'); await page.waitForTimeout(600);

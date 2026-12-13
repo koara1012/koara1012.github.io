@@ -1225,7 +1225,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第108版（2026-12-13 02:05:00 更新・合図の音をオンにすると予備の iPhone でオートが聞き取らなくなったのを直した（音を鳴らし終えてから聞き始める））' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第109版（2026-12-13 19:00:00 更新・ストーリーの途中で、これから起こる出来事を足す・書き直す）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -5055,9 +5055,33 @@ $('cvGameBtn').onclick = () => {
 };
 $('cvMode').onclick = () => {
   const cur = CALL.cur; if (!(cur && cur.answeredAt)) return;
-  const o = [...(cur.study && cur.study.textId ? [{ v: 'next', label: '📚 次の章へ', color: '#2b8a6e' }, { v: 'final', label: '📝 まとめテストへ', color: '#2b8a6e' }] : []), ...(cur.study ? [{ v: 'study', label: '📖 勉強会をやめる', color: '#2b8a6e' }] : []), ...(cur.game ? [{ v: 'game', label: '🎲 遊ぶのをやめる', color: '#c26b2c' }] : [])];
-  if (o.length) pickSheet(cur.game && cur.gameInfo ? '🎲 ' + cur.gameInfo : 'やめる', o, (v) => sendMode(v === 'next' || v === 'final' ? { studyGo: v } : v === 'study' ? { study: null } : { game: '' }));
+  if (cur.story && !cur.study && !cur.game) { storyEditSheet(cur); return; } // 第109版：ストーリーの展開を足す・書き直す
+  const o = [...(cur.story ? [{ v: 'stedit', label: '🎭 展開を追加・編集', color: '#7a4fc4' }] : []), ...(cur.study && cur.study.textId ? [{ v: 'next', label: '📚 次の章へ', color: '#2b8a6e' }, { v: 'final', label: '📝 まとめテストへ', color: '#2b8a6e' }] : []), ...(cur.study ? [{ v: 'study', label: '📖 勉強会をやめる', color: '#2b8a6e' }] : []), ...(cur.game ? [{ v: 'game', label: '🎲 遊ぶのをやめる', color: '#c26b2c' }] : [])];
+  if (o.length) pickSheet(cur.game && cur.gameInfo ? '🎲 ' + cur.gameInfo : 'やめる', o, (v) => (v === 'stedit' ? storyEditSheet(cur) : sendMode(v === 'next' || v === 'final' ? { studyGo: v } : v === 'study' ? { study: null } : { game: '' })));
 };
+async function storyEditSheet(cur) { // 第109版：ストーリーの途中で、これから起こる出来事を足す・書き直す（終わった出来事はそのまま）
+  let d; try { d = (await api('POST', '/gcall/story', { id: cur.id })).story; } catch (e) { toast(e.message); return; }
+  $('gcPickBox').innerHTML = `<div class="t">🎭 ${esc(d.title)}：展開を追加・編集</div>
+    ${d.done.length ? `<div style="font-size:12.5px;color:#777;line-height:1.5;max-height:18vh;overflow:auto">もう起きた出来事：<br>${d.done.map((e, i) => `✓ ${i + 1}. ${esc(e)}`).join('<br>')}</div>` : ''}
+    <div style="font-size:13px;margin-top:6px">これから起こる出来事（1行に1つ・上から順番に）${d.upcoming.length ? '' : '<br><span style="color:#7a4fc4">今はアドリブ中です。書くと、また出来事に沿って進みます</span>'}</div>
+    <textarea class="stIn" id="stUp" rows="6" placeholder="例：&#10;急に雨が降り出す&#10;〇〇が転んで足をくじく">${esc(d.upcoming.join('\n'))}</textarea>
+    <label style="display:flex;gap:6px;align-items:center;font-size:13.5px;margin:4px 0"><input type="checkbox" id="stUpNow" style="width:18px;height:18px">次の出来事を、次の返事ですぐ起こす</label>
+    <label style="display:flex;gap:6px;align-items:center;font-size:13.5px;margin:4px 0"><input type="checkbox" id="stUpSave" style="width:18px;height:18px">お話の一覧にも保存する（次に始めるときも、この出来事で）</label>
+    <button data-se="ok" style="background:#7a4fc4">保存</button><button class="x" data-se="x">やめる</button>`;
+  $('gcPick').classList.add('on');
+  $('gcPick').onclick = async (e) => {
+    const b = e.target.closest('[data-se]');
+    if (!b && e.target.id !== 'gcPick') return;
+    if (!b || b.dataset.se === 'x') { $('gcPick').classList.remove('on'); return; }
+    const upcoming = $('stUp').value.split('\n').map((x) => x.trim()).filter(Boolean);
+    try {
+      const r = await api('POST', '/gcall/story', { id: cur.id, upcoming, now: $('stUpNow').checked, save: $('stUpSave').checked });
+      $('gcPick').classList.remove('on');
+      if (r.call && r.call.story) { cur.story = r.call.story; renderCvMode(); }
+      subLine('scene', `🎭 これからの出来事を${upcoming.length ? `${upcoming.length}つに` : 'なしに（アドリブ）'}しました${$('stUpNow').checked && upcoming.length ? '（次の返事で起こります）' : ''}`);
+    } catch (err) { toast(err.message); }
+  };
+}
 async function sendMode(m) {
   const cur = CALL.cur; if (!cur || !cur.answeredAt || cur.ending) return;
   sleepUser(cur); hfStop();

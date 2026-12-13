@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第108版（2026-12-13 02:05:00 更新・合図の音をオンにすると予備の iPhone でオートが聞き取らなくなったのを直した（音を鳴らし終えてから聞き始める））';
+const VERSION = '第109版（2026-12-13 19:00:00 更新・ストーリーの途中で、これから起こる出来事を足す・書き直す）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -816,6 +816,22 @@ async function route(key, url, body, env, ctx, req) {
       const t = await txGet(env, String(body.id || '')); if (!t) throw new HttpError(404, 'この教材は見つかりません');
       const lines = (Array.isArray(body.lines) ? body.lines : []).slice(-120).map((m) => ({ who: m && m.who === 'me' ? 'me' : 'char', name: String((m && m.name) || '').slice(0, 30), text: String((m && m.text) || '').slice(0, 600) }));
       return json({ record: await txRecord(env, t, String(body.where || 'ノベル画面'), lines, body.world) });
+    }
+    case 'POST /gcall/story': { // 第109版：ストーリーの途中で、これから起こる出来事を足す・書き直す（{ id } だけなら今の中身を返す）
+      const cl = await getCall(env, String(body.id || ''));
+      if (!cl || !cl.group || !cl.story) throw new HttpError(404, 'ストーリーの通話が見つかりません');
+      const s0 = cl.story, done = s0.events.slice(0, s0.step);
+      if (Array.isArray(body.upcoming)) {
+        const up = body.upcoming.map((e) => String(e || '').replace(/\r/g, '').trim().slice(0, 400)).filter(Boolean);
+        s0.events = [...done, ...up].slice(0, STORY_EVENTS);
+        if (body.now && s0.step < s0.events.length) s0.cnt = Math.max(s0.cnt, s0.need - 1); // 次の返事で起こす
+        if (body.save) { // お話の一覧にも残す（終わった出来事＋これからの出来事）
+          const l = await loadStories(env), st = l.find((x) => x.id === s0.id);
+          if (st) { st.events = s0.events.slice(); st.updated = Date.now(); await kvSet(env, 'stories', l); }
+        }
+        await putCall(env, cl);
+      }
+      return json({ story: { title: s0.title, step: s0.step, done, upcoming: s0.events.slice(s0.step), max: STORY_EVENTS }, call: callPublic(cl) });
     }
     case 'GET /stories': return json({ stories: await loadStories(env) }); // 第100版：ストーリーモードのお話の一覧
     case 'POST /story': { // 作る・書き直す

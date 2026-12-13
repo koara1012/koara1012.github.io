@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ひとりタイムライン</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="タイムライン">
+<link rel="apple-touch-icon" href="timeline-icon.png">
+<meta name="theme-color" content="#ffffff">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#000);--ink:light-dark(#0f1419,#e7e9ea);--sub:light-dark(#536471,#71767b);--line:light-dark(#eff3f4,#2f3336);--acc:#1d9bf0;--red:#f4212e;--grn:#00ba7c;--card:light-dark(#f7f9f9,#16181c);--hov:light-dark(rgba(15,20,25,.06),rgba(231,233,234,.1))}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;min-height:44px;padding:0}
+input,textarea{font:inherit;font-size:16px;color:var(--ink)}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+.wrap{max-width:600px;margin:0 auto;border-inline:1px solid var(--line);min-height:100vh;padding-bottom:calc(70px + env(safe-area-inset-bottom));padding-top:env(safe-area-inset-top)}
+.av{border-radius:50%;object-fit:cover;flex:none;display:grid;place-items:center;color:#fff;font-weight:700;overflow:hidden}
+.pill{border-radius:999px;font-weight:700;padding:0 18px}
+.blue{background:var(--acc);color:#fff}.blue:disabled{opacity:.5}
+.outline{border:1px solid light-dark(#cfd9de,#536471)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+.ver{border-bottom:1px solid var(--line);padding:8px 16px;font-size:13px;color:var(--sub)}
+.ver b{color:var(--ink);font-size:15px}
+.ver ul{margin:4px 0 0;padding-left:18px}
+.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:4px 14px;min-height:54px}
+.top h1{flex:1;margin:0;font-size:18px;line-height:1.2}
+.top h1 small{display:block;font-size:13px;color:var(--sub);font-weight:400}
+.top #q{flex:1;padding:9px 16px;border-radius:999px;border:1px solid transparent;background:var(--card)}
+.top #q:focus{border-color:var(--acc);background:var(--bg);outline:0}
+.ib{width:40px;height:40px;min-height:40px;border-radius:50%;display:grid;place-items:center}
+.ib:hover{background:var(--hov)}
+.bk{display:flex;gap:10px;align-items:center;padding:10px 16px;background:light-dark(#e8f5fd,#031018);border-bottom:1px solid var(--line);font-size:14px}
+.bk span{flex:1}
+.bk button{min-height:36px;padding:0 14px}
+</style>
+<details class="ver">
+<summary><b>第4版</b>（タップで更新内容）</summary>
+<ul>
+<li>変更：GitHub Pages版に移行。ポストと写真はiPhoneの中に保存するので、Claudeの契約がなくても使えます</li>
+<li>追加：1日1回の自動バックアップ。その日はじめて開くとバックアップファイルを作り、上の青い帯の「保存」から「ファイル」に保存します（同じ名前で置き換えるので、前日の分は消えます）</li>
+<li>追加：バックアップから復元（右下メニューの設定から）</li>
+<li>追加：写真を保存するときに自動で軽くする（設定でオフにもできます）・使用容量の表示</li>
+<li>変更：写真の保存はiPhoneの共有メニューから「画像を保存」で写真アプリに入ります</li>
+</ul>
+<p style="margin:4px 0 0">第3版：投稿済みマーク／第2版：スレッド・アカウント切り替え・Twitter風UI／第1版：写真20枚・280文字・写真保存・編集・削除・検索</p>
+</details>
+<div class="bk" id="bk" hidden><span id="bkText">今日のバックアップを保存しましょう</span><button class="pill blue" id="bkSave">保存</button><button class="ib" id="bkLater" aria-label="あとで">✕</button></div>
+<div class="top">
+<button class="ib" id="meBtn" aria-label="アカウント切り替え"></button>
+<h1 id="ttl"><span id="ttlName">ホーム</span><small id="tsub"></small></h1>
+<input id="q" type="search" placeholder="このアカウントのポストを検索" hidden>
+</div>
+
+<style>
+.banner{height:120px;background:var(--acc)}
+.prof{padding:0 16px 10px;position:relative}
+.prof .big{width:84px;height:84px;margin-top:-42px;border:4px solid var(--bg);font-size:34px}
+.prof .ed{position:absolute;right:16px;top:12px;min-height:36px}
+.prof h2{margin:6px 0 0;font-size:20px;line-height:1.2}
+.prof .hd{color:var(--sub)}
+.prof .st{color:var(--sub);font-size:14px;margin-top:6px}
+.prof .st b{color:var(--ink)}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;font-weight:700;color:var(--sub);position:relative;min-height:52px}
+.tabs button[aria-selected=true]{color:var(--ink)}
+.tabs button[aria-selected=true]::after{content:"";position:absolute;bottom:0;left:50%;translate:-50%;width:56px;height:4px;border-radius:2px;background:var(--acc)}
+</style>
+<section id="profile">
+<div class="banner" id="banner"></div>
+<div class="prof">
+<div id="bigAv"></div>
+<button class="ed pill outline" id="editAcc">プロフィールを編集</button>
+<h2 id="pName"></h2>
+<div class="hd" id="pHandle"></div>
+<div class="st" id="pStat"></div>
+</div>
+<div class="tabs" role="tablist">
+<button role="tab" aria-selected="true" data-t="posts">ポスト</button>
+<button role="tab" aria-selected="false" data-t="media">メディア</button>
+</div>
+</section>
+
+<style>
+.tw{display:flex;gap:10px;padding:12px 16px 4px;position:relative}
+.tw.last{border-bottom:1px solid var(--line);padding-bottom:6px}
+.tw .lc{display:flex;flex-direction:column;align-items:center}
+.tw .av{width:42px;height:42px;font-size:18px}
+.tw .ln{flex:1;width:2px;background:light-dark(#cfd9de,#333639);margin-top:4px;margin-bottom:-14px}
+.tw .bd{flex:1}
+.meta{display:flex;gap:4px;align-items:baseline;flex-wrap:wrap;font-size:15px}
+.meta span{color:var(--sub)}
+.txt{white-space:pre-wrap;overflow-wrap:anywhere;margin:2px 0 8px}
+.txt a{color:var(--acc);text-decoration:none}
+.gal{display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:16px;margin-bottom:4px}
+.gal button{flex:0 0 82%;scroll-snap-align:start;position:relative;border-radius:16px;overflow:hidden;background:var(--card);aspect-ratio:4/3;border:1px solid var(--line)}
+.gal button:only-child{flex-basis:100%}
+.gal img{width:100%;height:100%;object-fit:cover;display:block}
+.gal span{position:absolute;top:8px;right:8px;background:rgba(0,0,0,.65);color:#fff;font-size:12px;padding:1px 8px;border-radius:999px}
+.acts{display:flex;justify-content:space-between;color:var(--sub);max-width:420px;margin-left:-8px}
+.acts button{display:flex;align-items:center;gap:4px;font-size:13px;padding:0 8px;border-radius:999px;min-height:36px}
+.acts button:hover{color:var(--acc);background:var(--hov)}
+.acts svg.i{width:19px;height:19px}
+.acts .done.on{color:var(--grn);font-weight:700}
+.acts .done.on svg.i{fill:var(--grn);stroke:#fff}
+.more{color:var(--acc);padding:10px 16px 12px 68px;border-bottom:1px solid var(--line);display:block;width:100%;text-align:left;font-size:15px}
+.empty{padding:48px 24px;text-align:center;color:var(--sub)}
+.empty b{display:block;font-size:24px;color:var(--ink);margin-bottom:6px}
+.mgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
+.mgrid button{aspect-ratio:1;overflow:hidden}
+.mgrid img{width:100%;height:100%;object-fit:cover;display:block}
+.menu{position:absolute;right:12px;top:36px;z-index:4;background:var(--bg);border-radius:12px;box-shadow:0 0 0 1px var(--line),0 8px 24px rgba(0,0,0,.18);overflow:hidden;min-width:200px}
+.menu button{display:flex;gap:10px;align-items:center;width:100%;padding:0 16px;font-weight:700;text-align:left}
+.menu .red{color:var(--red)}
+</style>
+<main id="tl"><div class="empty">読み込み中…</div></main>
+
+<style>
+.fab{position:fixed;right:max(16px,calc(50% - 284px));bottom:calc(76px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center;box-shadow:0 4px 12px rgba(29,155,240,.45);z-index:6}
+.fab svg.i{width:26px;height:26px;stroke-width:2.4}
+.nav{position:fixed;bottom:0;left:0;right:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
+.nav div{display:flex;width:100%;max-width:600px;justify-content:space-around}
+.nav button{width:64px;min-height:54px;display:grid;place-items:center;color:var(--sub)}
+.nav button[aria-current=true]{color:var(--ink)}
+.nav button[aria-current=true] svg.i{stroke-width:2.6}
+.nav svg.i{width:26px;height:26px}
+</style>
+<button class="fab" id="fab" aria-label="ポストする"></button>
+<nav class="nav"><div>
+<button data-n="home" aria-current="true" aria-label="ホーム"></button>
+<button data-n="search" aria-label="検索"></button>
+<button data-n="acc" aria-label="アカウント"></button>
+<button data-n="set" aria-label="設定"></button>
+</div></nav>
+
+<style>
+.sheetbg{position:fixed;inset:0;z-index:15;background:rgba(0,0,0,.4);display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:100%;max-width:600px;border-radius:24px 24px 0 0;padding:6px 16px calc(16px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto}
+.sh{display:flex;align-items:center;border-bottom:1px solid var(--line);margin-bottom:6px}
+.sh h3{flex:1;text-align:center;margin:0;font-size:17px;font-weight:500}
+.acc{display:flex;gap:12px;align-items:center;width:100%;padding:8px 4px;text-align:left;border-radius:12px}
+.acc .av{width:46px;height:46px;font-size:19px}
+.acc div{flex:1;line-height:1.3}
+.acc b{display:block}
+.acc small{color:var(--sub);font-size:14px}
+.acc .ck{width:26px;height:26px;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center}
+.acc .ck svg.i{width:16px;height:16px;stroke-width:3}
+.acc .cnt{color:var(--sub);font-size:13px}
+.addacc{width:100%;margin-top:10px;background:var(--card);border-radius:999px;min-height:52px;font-weight:700}
+.form label{display:block;margin:12px 0 4px;font-size:14px;color:var(--sub)}
+.form input[type=text]{width:100%;padding:12px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+.sw{display:flex;gap:8px;flex-wrap:wrap}
+.sw button{width:36px;height:36px;min-height:36px;border-radius:50%;border:3px solid transparent}
+.sw button[aria-pressed=true]{border-color:var(--ink)}
+.avrow{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.avrow .av{width:72px;height:72px;font-size:30px}
+.avrow label{margin:0!important;color:var(--acc)!important;font-weight:700;cursor:pointer;font-size:15px!important}
+.avrow input{display:none}
+.delacc{color:var(--red);font-weight:700;margin-top:16px}
+.set h4{margin:18px 0 6px;font-size:15px}
+.set p{margin:4px 0;color:var(--sub);font-size:14px}
+.set .row{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 0}
+.set .btn{width:100%;margin-top:8px;min-height:48px}
+.set label.btn{display:grid;place-items:center;cursor:pointer}
+.set input[type=file]{display:none}
+.tg{width:52px;height:32px;min-height:32px;border-radius:999px;background:light-dark(#cfd9de,#333639);position:relative;flex:none}
+.tg::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:.2s}
+.tg[aria-checked=true]{background:var(--grn)}
+.tg[aria-checked=true]::after{left:23px}
+.meter{height:8px;border-radius:4px;background:var(--card);overflow:hidden;margin-top:6px}
+.meter i{display:block;height:100%;background:var(--acc)}
+.msg{font-size:14px;color:var(--sub);margin-top:8px}
+.msg.err{color:var(--red)}
+</style>
+<div class="sheetbg" id="swBg" hidden><div class="sheet" role="dialog" aria-label="アカウント">
+<div class="sh"><button class="ib" id="swEdit" aria-label="編集"></button><h3>アカウント</h3><button class="ib" id="swClose" aria-label="閉じる"></button></div>
+<div id="accList"></div>
+<button class="addacc" id="addAcc">アカウントを追加</button>
+</div></div>
+
+<div class="sheetbg" id="edBg" hidden><div class="sheet form" role="dialog" aria-label="プロフィール編集">
+<div class="sh"><button class="ib" id="edClose" aria-label="閉じる"></button><h3 id="edTtl">プロフィールを編集</h3><button class="pill blue" id="edSave" style="min-height:36px">保存</button></div>
+<div class="avrow"><div id="edAv"></div><label>アイコン画像を選ぶ<input type="file" id="edFile" accept="image/*"></label><button id="edNoAv" style="color:var(--sub)">画像を外す</button></div>
+<label for="edName">名前（例：ヘブバン用）</label><input type="text" id="edName" maxlength="50">
+<label for="edHandle">@ID</label><input type="text" id="edHandle" maxlength="15" placeholder="heaven_burns">
+<label>ヘッダーの色</label><div class="sw" id="edSw"></div>
+<div class="msg" id="edMsg"></div>
+<button class="delacc" id="edDel">このアカウントを削除</button>
+</div></div>
+
+<div class="sheetbg" id="setBg" hidden><div class="sheet set" role="dialog" aria-label="設定">
+<div class="sh"><span style="width:40px"></span><h3>設定・バックアップ</h3><button class="ib" id="setClose" aria-label="閉じる"></button></div>
+<h4>バックアップ</h4>
+<p id="setLast"></p>
+<button class="pill blue btn" id="setBk">今すぐバックアップを保存</button>
+<p>共有メニューで「"ファイル"に保存」を選び、同じ場所に保存して「置き換える」を押すと、前のバックアップと入れ替わります。</p>
+<label class="pill outline btn">バックアップから復元<input type="file" id="setRestore" accept=".tar,application/x-tar,application/octet-stream"></label>
+<p>復元すると、今このアプリに入っている内容はバックアップの内容に置き換わります。</p>
+<h4>写真</h4>
+<div class="row"><span>保存するときに写真を軽くする<br><small style="color:var(--sub)">長い辺を2560pxに縮めます。見た目はほぼ変わりません</small></span><button class="tg" id="setCmp" role="switch" aria-checked="true" aria-label="写真を軽くする"></button></div>
+<h4>使用容量</h4>
+<p id="setUse">計算中…</p>
+<div class="meter"><i id="setMeter" style="width:0"></i></div>
+<div class="msg" id="setMsg" role="status"></div>
+</div></div>
+
+<style>
+.cmp{position:fixed;inset:0;z-index:16;background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+.cmp .sh{padding:4px 12px;margin:0;gap:8px}
+.cmp .sh .cancel{padding:0 8px}
+.cbody{flex:1;overflow:auto;padding:8px 16px 40px;max-width:600px;width:100%;margin:0 auto}
+.rep{color:var(--sub);font-size:14px;padding:4px 0 10px 52px}
+.rep b{color:var(--ink)}
+.seg{display:flex;gap:10px}
+.seg .lc{display:flex;flex-direction:column;align-items:center}
+.seg .av{width:42px;height:42px;font-size:18px}
+.seg .ln{flex:1;width:2px;background:light-dark(#cfd9de,#333639);margin:4px 0}
+.seg .sb{flex:1;padding-bottom:14px}
+.seg textarea{width:100%;min-height:80px;border:0;resize:none;background:transparent;font-size:18px;line-height:1.4;padding:8px 0}
+.seg textarea:focus{outline:0}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:6px;margin:4px 0 8px}
+.th{position:relative;aspect-ratio:1;border-radius:12px;overflow:hidden;background:var(--card)}
+.th img{width:100%;height:100%;object-fit:cover;display:block}
+.th button{position:absolute;min-height:0;width:28px;height:28px;border-radius:50%;background:rgba(15,20,25,.75);color:#fff;font-size:13px;line-height:1}
+.th .x{top:4px;right:4px}.th .l{bottom:4px;left:4px}
+.th .n{position:absolute;bottom:4px;right:6px;color:#fff;font-size:12px;text-shadow:0 0 3px #000}
+.tools{display:flex;align-items:center;gap:8px;color:var(--acc);border-top:1px solid var(--line);padding-top:4px}
+.tools label{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;cursor:pointer}
+.tools input{display:none}
+.tools .pc{font-size:13px;color:var(--sub)}
+.tools .left{margin-left:auto;font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
+.tools .left.over{color:var(--red);font-weight:700}
+.tools .rm{color:var(--sub);font-size:13px;padding:0 6px}
+.addseg{display:flex;gap:10px;align-items:center;color:var(--acc);font-weight:700;padding:0 4px}
+.addseg span{width:34px;height:34px;border-radius:50%;border:1.5px solid var(--acc);display:grid;place-items:center}
+</style>
+<div class="cmp" id="cmp" hidden role="dialog" aria-label="ポスト作成">
+<div class="sh"><button class="cancel" id="cCancel">キャンセル</button><h3 id="cTtl"></h3><button class="pill blue" id="cSend" style="min-height:36px">ポストする</button></div>
+<div class="cbody">
+<div class="rep" id="cRep" hidden></div>
+<div id="segs"></div>
+<button class="addseg" id="addSeg"><span>＋</span>スレッドに続けて書く</button>
+<div class="msg" id="cMsg" role="status"></div>
+</div>
+</div>
+
+<style>
+.vw{position:fixed;inset:0;z-index:20;background:#000;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+.vtop,.vbot{display:flex;align-items:center;gap:8px;padding:6px 10px;color:#fff}
+.vtop span{flex:1;text-align:center}
+.vtop button,.vbot button{color:#fff;padding:0 14px;border-radius:999px;background:rgba(255,255,255,.15)}
+.vs{flex:1;display:flex;overflow-x:auto;scroll-snap-type:x mandatory}
+.vs div{flex:0 0 100%;scroll-snap-align:center;display:grid;place-items:center}
+.vs img{max-width:100%;max-height:100%;object-fit:contain}
+.vbot{justify-content:center;flex-wrap:wrap;padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+.vbot small{width:100%;text-align:center;color:#aaa;font-size:13px}
+.dlg{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.4);display:grid;place-items:center;padding:16px}
+.dlg>div{background:var(--bg);border-radius:16px;padding:24px;max-width:320px;width:100%}
+.dlg p{margin:0 0 18px;font-size:16px}
+.dlg .row{display:flex;flex-direction:column;gap:10px}
+.dlg .red{background:var(--red);color:#fff}
+</style>
+<div class="vw" id="vw" hidden>
+<div class="vtop"><button id="vclose">閉じる</button><span id="vnum"></span><button id="vprev" aria-label="前">‹</button><button id="vnext" aria-label="次">›</button></div>
+<div class="vs" id="vs"></div>
+<div class="vbot"><button id="vsave">この写真を保存</button><button id="vall">このポストの写真を全部保存</button><small>共有メニューの「画像を保存」で写真アプリに入ります。長押しでも保存できます</small></div>
+</div>
+<div class="dlg" id="dlg" hidden><div><p id="dmsg"></p><div class="row"><button id="dyes" class="pill red">削除</button><button id="dno" class="pill outline">キャンセル</button></div></div></div>
+
+</div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MAX=20,LIM=280,BK_NAME='hitori-timeline-backup.tar';
+const P={home:'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',search:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5',users:'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 3a4 4 0 0 1 0 8M22 21c0-3-1.5-5-4-5.6',gear:'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',plus:'M12 5v14M5 12h14',x:'M6 6l12 12M18 6 6 18',check:'M5 12.5l4.5 4.5L19 7',pen:'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',reply:'M4 5h16v11H9l-5 4z',thread:'M8 4v16M8 8h8a3 3 0 0 1 0 6H8',save:'M12 3v12M7 10l5 5 5-5M4 20h16',copy:'M8 8h11v13H8zM5 16V3h11',dots:'M5 12h.01M12 12h.01M19 12h.01',img:'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15.5 8.5h.01',trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',edit:'M4 20h4L19 9l-4-4L4 16z',lock:'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',done:'M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19zM7.5 12.3l3 3 6-6.3'};
+const ic=(n,s)=>`<svg class="i" viewBox="0 0 24 24"${s?` style="${s}"`:''}><path d="${P[n]}"/></svg>`;
+const COLORS=['#1d9bf0','#7856ff','#f91880','#ff7a00','#00ba7c','#ffd400','#e0245e','#536471','#0f1419'];
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:v}catch{return d}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+
+// ===== iPhone内の保存（IndexedDB） =====
+let idb=null;
+function openDB(){return new Promise((ok,ng)=>{const r=indexedDB.open('hitori-timeline',1);r.onupgradeneeded=()=>{const d=r.result;for(const s of ['posts','accounts','images'])if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'})};r.onsuccess=()=>ok(r.result);r.onerror=()=>ng(r.error)})}
+function tx(store,mode,fn){return new Promise((ok,ng)=>{const t=idb.transaction(store,mode),s=t.objectStore(store);let out;const r=fn(s);if(r)r.onsuccess=()=>{out=r.result};t.oncomplete=()=>ok(out);t.onerror=()=>ng(t.error);t.onabort=()=>ng(t.error||new Error('保存できませんでした（容量不足の可能性）'))})}
+const getAll=s=>tx(s,'readonly',st=>st.getAll());
+const put=(s,v)=>tx(s,'readwrite',st=>st.put(v));
+const del=(s,id)=>tx(s,'readwrite',st=>st.delete(id));
+const clear=s=>tx(s,'readwrite',st=>st.clear());
+
+let posts=[],accDocs=[],imgUrl={},imgMeta={},loaded=false;
+async function load(){
+  const [p,a,im]=await Promise.all([getAll('posts'),getAll('accounts'),getAll('images')]);
+  posts=p;accDocs=a;
+  const keep={};
+  for(const x of im){keep[x.id]=1;imgMeta[x.id]=x;if(!imgUrl[x.id])imgUrl[x.id]=URL.createObjectURL(x.blob)}
+  for(const k in imgUrl)if(!keep[k]){URL.revokeObjectURL(imgUrl[k]);delete imgUrl[k];delete imgMeta[k]}
+  loaded=true;renderAll();
+}
+const src=im=>imgUrl[im.id]||'';
+const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+
+// 写真を軽くする
+async function prep(file){
+  if(ls.get('hitori-compress','1')!=='1')return {blob:file,name:file.name||'photo.jpg'};
+  try{
+    const bmp=await createImageBitmap(file);
+    const m=2560,s=Math.min(1,m/Math.max(bmp.width,bmp.height));
+    const c=document.createElement('canvas');c.width=Math.round(bmp.width*s);c.height=Math.round(bmp.height*s);
+    c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);bmp.close&&bmp.close();
+    const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.88));
+    if(b&&b.size<file.size)return {blob:b,name:(file.name||'photo').replace(/\.\w+$/,'')+'.jpg'};
+  }catch{}
+  return {blob:file,name:file.name||'photo.jpg'};
+}
+async function saveImage(file){const {blob,name}=await prep(file);const id=uid('i');await put('images',{id,blob,name,type:blob.type||'image/jpeg'});return {id,name}}
+async function dropImages(list){for(const x of list||[])try{await del('images',x.id)}catch{}}
+
+// ===== 文字数（Twitterと同じ数え方） =====
+const URL_RE=/https?:\/\/[^\s]+/g;
+const wt=cp=>(cp<=0x10FF||(cp>=0x2000&&cp<=0x200D)||(cp>=0x2010&&cp<=0x201F)||(cp>=0x2032&&cp<=0x2037))?1:2;
+function tlen(s){let n=0;const t=s.normalize('NFC').replace(URL_RE,()=>{n+=23;return ''});for(const ch of t)n+=wt(ch.codePointAt(0));return n}
+function ago(ts){const d=new Date(ts),s=(Date.now()-ts)/1000;if(s<60)return 'たった今';if(s<3600)return Math.floor(s/60)+'分';if(s<86400)return Math.floor(s/3600)+'時間';const y=d.getFullYear()===new Date().getFullYear();return (y?'':d.getFullYear()+'年')+(d.getMonth()+1)+'月'+d.getDate()+'日'}
+function full(ts){const d=new Date(ts),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}/${p(d.getMonth()+1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`}
+const linkify=s=>esc(s).replace(/https?:\/\/[^\s<]+/g,u=>`<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+
+// ===== アカウント =====
+let curAcc=ls.get('hitori-acc','main'),tab='posts',nav='home',expanded=new Set(),view={imgs:[],post:null};
+function accounts(){const list=[...accDocs].sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));if(!list.find(a=>a.id==='main'))list.unshift({id:'main',name:'自分',handle:'me',color:COLORS[0],createdAt:0});return list}
+const accOf=id=>accounts().find(a=>a.id===id)||accounts()[0];
+const pAcc=p=>p.accountId||'main';
+function avHtml(a,cls=''){const u=a.avatar&&(a.avatar.prev||src(a.avatar));return u?`<img class="av ${cls}" src="${esc(u)}" alt="">`:`<span class="av ${cls}" style="background:${esc(a.color||COLORS[0])}">${esc([...(a.name||'?')][0])}</span>`}
+function setAcc(id){curAcc=id;ls.set('hitori-acc',id);expanded.clear();renderAll();scrollTo({top:0})}
+
+// ===== 描画 =====
+function renderAll(){
+  const a=accOf(curAcc);curAcc=a.id;
+  $('meBtn').innerHTML=avHtml(a);$('meBtn').firstElementChild.style.cssText+=';width:34px;height:34px;font-size:15px';
+  $('fab').innerHTML=ic('plus');
+  document.querySelectorAll('.nav button').forEach(b=>{b.innerHTML=ic({home:'home',search:'search',acc:'users',set:'gear'}[b.dataset.n]);b.setAttribute('aria-current',b.dataset.n===nav)});
+  const mine=posts.filter(p=>pAcc(p)===a.id);
+  $('banner').style.background=a.color||COLORS[0];
+  $('bigAv').innerHTML=avHtml(a,'big');
+  $('pName').innerHTML=esc(a.name)+' '+ic('lock','width:18px;height:18px');
+  $('pHandle').textContent='@'+(a.handle||'');
+  $('pStat').innerHTML=`<b>${mine.length}</b> 件のポスト・<b>${mine.reduce((n,p)=>n+(p.images||[]).length,0)}</b> 枚の写真<br>投稿済み <b>${mine.filter(p=>p.postedAt).length}</b>・未投稿 <b>${mine.filter(p=>!p.postedAt).length}</b>`;
+  const srch=nav==='search';
+  $('q').hidden=!srch;$('ttl').hidden=srch;$('profile').hidden=srch;
+  $('ttlName').textContent=a.name;$('tsub').textContent=mine.length+' 件のポスト';
+  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
+  if(!loaded)return;
+  if(srch)return renderSearch(mine);
+  if(tab==='media')return renderMedia(mine);
+  renderThreads(mine,a);
+}
+function tweet(p,a,{line,last}){
+  const im=p.images||[];
+  return `<article class="tw${last?' last':''}" data-id="${esc(p.id)}">
+<div class="lc">${avHtml(a)}${line?'<div class="ln"></div>':''}</div>
+<div class="bd">
+<div class="meta"><b>${esc(a.name)}</b><span>@${esc(a.handle)} · <time title="${full(p.createdAt)}">${ago(p.createdAt)}</time>${p.editedAt?' · 編集済み':''}</span></div>
+${p.text?`<div class="txt">${linkify(p.text)}</div>`:''}
+${im.length?`<div class="gal">${im.map((x,i)=>`<button data-v="${i}"><img loading="lazy" src="${esc(src(x))}" alt="写真${i+1}">${im.length>1?`<span>${i+1}/${im.length}</span>`:''}</button>`).join('')}</div>`:''}
+<div class="acts">
+<button data-a="thread" title="このスレッドに続ける">${ic('reply')}</button>
+<button data-a="posted" class="done${p.postedAt?' on':''}" title="投稿済みにする" aria-pressed="${!!p.postedAt}">${ic('done')}${p.postedAt?'投稿済み':''}</button>
+<button data-a="all" title="写真を全部保存"${im.length?'':' disabled style="opacity:.35"'}>${ic('save')}${im.length?im.length:''}</button>
+<button data-a="copy" title="文章をコピー">${ic('copy')}</button>
+<button data-a="menu" title="その他">${ic('dots')}</button>
+</div></div></article>`;
+}
+function threads(mine){const by={};for(const p of mine){const r=p.rootId||p.id;(by[r]=by[r]||[]).push(p)}return Object.values(by).map(t=>t.sort((a,b)=>a.createdAt-b.createdAt))}
+function renderThreads(mine,a){
+  const th=threads(mine).sort((x,y)=>y[0].createdAt-x[0].createdAt);
+  if(!th.length){$('tl').innerHTML=`<div class="empty"><b>まだポストがありません</b>右下の ＋ から最初のポストをどうぞ。</div>`;return}
+  $('tl').innerHTML=th.map(t=>{
+    const r=t[0].rootId||t[0].id,open=expanded.has(r)||t.length<=3,show=open?t:t.slice(0,2);
+    return show.map((p,i)=>tweet(p,a,{line:i<show.length-1||!open,last:open&&i===show.length-1})).join('')+(open?'':`<button class="more" data-more="${esc(r)}">このスレッドを表示（あと${t.length-2}件）</button>`);
+  }).join('');
+}
+function renderMedia(mine){
+  const all=[];[...mine].sort((a,b)=>b.createdAt-a.createdAt).forEach(p=>(p.images||[]).forEach((x,i)=>all.push([p,i,x])));
+  if(!all.length){$('tl').innerHTML=`<div class="empty"><b>写真はまだありません</b></div>`;return}
+  $('tl').innerHTML=`<div class="mgrid">${all.map(([p,i,x])=>`<button data-mp="${esc(p.id)}" data-mi="${i}"><img loading="lazy" src="${esc(src(x))}" alt=""></button>`).join('')}</div>`;
+}
+function renderSearch(mine){
+  const q=$('q').value.trim().toLowerCase(),a=accOf(curAcc);
+  if(!q){$('tl').innerHTML=`<div class="empty"><b>${esc(a.name)} のポストを検索</b>言葉を入れると、一致したポストが出ます。</div>`;return}
+  const hit=mine.filter(p=>(p.text||'').toLowerCase().includes(q)).sort((x,y)=>y.createdAt-x.createdAt);
+  $('tl').innerHTML=hit.length?hit.map(p=>tweet(p,a,{last:true})).join(''):`<div class="empty"><b>見つかりませんでした</b></div>`;
+}
+
+// ===== タイムライン操作 =====
+let menuEl=null;
+function closeMenu(){menuEl&&menuEl.remove();menuEl=null}
+document.addEventListener('click',e=>{if(menuEl&&!menuEl.contains(e.target)&&!e.target.closest('[data-a=menu]'))closeMenu()});
+$('tl').onclick=async e=>{
+  const m=e.target.closest('[data-more]');if(m){expanded.add(m.dataset.more);renderAll();return}
+  const mp=e.target.closest('[data-mp]');if(mp){const p=posts.find(x=>x.id===mp.dataset.mp);p&&openView(p,+mp.dataset.mi);return}
+  const art=e.target.closest('.tw');if(!art)return;
+  const p=posts.find(x=>x.id===art.dataset.id);if(!p)return;
+  const v=e.target.closest('[data-v]');if(v){openView(p,+v.dataset.v);return}
+  const b=e.target.closest('[data-a]');if(!b)return;
+  const t=b.dataset.a;
+  if(t==='thread')openCompose({replyTo:lastOf(p)});
+  if(t==='posted'){try{await put('posts',{...p,postedAt:p.postedAt?null:Date.now()});await load()}catch(err){note('変更できませんでした：'+err.message)}}
+  if(t==='all'&&(p.images||[]).length)shareImages(p,p.images.map((_,i)=>i),b);
+  if(t==='copy'){try{await navigator.clipboard.writeText(p.text||'');flash(b,'コピーしました')}catch{flash(b,'コピーできません')}}
+  if(t==='menu'){
+    closeMenu();menuEl=document.createElement('div');menuEl.className='menu';
+    menuEl.innerHTML=`<button data-m="edit">${ic('edit')}編集</button><button data-m="thread">${ic('thread')}スレッドに続ける</button><button data-m="del" class="red">${ic('trash')}削除</button>`;
+    art.appendChild(menuEl);
+    menuEl.onclick=ev=>{const k=ev.target.closest('[data-m]');if(!k)return;closeMenu();
+      if(k.dataset.m==='edit')openCompose({edit:p});
+      if(k.dataset.m==='thread')openCompose({replyTo:lastOf(p)});
+      if(k.dataset.m==='del')delPost(p);};
+  }
+};
+function flash(b,t){const h=b.innerHTML;b.textContent=t;setTimeout(()=>{if(b.isConnected)b.innerHTML=h},1500)}
+function lastOf(p){const r=p.rootId||p.id;return posts.filter(x=>(x.rootId||x.id)===r).sort((a,b)=>b.createdAt-a.createdAt)[0]||p}
+function delPost(p){
+  const r=p.rootId||p.id,thread=posts.filter(x=>(x.rootId||x.id)===r),isRoot=r===p.id;
+  ask(isRoot&&thread.length>1?`このスレッドの最初のポストです。続きの${thread.length-1}件も含めてスレッドごと削除しますか？`:'このポストを削除しますか？',async()=>{
+    try{
+      if(!isRoot)for(const c of thread.filter(x=>x.parentId===p.id))await put('posts',{...c,parentId:p.parentId||r});
+      for(const x of isRoot?thread:[p]){await del('posts',x.id);await dropImages(x.images)}
+      await load();
+    }catch(err){note('削除できませんでした：'+err.message)}
+  });
+}
+
+// ===== 作成画面 =====
+let segs=[],cMode={},busy=false;
+function openCompose(mode={}){
+  cMode=mode;const p=mode.edit;
+  segs=[{text:p?p.text||'':'',items:p?(p.images||[]).map(x=>({...x})):[]}];
+  $('cTtl').textContent=p?'ポストを編集':mode.replyTo?'スレッドに続ける':'';
+  $('cSend').textContent=p?'保存':'ポストする';
+  $('addSeg').hidden=!!p;
+  const rt=mode.replyTo;$('cRep').hidden=!rt;
+  if(rt){const a=accOf(pAcc(rt));$('cRep').innerHTML=`<b>@${esc(a.handle)}</b> のスレッドに続けます：「${esc((rt.text||'（写真）').slice(0,40))}${(rt.text||'').length>40?'…':''}」`}
+  cmsg('');$('cmp').hidden=false;drawSegs();
+  setTimeout(()=>{const t=document.querySelector('#segs textarea');t&&t.focus()},50);
+}
+function drawSegs(){
+  const a=accOf(cMode.edit?pAcc(cMode.edit):(cMode.replyTo?pAcc(cMode.replyTo):curAcc));
+  $('segs').innerHTML=segs.map((s,k)=>`<div class="seg" data-k="${k}">
+<div class="lc">${avHtml(a)}${k<segs.length-1?'<div class="ln"></div>':''}</div>
+<div class="sb">
+<textarea data-k="${k}" placeholder="${k?'続きを書く':'いまどうしてる？'}">${esc(s.text)}</textarea>
+<div class="thumbs">${s.items.map((it,i)=>`<div class="th"><img src="${esc(it.file?it.prev:src(it))}" alt=""><button class="x" data-x="${i}" aria-label="外す">✕</button>${i?`<button class="l" data-l="${i}" aria-label="前へ">←</button>`:''}<span class="n">${i+1}</span></div>`).join('')}</div>
+<div class="tools"><label title="写真">${ic('img')}<input type="file" accept="image/*" multiple data-f="${k}"></label><span class="pc">${s.items.length}/${MAX}</span>${segs.length>1?`<button class="rm" data-rm="${k}">このポストを外す</button>`:''}<span class="left" data-left="${k}"></span></div>
+</div></div>`).join('');
+  segs.forEach((_,k)=>updLeft(k));
+}
+function updLeft(k){
+  const left=LIM-tlen(segs[k].text),el=document.querySelector(`[data-left="${k}"]`);
+  if(el){el.textContent=left;el.className='left'+(left<0?' over':'')}
+  $('cSend').disabled=busy||segs.some(s=>tlen(s.text)>LIM)||segs.every(s=>!s.text.trim()&&!s.items.length);
+}
+$('segs').oninput=e=>{const k=e.target.dataset.k;if(k!=null&&e.target.tagName==='TEXTAREA'){segs[k].text=e.target.value;updLeft(+k)}};
+$('segs').onchange=e=>{
+  const k=e.target.dataset.f;if(k==null)return;
+  const s=segs[k],fs=[...e.target.files],room=MAX-s.items.length;e.target.value='';
+  fs.slice(0,room).forEach(f=>s.items.push({file:f,prev:URL.createObjectURL(f)}));
+  drawSegs();
+  if(fs.length>room)cmsg(`写真は1ポスト${MAX}枚までです（${fs.length-room}枚は追加しませんでした）`,true);
+};
+$('segs').onclick=e=>{
+  const seg=e.target.closest('.seg');if(!seg)return;const s=segs[seg.dataset.k];
+  const x=e.target.dataset.x,l=e.target.dataset.l,rm=e.target.dataset.rm;
+  if(x!=null){const it=s.items.splice(+x,1)[0];it.prev&&URL.revokeObjectURL(it.prev);drawSegs()}
+  if(l!=null){const i=+l;[s.items[i-1],s.items[i]]=[s.items[i],s.items[i-1]];drawSegs()}
+  if(rm!=null){segs.splice(+rm,1)[0].items.forEach(it=>it.prev&&URL.revokeObjectURL(it.prev));drawSegs()}
+};
+$('addSeg').onclick=()=>{segs.push({text:'',items:[]});drawSegs();const ts=document.querySelectorAll('#segs textarea');ts[ts.length-1].focus()};
+function closeCompose(){segs.forEach(s=>s.items.forEach(it=>it.prev&&URL.revokeObjectURL(it.prev)));segs=[];$('cmp').hidden=true}
+$('cCancel').onclick=closeCompose;
+function cmsg(t,err){$('cMsg').textContent=t||'';$('cMsg').className='msg'+(err?' err':'')}
+$('cSend').onclick=async()=>{
+  if(busy)return;busy=true;$('cSend').disabled=true;
+  const nNew=segs.reduce((n,s)=>n+s.items.filter(i=>i.file).length,0);let up=0;
+  const store=async s=>{const out=[];for(const it of s.items){if(it.file){up++;cmsg(`写真を保存中… ${up}/${nNew}`);out.push(await saveImage(it.file))}else out.push({id:it.id,name:it.name||''})}return out};
+  try{
+    if(cMode.edit){
+      const p=cMode.edit,imgs=await store(segs[0]);
+      await put('posts',{...p,text:segs[0].text,images:imgs,editedAt:Date.now()});
+      await dropImages((p.images||[]).filter(x=>!imgs.find(y=>y.id===x.id)));
+    }else{
+      const rt=cMode.replyTo,acc=rt?pAcc(rt):curAcc;
+      let parent=rt?rt.id:null,root=rt?(rt.rootId||rt.id):null,t=Date.now();
+      for(const s of segs){
+        if(!s.text.trim()&&!s.items.length)continue;
+        const imgs=await store(s),id=uid('p');
+        await put('posts',{id,text:s.text,images:imgs,accountId:acc,parentId:parent,rootId:root||id,createdAt:t++,editedAt:null,postedAt:null});
+        root=root||id;parent=id;
+      }
+      if(rt)expanded.add(rt.rootId||rt.id);
+    }
+    busy=false;closeCompose();await load();
+  }catch(err){busy=false;cmsg('保存できませんでした：'+(err&&err.message||err),true);updLeft(0)}
+};
+$('fab').onclick=()=>openCompose({});
+
+// ===== アカウント切り替え・編集 =====
+function openSwitcher(){
+  $('swEdit').innerHTML=ic('pen');$('swClose').innerHTML=ic('x');
+  $('accList').innerHTML=accounts().map(a=>{const n=posts.filter(p=>pAcc(p)===a.id).length;return `<button class="acc" data-acc="${esc(a.id)}">${avHtml(a)}<div><b>${esc(a.name)}</b><small>@${esc(a.handle)}</small></div>${a.id===curAcc?`<span class="ck">${ic('check')}</span>`:`<span class="cnt">${n}件</span>`}</button>`}).join('');
+  $('swBg').hidden=false;
+}
+$('accList').onclick=e=>{const b=e.target.closest('[data-acc]');if(!b)return;$('swBg').hidden=true;nav='home';setAcc(b.dataset.acc)};
+$('swClose').onclick=()=>$('swBg').hidden=true;
+for(const id of ['swBg','edBg','setBg'])$(id).addEventListener('click',e=>{if(e.target===$(id))$(id).hidden=true});
+$('swEdit').onclick=()=>{$('swBg').hidden=true;openEdit(accOf(curAcc))};
+$('addAcc').onclick=()=>{$('swBg').hidden=true;openEdit(null)};
+$('meBtn').onclick=openSwitcher;
+$('editAcc').onclick=()=>openEdit(accOf(curAcc));
+let ed=null;
+function openEdit(a){
+  ed=a?{...a,isNew:false}:{id:uid('a'),name:'',handle:'',color:COLORS[accounts().length%COLORS.length],avatar:null,isNew:true,createdAt:Date.now()};
+  ed.file=null;ed.oldAvatar=a&&a.avatar;
+  $('edTtl').textContent=a?'プロフィールを編集':'アカウントを追加';$('edClose').innerHTML=ic('x');
+  $('edName').value=ed.name;$('edHandle').value=ed.handle;
+  $('edDel').hidden=ed.isNew||accounts().length<2;$('edMsg').textContent='';drawEd();$('edBg').hidden=false;
+}
+function drawEd(){
+  const shown={...ed,name:$('edName').value||'?',avatar:ed.file?{prev:ed.prev}:ed.avatar};
+  $('edAv').innerHTML=avHtml(shown);
+  $('edSw').innerHTML=COLORS.map(c=>`<button style="background:${c}" data-c="${c}" aria-pressed="${c===ed.color}" aria-label="色 ${c}"></button>`).join('');
+  $('edNoAv').hidden=!(ed.avatar||ed.file);
+}
+$('edName').oninput=drawEd;
+$('edSw').onclick=e=>{const c=e.target.dataset.c;if(c){ed.color=c;drawEd()}};
+$('edFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;ed.file=f;ed.prev=URL.createObjectURL(f);drawEd()};
+$('edNoAv').onclick=()=>{ed.file=null;ed.avatar=null;drawEd()};
+$('edClose').onclick=()=>$('edBg').hidden=true;
+$('edSave').onclick=async()=>{
+  const name=$('edName').value.trim(),handle=$('edHandle').value.trim().replace(/^@/,'');
+  if(!name){$('edMsg').textContent='名前を入れてください';return}
+  try{
+    $('edMsg').textContent='保存中…';
+    let avatar=ed.avatar||null;
+    if(ed.file)avatar=await saveImage(ed.file);
+    await put('accounts',{id:ed.id,name,handle:handle||'user',color:ed.color,avatar,createdAt:ed.createdAt??Date.now()});
+    if(ed.oldAvatar&&(!avatar||avatar.id!==ed.oldAvatar.id))await dropImages([ed.oldAvatar]);
+    $('edBg').hidden=true;await load();if(ed.isNew)setAcc(ed.id);
+  }catch(err){$('edMsg').textContent='保存できませんでした：'+err.message}
+};
+$('edDel').onclick=()=>{
+  const id=ed.id,mine=posts.filter(p=>pAcc(p)===id);
+  ask(`「${ed.name}」を削除しますか？${mine.length?`このアカウントのポスト${mine.length}件と写真も消えます。`:''}`,async()=>{
+    try{
+      for(const p of mine){await del('posts',p.id);await dropImages(p.images)}
+      await del('accounts',id);if(ed.avatar)await dropImages([ed.avatar]);
+      $('edBg').hidden=true;await load();setAcc(accounts().find(a=>a.id!==id).id);
+    }catch(err){note('削除できませんでした')}
+  });
+};
+
+// ===== タブ・ナビ =====
+document.querySelector('.tabs').onclick=e=>{const b=e.target.closest('[data-t]');if(b){tab=b.dataset.t;renderAll()}};
+document.querySelector('.nav').onclick=e=>{const b=e.target.closest('[data-n]');if(!b)return;
+  if(b.dataset.n==='acc'){openSwitcher();return}
+  if(b.dataset.n==='set'){openSettings();return}
+  nav=b.dataset.n;renderAll();scrollTo({top:0});if(nav==='search')$('q').focus()};
+$('q').oninput=renderAll;
+
+// ===== 写真の保存（共有メニュー） =====
+function fname(p,i,x){const ext=((imgMeta[x.id]&&imgMeta[x.id].name||x.name||'').match(/\.\w+$/)||['.jpg'])[0];const d=new Date(p.createdAt),z=n=>String(n).padStart(2,'0');return `post_${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}_${z(i+1)}${ext}`}
+async function shareImages(p,idx,btn){
+  const files=idx.map(i=>{const x=p.images[i],m=imgMeta[x.id];return m?new File([m.blob],fname(p,i,x),{type:m.type||'image/jpeg'}):null}).filter(Boolean);
+  if(!files.length)return;
+  if(navigator.canShare&&navigator.canShare({files})){
+    try{await navigator.share({files})}catch(err){if(err.name!=='AbortError')btn&&flash(btn,'保存できませんでした')}
+  }else{for(const f of files){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}}
+}
+
+// ===== 拡大表示 =====
+function openView(p,i){
+  view={imgs:p.images,post:p};
+  $('vs').innerHTML=p.images.map((x,k)=>`<div><img src="${esc(src(x))}" alt="写真${k+1}"></div>`).join('');
+  $('vw').hidden=false;
+  requestAnimationFrame(()=>{$('vs').scrollLeft=i*$('vs').clientWidth;vnum()});
+}
+const cur=()=>Math.round($('vs').scrollLeft/Math.max(1,$('vs').clientWidth));
+function vnum(){$('vnum').textContent=`${cur()+1} / ${view.imgs.length}`}
+$('vs').onscroll=vnum;
+const go=d=>$('vs').scrollTo({left:(cur()+d)*$('vs').clientWidth,behavior:'smooth'});
+$('vprev').onclick=()=>go(-1);$('vnext').onclick=()=>go(1);
+$('vclose').onclick=()=>{$('vw').hidden=true;$('vs').innerHTML=''};
+$('vsave').onclick=()=>shareImages(view.post,[cur()],$('vsave'));
+$('vall').onclick=()=>shareImages(view.post,view.imgs.map((_,i)=>i),$('vall'));
+document.addEventListener('keydown',e=>{if($('vw').hidden)return;if(e.key==='ArrowLeft')go(-1);if(e.key==='ArrowRight')go(1);if(e.key==='Escape')$('vclose').onclick()});
+
+// ===== 確認ダイアログ =====
+let onYes=null;
+function ask(m,fn){$('dmsg').textContent=m;onYes=fn;$('dyes').hidden=false;$('dyes').textContent='削除';$('dno').textContent='キャンセル';$('dlg').hidden=false}
+function askOk(m,yes,fn){ask(m,fn);$('dyes').textContent=yes}
+function note(m){$('dmsg').textContent=m;onYes=null;$('dyes').hidden=true;$('dno').textContent='OK';$('dlg').hidden=false}
+$('dno').onclick=()=>{$('dlg').hidden=true};
+$('dyes').onclick=()=>{$('dlg').hidden=true;onYes&&onYes()};
+
+// ===== バックアップ（tar形式：data.json＋写真ファイル） =====
+const enc=new TextEncoder();
+function tarHeader(name,size){
+  const h=new Uint8Array(512),w=(s,o,l)=>{const b=enc.encode(s);h.set(b.subarray(0,l),o)};
+  const oct=(n,l)=>n.toString(8).padStart(l-1,'0')+'\0';
+  w(name,0,100);w(oct(0o644,8),100,8);w(oct(0,8),108,8);w(oct(0,8),116,8);w(oct(size,12),124,12);w(oct(Math.floor(Date.now()/1000),12),136,12);
+  w('        ',148,8);w('0',156,1);w('ustar\0',257,6);w('00',263,2);
+  let sum=0;for(const b of h)sum+=b;w(sum.toString(8).padStart(6,'0')+'\0 ',148,8);
+  return h;
+}
+const pad=n=>new Uint8Array((512-n%512)%512);
+async function buildBackup(){
+  const [p,a,im]=await Promise.all([getAll('posts'),getAll('accounts'),getAll('images')]);
+  const meta={app:'hitori-timeline',version:4,savedAt:Date.now(),posts:p,accounts:a,images:im.map(x=>({id:x.id,name:x.name,type:x.type,file:'img/'+x.id}))};
+  const js=enc.encode(JSON.stringify(meta));
+  const parts=[tarHeader('data.json',js.length),js,pad(js.length)];
+  for(const x of im){parts.push(tarHeader('img/'+x.id,x.blob.size),x.blob,pad(x.blob.size))}
+  parts.push(new Uint8Array(1024));
+  return {blob:new Blob(parts,{type:'application/x-tar'}),count:p.length,imgs:im.length};
+}
+async function readTar(blob){
+  const out={};let off=0;
+  while(off+512<=blob.size){
+    const h=new Uint8Array(await blob.slice(off,off+512).arrayBuffer());
+    let n=0;while(n<100&&h[n])n++;
+    const name=new TextDecoder().decode(h.subarray(0,n));if(!name)break;
+    const size=parseInt(new TextDecoder().decode(h.subarray(124,136)).replace(/\0.*$/,'').trim()||'0',8);
+    out[name]=blob.slice(off+512,off+512+size);off+=512+Math.ceil(size/512)*512;
+  }
+  return out;
+}
+async function saveBackup(btn,msgEl){
+  const say=t=>{if(msgEl)msgEl.textContent=t};
+  try{
+    say('バックアップを作っています…');
+    const {blob,count,imgs}=await buildBackup();
+    const file=new File([blob],BK_NAME,{type:'application/x-tar'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      await navigator.share({files:[file]});
+    }else{const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=BK_NAME;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)}
+    ls.set('hitori-bk-day',today());ls.set('hitori-bk-at',String(Date.now()));
+    say(`保存しました（ポスト${count}件・写真${imgs}枚・${mb(blob.size)}）`);$('bk').hidden=true;
+    return true;
+  }catch(err){if(err&&err.name==='AbortError')say('保存をやめました');else say('保存できませんでした：'+(err&&err.message||err));return false}
+}
+async function restore(file){
+  try{
+    $('setMsg').textContent='読み込み中…';
+    const t=await readTar(file);
+    if(!t['data.json'])throw new Error('このアプリのバックアップファイルではありません');
+    const meta=JSON.parse(await t['data.json'].text());
+    if(meta.app!=='hitori-timeline')throw new Error('このアプリのバックアップファイルではありません');
+    await clear('posts');await clear('accounts');await clear('images');
+    let k=0;
+    for(const x of meta.images){k++;if(k%10===0)$('setMsg').textContent=`写真を戻しています… ${k}/${meta.images.length}`;const b=t[x.file];if(b)await put('images',{id:x.id,name:x.name,type:x.type,blob:new Blob([b],{type:x.type})})}
+    for(const a of meta.accounts)await put('accounts',a);
+    for(const p of meta.posts)await put('posts',p);
+    await load();setAcc(accounts()[0].id);
+    $('setMsg').textContent=`復元しました（ポスト${meta.posts.length}件・写真${meta.images.length}枚）`;
+  }catch(err){$('setMsg').textContent='復元できませんでした：'+(err&&err.message||err)}
+}
+const mb=n=>n>=1e9?(n/1e9).toFixed(2)+'GB':(n/1e6).toFixed(1)+'MB';
+
+// 1日1回：その日はじめて開いたら保存を促す
+function checkDaily(){
+  if(!posts.length&&!accDocs.length)return;
+  if(ls.get('hitori-bk-day','')===today())return;
+  const at=+ls.get('hitori-bk-at','0');
+  $('bkText').textContent=at?`今日のバックアップを保存しましょう（前回：${full(at)}）`:'今日のバックアップを保存しましょう（まだ一度も保存していません）';
+  $('bk').hidden=false;
+}
+$('bkSave').onclick=()=>saveBackup($('bkSave'),$('bkText'));
+$('bkLater').onclick=()=>{$('bk').hidden=true};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&loaded)checkDaily()});
+
+// ===== 設定 =====
+async function openSettings(){
+  $('setClose').innerHTML=ic('x');$('setMsg').textContent='';
+  const at=+ls.get('hitori-bk-at','0');
+  $('setLast').textContent=at?`前回のバックアップ：${full(at)}`:'まだバックアップを保存していません';
+  $('setCmp').setAttribute('aria-checked',ls.get('hitori-compress','1')==='1');
+  $('setBg').hidden=false;
+  try{const e=await navigator.storage.estimate();$('setUse').textContent=`このアプリが使っている容量：${mb(e.usage||0)}（使える上限の目安：${mb(e.quota||0)}）`;$('setMeter').style.width=Math.min(100,(e.usage||0)/(e.quota||1)*100)+'%'}catch{$('setUse').textContent='容量を調べられませんでした'}
+}
+$('setClose').onclick=()=>$('setBg').hidden=true;
+$('setBk').onclick=()=>saveBackup($('setBk'),$('setMsg'));
+$('setCmp').onclick=()=>{const on=ls.get('hitori-compress','1')!=='1';ls.set('hitori-compress',on?'1':'0');$('setCmp').setAttribute('aria-checked',on)};
+$('setRestore').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;askOk('バックアップから復元しますか？今入っている内容はバックアップの内容に置き換わります。','復元する',()=>restore(f))};
+
+// ===== 起動 =====
+renderAll();
+(async()=>{
+  try{
+    idb=await openDB();
+    try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch{}
+    await load();checkDaily();
+  }catch(err){$('tl').innerHTML='<div class="empty"><b>保存場所を開けませんでした</b>'+esc(err&&err.message||err)+'</div>'}
+})();
+}
+</script>
+</body>
+</html>

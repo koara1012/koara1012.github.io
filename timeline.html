@@ -46,7 +46,15 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 .bk button{min-height:36px;padding:0 14px}
 </style>
 <details class="ver">
-<summary><b>第6版</b>（タップで更新内容）</summary>
+<summary><b>第7版</b>（タップで更新内容）</summary>
+<ul>
+<li>追加：動画も貼れるようになりました。写真と動画を合わせて1ポスト20個まで、混ぜて貼れます</li>
+<li>タイムラインでは動画の最初の場面が表示されます（▶マーク付き）。タップすると大きく表示されて再生できます</li>
+<li>動画も「保存」から共有メニューの「ビデオを保存」で写真アプリに入ります。バックアップにも入ります</li>
+<li>動画は縮めずにそのまま保存します（写真の自動縮小は写真だけ）</li>
+</ul>
+<p style="margin:4px 0 0">第6版：自作タブをくるくる回して選ぶ方式に</p>
+<p style="margin:4px 0 0">第5版：</p>
 <ul>
 <li>変更：自分で作ったタブが横に伸び続けないように、「ポスト」「メディア」の右の1つのボタンにまとめました。押すと、iPhoneの日付選びのようにくるくる回して選ぶ画面が出ます</li>
 <li>くるくるの画面の下の「＋ 新しいタブを作る」から、タブを増やせます</li>
@@ -131,8 +139,11 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 .gal{display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:16px;margin-bottom:4px}
 .gal button{flex:0 0 82%;scroll-snap-align:start;position:relative;border-radius:16px;overflow:hidden;background:var(--card);aspect-ratio:4/3;border:1px solid var(--line)}
 .gal button:only-child{flex-basis:100%}
-.gal img{width:100%;height:100%;object-fit:cover;display:block}
-.gal span{position:absolute;top:8px;right:8px;background:rgba(0,0,0,.65);color:#fff;font-size:12px;padding:1px 8px;border-radius:999px}
+.gal img,.gal video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.play{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+.play b{width:52px;height:52px;border-radius:50%;background:rgba(0,0,0,.6);border:2px solid #fff;display:grid;place-items:center;color:#fff;font-size:20px;padding-left:4px}
+.mgrid button,.th{position:relative}.mgrid .play b,.th .play b{width:30px;height:30px;font-size:12px;border-width:1.5px;padding-left:2px}
+.gal .ct{position:absolute;top:8px;right:8px;background:rgba(0,0,0,.65);color:#fff;font-size:12px;padding:1px 8px;border-radius:999px}
 .acts{display:flex;justify-content:space-between;color:var(--sub);max-width:420px;margin-left:-8px}
 .acts button{display:flex;align-items:center;gap:4px;font-size:13px;padding:0 8px;border-radius:999px;min-height:36px}
 .acts button:hover{color:var(--acc);background:var(--hov)}
@@ -144,7 +155,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 .empty b{display:block;font-size:24px;color:var(--ink);margin-bottom:6px}
 .mgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
 .mgrid button{aspect-ratio:1;overflow:hidden}
-.mgrid img{width:100%;height:100%;object-fit:cover;display:block}
+.mgrid img,.mgrid video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
 .menu{position:absolute;right:12px;top:36px;z-index:4;background:var(--bg);border-radius:12px;box-shadow:0 0 0 1px var(--line),0 8px 24px rgba(0,0,0,.18);overflow:hidden;min-width:200px}
 .menu button{display:flex;gap:10px;align-items:center;width:100%;padding:0 16px;font-weight:700;text-align:left}
 .menu .red{color:var(--red)}
@@ -256,7 +267,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 .seg textarea:focus{outline:0}
 .thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:6px;margin:4px 0 8px}
 .th{position:relative;aspect-ratio:1;border-radius:12px;overflow:hidden;background:var(--card)}
-.th img{width:100%;height:100%;object-fit:cover;display:block}
+.th img,.th video{width:100%;height:100%;object-fit:cover;display:block}
 .th button{position:absolute;min-height:0;width:28px;height:28px;border-radius:50%;background:rgba(15,20,25,.75);color:#fff;font-size:13px;line-height:1}
 .th .x{top:4px;right:4px}.th .l{bottom:4px;left:4px}
 .th .n{position:absolute;bottom:4px;right:6px;color:#fff;font-size:12px;text-shadow:0 0 3px #000}
@@ -287,7 +298,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 .vtop button,.vbot button{color:#fff;padding:0 14px;border-radius:999px;background:rgba(255,255,255,.15)}
 .vs{flex:1;display:flex;overflow-x:auto;scroll-snap-type:x mandatory}
 .vs div{flex:0 0 100%;scroll-snap-align:center;display:grid;place-items:center}
-.vs img{max-width:100%;max-height:100%;object-fit:contain}
+.vs img,.vs video{max-width:100%;max-height:100%;object-fit:contain}
 .vbot{justify-content:center;flex-wrap:wrap;padding-bottom:calc(8px + env(safe-area-inset-bottom))}
 .vbot small{width:100%;text-align:center;color:#aaa;font-size:13px}
 .dlg{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.4);display:grid;place-items:center;padding:16px}
@@ -299,7 +310,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 <div class="vw" id="vw" hidden>
 <div class="vtop"><button id="vclose">閉じる</button><span id="vnum"></span><button id="vprev" aria-label="前">‹</button><button id="vnext" aria-label="次">›</button></div>
 <div class="vs" id="vs"></div>
-<div class="vbot"><button id="vsave">この写真を保存</button><button id="vall">このポストの写真を全部保存</button><small>共有メニューの「画像を保存」で写真アプリに入ります。長押しでも保存できます</small></div>
+<div class="vbot"><button id="vsave">これを保存</button><button id="vall">このポストの写真・動画を全部保存</button><small>共有メニューの「画像を保存」「ビデオを保存」で写真アプリに入ります</small></div>
 </div>
 <div class="sheetbg" id="whBg" hidden><div class="sheet" role="dialog" aria-label="タブを選ぶ">
 <div class="sh"><button id="whNo" style="padding:0 8px;color:var(--sub)">キャンセル</button><h3>タブを選ぶ</h3><button class="pill blue" id="whOk" style="min-height:36px">決定</button></div>
@@ -356,8 +367,34 @@ async function prep(file){
   }catch{}
   return {blob:file,name:file.name||'photo.jpg'};
 }
-async function saveImage(file){const {blob,name}=await prep(file);const id=uid('i');await put('images',{id,blob,name,type:blob.type||'image/jpeg'});return {id,name}}
-async function dropImages(list){for(const x of list||[])try{await del('images',x.id)}catch{}}
+async function saveImage(file){
+  if((file.type||'').startsWith('video/')||/\.(mov|mp4|m4v|webm)$/i.test(file.name||'')){
+    const id=uid('v'),type=file.type||'video/quicktime',name=file.name||'video.mov';
+    await put('images',{id,blob:file,name,type});
+    let poster=null;const pb=await makePoster(file);
+    if(pb){poster=uid('i');await put('images',{id:poster,blob:pb,name:'poster.jpg',type:'image/jpeg'})}
+    return {id,name,poster};
+  }
+  const {blob,name}=await prep(file);const id=uid('i');await put('images',{id,blob,name,type:blob.type||'image/jpeg'});return {id,name};
+}
+// 動画の最初の場面を画像にする（タイムライン用）
+function makePoster(file){return new Promise(ok=>{
+  const v=document.createElement('video'),u=URL.createObjectURL(file);let done=false;
+  const end=b=>{if(done)return;done=true;URL.revokeObjectURL(u);v.removeAttribute('src');v.load();ok(b)};
+  setTimeout(()=>end(null),10000);
+  v.muted=true;v.playsInline=true;v.preload='auto';
+  v.onloadeddata=()=>{try{v.currentTime=Math.min(.1,(v.duration||1)/2)}catch{end(null)}};
+  v.onseeked=()=>{try{const m=1280,s=Math.min(1,m/Math.max(v.videoWidth,v.videoHeight));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(v.videoWidth*s));c.height=Math.max(1,Math.round(v.videoHeight*s));c.getContext('2d').drawImage(v,0,0,c.width,c.height);c.toBlob(b=>end(b),'image/jpeg',.8)}catch{end(null)}};
+  v.onerror=()=>end(null);v.src=u;
+})}
+async function dropImages(list){for(const x of list||[]){try{await del('images',x.id)}catch{}if(x.poster)try{await del('images',x.poster)}catch{}}}
+const isVid=x=>x.file?((x.file.type||'').startsWith('video/')||/\.(mov|mp4|m4v|webm)$/i.test(x.file.name||'')):((imgMeta[x.id]&&imgMeta[x.id].type||'').startsWith('video/'));
+const PLAY='<span class="play"><b>▶</b></span>';
+function thumb(x,lazy){
+  if(!isVid(x))return `<img${lazy?' loading="lazy"':''} src="${esc(src(x))}" alt="">`;
+  if(x.poster&&imgUrl[x.poster])return `<img${lazy?' loading="lazy"':''} src="${esc(imgUrl[x.poster])}" alt="">`+PLAY;
+  return `<video src="${esc(src(x))}#t=0.1" muted playsinline preload="metadata"></video>`+PLAY;
+}
 
 // ===== 文字数（Twitterと同じ数え方） =====
 const URL_RE=/https?:\/\/[^\s]+/g;
@@ -387,7 +424,7 @@ function renderAll(){
   $('bigAv').innerHTML=avHtml(a,'big');
   $('pName').innerHTML=esc(a.name)+' '+ic('lock','width:18px;height:18px');
   $('pHandle').textContent='@'+(a.handle||'');
-  $('pStat').innerHTML=`<b>${mine.length}</b> 件のポスト・<b>${mine.reduce((n,p)=>n+(p.images||[]).length,0)}</b> 枚の写真<br>投稿済み <b>${mine.filter(p=>p.postedAt).length}</b>・未投稿 <b>${mine.filter(p=>!p.postedAt).length}</b>`;
+  $('pStat').innerHTML=`<b>${mine.length}</b> 件のポスト・<b>${mine.reduce((n,p)=>n+(p.images||[]).length,0)}</b> 個の写真・動画<br>投稿済み <b>${mine.filter(p=>p.postedAt).length}</b>・未投稿 <b>${mine.filter(p=>!p.postedAt).length}</b>`;
   const srch=nav==='search';
   $('q').hidden=!srch;$('ttl').hidden=srch;$('profile').hidden=srch;
   $('ttlName').textContent=a.name;$('tsub').textContent=mine.length+' 件のポスト';
@@ -408,11 +445,11 @@ function tweet(p,a,{line,last}){
 <div class="bd">
 <div class="meta"><b>${esc(a.name)}</b><span>@${esc(a.handle)} · <time title="${full(p.createdAt)}">${ago(p.createdAt)}</time>${p.editedAt?' · 編集済み':''}</span></div>
 ${p.text?`<div class="txt">${linkify(p.text)}</div>`:''}
-${im.length?`<div class="gal">${im.map((x,i)=>`<button data-v="${i}"><img loading="lazy" src="${esc(src(x))}" alt="写真${i+1}">${im.length>1?`<span>${i+1}/${im.length}</span>`:''}</button>`).join('')}</div>`:''}
+${im.length?`<div class="gal">${im.map((x,i)=>`<button data-v="${i}" aria-label="${isVid(x)?'動画':'写真'}${i+1}">${thumb(x,1)}${im.length>1?`<span class="ct">${i+1}/${im.length}</span>`:''}</button>`).join('')}</div>`:''}
 <div class="acts">
 <button data-a="thread" title="このスレッドに続ける">${ic('reply')}</button>
 <button data-a="posted" class="done${p.postedAt?' on':''}" title="投稿済みにする" aria-pressed="${!!p.postedAt}">${ic('done')}${p.postedAt?'投稿済み':''}</button>
-<button data-a="all" title="写真を全部保存"${im.length?'':' disabled style="opacity:.35"'}>${ic('save')}${im.length?im.length:''}</button>
+<button data-a="all" title="写真・動画を全部保存"${im.length?'':' disabled style="opacity:.35"'}>${ic('save')}${im.length?im.length:''}</button>
 <button data-a="copy" title="文章をコピー">${ic('copy')}</button>
 <button data-a="menu" title="その他">${ic('dots')}</button>
 </div></div></article>`;
@@ -430,8 +467,8 @@ function renderThreads(mine,a,ct){
 }
 function renderMedia(mine){
   const all=[];[...mine].sort((a,b)=>b.createdAt-a.createdAt).forEach(p=>(p.images||[]).forEach((x,i)=>all.push([p,i,x])));
-  if(!all.length){$('tl').innerHTML=`<div class="empty"><b>写真はまだありません</b></div>`;return}
-  $('tl').innerHTML=`<div class="mgrid">${all.map(([p,i,x])=>`<button data-mp="${esc(p.id)}" data-mi="${i}"><img loading="lazy" src="${esc(src(x))}" alt=""></button>`).join('')}</div>`;
+  if(!all.length){$('tl').innerHTML=`<div class="empty"><b>写真・動画はまだありません</b></div>`;return}
+  $('tl').innerHTML=`<div class="mgrid">${all.map(([p,i,x])=>`<button data-mp="${esc(p.id)}" data-mi="${i}">${thumb(x,1)}</button>`).join('')}</div>`;
 }
 function renderSearch(mine){
   const q=$('q').value.trim().toLowerCase(),a=accOf(curAcc);
@@ -499,8 +536,8 @@ function drawSegs(){
 <div class="lc">${avHtml(a)}${k<segs.length-1?'<div class="ln"></div>':''}</div>
 <div class="sb">
 <textarea data-k="${k}" placeholder="${k?'続きを書く':'いまどうしてる？'}">${esc(s.text)}</textarea>
-<div class="thumbs">${s.items.map((it,i)=>`<div class="th"><img src="${esc(it.file?it.prev:src(it))}" alt=""><button class="x" data-x="${i}" aria-label="外す">✕</button>${i?`<button class="l" data-l="${i}" aria-label="前へ">←</button>`:''}<span class="n">${i+1}</span></div>`).join('')}</div>
-<div class="tools"><label title="写真">${ic('img')}<input type="file" accept="image/*" multiple data-f="${k}"></label><span class="pc">${s.items.length}/${MAX}</span>${segs.length>1?`<button class="rm" data-rm="${k}">このポストを外す</button>`:''}<span class="left" data-left="${k}"></span></div>
+<div class="thumbs">${s.items.map((it,i)=>`<div class="th">${it.file?(isVid(it)?`<video src="${esc(it.prev)}#t=0.1" muted playsinline preload="metadata"></video>${PLAY}`:`<img src="${esc(it.prev)}" alt="">`):thumb(it)}<button class="x" data-x="${i}" aria-label="外す">✕</button>${i?`<button class="l" data-l="${i}" aria-label="前へ">←</button>`:''}<span class="n">${i+1}</span></div>`).join('')}</div>
+<div class="tools"><label title="写真・動画">${ic('img')}<input type="file" accept="image/*,video/*" multiple data-f="${k}"></label><span class="pc">${s.items.length}/${MAX}</span>${segs.length>1?`<button class="rm" data-rm="${k}">このポストを外す</button>`:''}<span class="left" data-left="${k}"></span></div>
 </div></div>`).join('');
   segs.forEach((_,k)=>updLeft(k));
 }
@@ -515,7 +552,7 @@ $('segs').onchange=e=>{
   const s=segs[k],fs=[...e.target.files],room=MAX-s.items.length;e.target.value='';
   fs.slice(0,room).forEach(f=>s.items.push({file:f,prev:URL.createObjectURL(f)}));
   drawSegs();
-  if(fs.length>room)cmsg(`写真は1ポスト${MAX}枚までです（${fs.length-room}枚は追加しませんでした）`,true);
+  if(fs.length>room)cmsg(`写真・動画は1ポスト${MAX}個までです（${fs.length-room}個は追加しませんでした）`,true);
 };
 $('segs').onclick=e=>{
   const seg=e.target.closest('.seg');if(!seg)return;const s=segs[seg.dataset.k];
@@ -531,7 +568,7 @@ function cmsg(t,err){$('cMsg').textContent=t||'';$('cMsg').className='msg'+(err?
 $('cSend').onclick=async()=>{
   if(busy)return;busy=true;$('cSend').disabled=true;
   const nNew=segs.reduce((n,s)=>n+s.items.filter(i=>i.file).length,0);let up=0;
-  const store=async s=>{const out=[];for(const it of s.items){if(it.file){up++;cmsg(`写真を保存中… ${up}/${nNew}`);out.push(await saveImage(it.file))}else out.push({id:it.id,name:it.name||''})}return out};
+  const store=async s=>{const out=[];for(const it of s.items){if(it.file){up++;cmsg(`写真・動画を保存中… ${up}/${nNew}（動画は少し時間がかかります）`);out.push(await saveImage(it.file))}else out.push({id:it.id,name:it.name||'',poster:it.poster||null})}return out};
   try{
     if(cMode.edit){
       const p=cMode.edit,imgs=await store(segs[0]);
@@ -672,12 +709,12 @@ async function shareImages(p,idx,btn){
 // ===== 拡大表示 =====
 function openView(p,i){
   view={imgs:p.images,post:p};
-  $('vs').innerHTML=p.images.map((x,k)=>`<div><img src="${esc(src(x))}" alt="写真${k+1}"></div>`).join('');
+  $('vs').innerHTML=p.images.map((x,k)=>`<div>${isVid(x)?`<video src="${esc(src(x))}" controls playsinline preload="metadata"${x.poster&&imgUrl[x.poster]?` poster="${esc(imgUrl[x.poster])}"`:''}></video>`:`<img src="${esc(src(x))}" alt="写真${k+1}">`}</div>`).join('');
   $('vw').hidden=false;
   requestAnimationFrame(()=>{$('vs').scrollLeft=i*$('vs').clientWidth;vnum()});
 }
 const cur=()=>Math.round($('vs').scrollLeft/Math.max(1,$('vs').clientWidth));
-function vnum(){$('vnum').textContent=`${cur()+1} / ${view.imgs.length}`}
+function vnum(){const c=cur();$('vnum').textContent=`${c+1} / ${view.imgs.length}`;[...$('vs').children].forEach((d,k)=>{const v=d.querySelector('video');if(v&&k!==c&&!v.paused)v.pause()})}
 $('vs').onscroll=vnum;
 const go=d=>$('vs').scrollTo({left:(cur()+d)*$('vs').clientWidth,behavior:'smooth'});
 $('vprev').onclick=()=>go(-1);$('vnext').onclick=()=>go(1);

@@ -46,7 +46,14 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 .bk button{min-height:36px;padding:0 14px}
 </style>
 <details class="ver">
-<summary><b>第4版</b>（タップで更新内容）</summary>
+<summary><b>第5版</b>（タップで更新内容）</summary>
+<ul>
+<li>追加：自分で作れるタブ。「ポスト」「メディア」の右の「＋」で、イベントの感想用などのタブを1つのアカウントに何個でも作れます</li>
+<li>タブを開いた状態で右下の＋から書くと、そのタブに入ります（スレッドの続きも同じタブに入ります）</li>
+<li>タブの名前変更・削除（中のポストは「ポスト」タブに戻ります）、ポストの「…」から別のタブへ移動</li>
+<li>バックアップにタブも入るようになりました（第4版のバックアップもそのまま復元できます）</li>
+</ul>
+<p style="margin:4px 0 0">第4版：</p>
 <ul>
 <li>変更：GitHub Pages版に移行。ポストと写真はiPhoneの中に保存するので、Claudeの契約がなくても使えます</li>
 <li>追加：1日1回の自動バックアップ。その日はじめて開くとバックアップファイルを作り、上の青い帯の「保存」から「ファイル」に保存します（同じ名前で置き換えるので、前日の分は消えます）</li>
@@ -72,8 +79,14 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 .prof .hd{color:var(--sub)}
 .prof .st{color:var(--sub);font-size:14px;margin-top:6px}
 .prof .st b{color:var(--ink)}
-.tabs{display:flex;border-bottom:1px solid var(--line)}
-.tabs button{flex:1;font-weight:700;color:var(--sub);position:relative;min-height:52px}
+.tabs{display:flex;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs .add{flex:none;width:52px;color:var(--acc);font-size:22px;font-weight:400}
+.tbar{display:flex;gap:6px;align-items:center;padding:4px 16px;border-bottom:1px solid var(--line);font-size:14px;color:var(--sub)}
+.tbar span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tbar button{min-height:36px;padding:0 10px;border-radius:999px;color:var(--acc);font-weight:700}
+.tbar .red{color:var(--red)}
+.tabs button{flex:1 0 auto;padding:0 18px;white-space:nowrap;font-weight:700;color:var(--sub);position:relative;min-height:52px}
 .tabs button[aria-selected=true]{color:var(--ink)}
 .tabs button[aria-selected=true]::after{content:"";position:absolute;bottom:0;left:50%;translate:-50%;width:56px;height:4px;border-radius:2px;background:var(--acc)}
 </style>
@@ -86,10 +99,8 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 <div class="hd" id="pHandle"></div>
 <div class="st" id="pStat"></div>
 </div>
-<div class="tabs" role="tablist">
-<button role="tab" aria-selected="true" data-t="posts">ポスト</button>
-<button role="tab" aria-selected="false" data-t="media">メディア</button>
-</div>
+<div class="tabs" role="tablist" id="tabs"></div>
+<div class="tbar" id="tbar" hidden><span id="tbName"></span><button id="tbRen">名前を変える</button><button id="tbDel" class="red">タブを削除</button></div>
 </section>
 
 <style>
@@ -276,6 +287,8 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 <div class="vs" id="vs"></div>
 <div class="vbot"><button id="vsave">この写真を保存</button><button id="vall">このポストの写真を全部保存</button><small>共有メニューの「画像を保存」で写真アプリに入ります。長押しでも保存できます</small></div>
 </div>
+<div class="dlg" id="nameDlg" hidden><div><p id="nmTtl">タブの名前</p><input type="text" id="nmIn" maxlength="30" placeholder="例：〇〇イベントの感想" style="width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);margin-bottom:14px"><div class="row"><button id="nmOk" class="pill blue">決定</button><button id="nmNo" class="pill outline">キャンセル</button></div></div></div>
+<div class="sheetbg" id="mvBg" hidden><div class="sheet" role="dialog" aria-label="タブを移動"><div class="sh"><span style="width:40px"></span><h3>どのタブに移しますか？</h3><button class="ib" id="mvClose" aria-label="閉じる">✕</button></div><p style="color:var(--sub);font-size:14px;margin:4px 0">スレッドごと移動します</p><div id="mvList"></div></div></div>
 <div class="dlg" id="dlg" hidden><div><p id="dmsg"></p><div class="row"><button id="dyes" class="pill red">削除</button><button id="dno" class="pill outline">キャンセル</button></div></div></div>
 
 </div>
@@ -291,17 +304,17 @@ const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:v}catch{
 
 // ===== iPhone内の保存（IndexedDB） =====
 let idb=null;
-function openDB(){return new Promise((ok,ng)=>{const r=indexedDB.open('hitori-timeline',1);r.onupgradeneeded=()=>{const d=r.result;for(const s of ['posts','accounts','images'])if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'})};r.onsuccess=()=>ok(r.result);r.onerror=()=>ng(r.error)})}
+function openDB(){return new Promise((ok,ng)=>{const r=indexedDB.open('hitori-timeline',2);r.onupgradeneeded=()=>{const d=r.result;for(const s of ['posts','accounts','images','tabs'])if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'})};r.onsuccess=()=>ok(r.result);r.onerror=()=>ng(r.error)})}
 function tx(store,mode,fn){return new Promise((ok,ng)=>{const t=idb.transaction(store,mode),s=t.objectStore(store);let out;const r=fn(s);if(r)r.onsuccess=()=>{out=r.result};t.oncomplete=()=>ok(out);t.onerror=()=>ng(t.error);t.onabort=()=>ng(t.error||new Error('保存できませんでした（容量不足の可能性）'))})}
 const getAll=s=>tx(s,'readonly',st=>st.getAll());
 const put=(s,v)=>tx(s,'readwrite',st=>st.put(v));
 const del=(s,id)=>tx(s,'readwrite',st=>st.delete(id));
 const clear=s=>tx(s,'readwrite',st=>st.clear());
 
-let posts=[],accDocs=[],imgUrl={},imgMeta={},loaded=false;
+let posts=[],accDocs=[],tabsArr=[],imgUrl={},imgMeta={},loaded=false;
 async function load(){
-  const [p,a,im]=await Promise.all([getAll('posts'),getAll('accounts'),getAll('images')]);
-  posts=p;accDocs=a;
+  const [p,a,im,tb]=await Promise.all([getAll('posts'),getAll('accounts'),getAll('images'),getAll('tabs')]);
+  posts=p;accDocs=a;tabsArr=tb;
   const keep={};
   for(const x of im){keep[x.id]=1;imgMeta[x.id]=x;if(!imgUrl[x.id])imgUrl[x.id]=URL.createObjectURL(x.blob)}
   for(const k in imgUrl)if(!keep[k]){URL.revokeObjectURL(imgUrl[k]);delete imgUrl[k];delete imgMeta[k]}
@@ -336,7 +349,7 @@ const linkify=s=>esc(s).replace(/https?:\/\/[^\s<]+/g,u=>`<a href="${u}" target=
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
 
 // ===== アカウント =====
-let curAcc=ls.get('hitori-acc','main'),tab='posts',nav='home',expanded=new Set(),view={imgs:[],post:null};
+let curAcc=ls.get('hitori-acc','main'),tab=ls.get('hitori-tab','posts'),nav='home',expanded=new Set(),view={imgs:[],post:null};
 function accounts(){const list=[...accDocs].sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));if(!list.find(a=>a.id==='main'))list.unshift({id:'main',name:'自分',handle:'me',color:COLORS[0],createdAt:0});return list}
 const accOf=id=>accounts().find(a=>a.id===id)||accounts()[0];
 const pAcc=p=>p.accountId||'main';
@@ -358,11 +371,15 @@ function renderAll(){
   const srch=nav==='search';
   $('q').hidden=!srch;$('ttl').hidden=srch;$('profile').hidden=srch;
   $('ttlName').textContent=a.name;$('tsub').textContent=mine.length+' 件のポスト';
-  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
+  const myTabs=tabsOf(a.id),ct=curTab();
+  if(tab.startsWith('t:')&&!ct&&loaded)tab='posts';
+  $('tabs').innerHTML=[['posts','ポスト'],['media','メディア'],...myTabs.map(t=>['t:'+t.id,t.name])].map(([k,n])=>`<button role="tab" data-t="${esc(k)}" aria-selected="${k===tab}">${esc(n)}${k.startsWith('t:')?` <small style="color:var(--sub);font-weight:400">${mine.filter(p=>p.tabId===k.slice(2)).length}</small>`:''}</button>`).join('')+'<button class="add" id="addTab" aria-label="タブを追加">＋</button>';
+  const sel=$('tabs').querySelector('[aria-selected=true]');sel&&sel.scrollIntoView({block:'nearest',inline:'nearest'});
+  $('tbar').hidden=!(ct&&!srch);if(ct)$('tbName').textContent='タブ「'+ct.name+'」';
   if(!loaded)return;
   if(srch)return renderSearch(mine);
   if(tab==='media')return renderMedia(mine);
-  renderThreads(mine,a);
+  renderThreads(mine.filter(p=>(p.tabId||null)===(ct?ct.id:null)||(ct===null&&p.tabId&&!tabsArr.find(t=>t.id===p.tabId))),a,ct);
 }
 function tweet(p,a,{line,last}){
   const im=p.images||[];
@@ -381,9 +398,11 @@ ${im.length?`<div class="gal">${im.map((x,i)=>`<button data-v="${i}"><img loadin
 </div></div></article>`;
 }
 function threads(mine){const by={};for(const p of mine){const r=p.rootId||p.id;(by[r]=by[r]||[]).push(p)}return Object.values(by).map(t=>t.sort((a,b)=>a.createdAt-b.createdAt))}
-function renderThreads(mine,a){
+function tabsOf(acc){return tabsArr.filter(t=>t.accountId===acc).sort((x,y)=>x.createdAt-y.createdAt)}
+function curTab(){return tab.startsWith('t:')?tabsArr.find(t=>t.id===tab.slice(2)&&t.accountId===curAcc)||null:null}
+function renderThreads(mine,a,ct){
   const th=threads(mine).sort((x,y)=>y[0].createdAt-x[0].createdAt);
-  if(!th.length){$('tl').innerHTML=`<div class="empty"><b>まだポストがありません</b>右下の ＋ から最初のポストをどうぞ。</div>`;return}
+  if(!th.length){$('tl').innerHTML=`<div class="empty"><b>${ct?'このタブはまだ空です':'まだポストがありません'}</b>右下の ＋ から${ct?`「${esc(ct.name)}」に`:''}最初のポストをどうぞ。</div>`;return}
   $('tl').innerHTML=th.map(t=>{
     const r=t[0].rootId||t[0].id,open=expanded.has(r)||t.length<=3,show=open?t:t.slice(0,2);
     return show.map((p,i)=>tweet(p,a,{line:i<show.length-1||!open,last:open&&i===show.length-1})).join('')+(open?'':`<button class="more" data-more="${esc(r)}">このスレッドを表示（あと${t.length-2}件）</button>`);
@@ -419,11 +438,12 @@ $('tl').onclick=async e=>{
   if(t==='copy'){try{await navigator.clipboard.writeText(p.text||'');flash(b,'コピーしました')}catch{flash(b,'コピーできません')}}
   if(t==='menu'){
     closeMenu();menuEl=document.createElement('div');menuEl.className='menu';
-    menuEl.innerHTML=`<button data-m="edit">${ic('edit')}編集</button><button data-m="thread">${ic('thread')}スレッドに続ける</button><button data-m="del" class="red">${ic('trash')}削除</button>`;
+    menuEl.innerHTML=`<button data-m="edit">${ic('edit')}編集</button><button data-m="thread">${ic('thread')}スレッドに続ける</button><button data-m="move">${ic('copy')}別のタブへ移動</button><button data-m="del" class="red">${ic('trash')}削除</button>`;
     art.appendChild(menuEl);
     menuEl.onclick=ev=>{const k=ev.target.closest('[data-m]');if(!k)return;closeMenu();
       if(k.dataset.m==='edit')openCompose({edit:p});
       if(k.dataset.m==='thread')openCompose({replyTo:lastOf(p)});
+      if(k.dataset.m==='move')openMove(p);
       if(k.dataset.m==='del')delPost(p);};
   }
 };
@@ -445,7 +465,7 @@ let segs=[],cMode={},busy=false;
 function openCompose(mode={}){
   cMode=mode;const p=mode.edit;
   segs=[{text:p?p.text||'':'',items:p?(p.images||[]).map(x=>({...x})):[]}];
-  $('cTtl').textContent=p?'ポストを編集':mode.replyTo?'スレッドに続ける':'';
+  const ct=curTab();$('cTtl').textContent=p?'ポストを編集':mode.replyTo?'スレッドに続ける':ct?'「'+ct.name+'」に投稿':'';
   $('cSend').textContent=p?'保存':'ポストする';
   $('addSeg').hidden=!!p;
   const rt=mode.replyTo;$('cRep').hidden=!rt;
@@ -498,12 +518,12 @@ $('cSend').onclick=async()=>{
       await put('posts',{...p,text:segs[0].text,images:imgs,editedAt:Date.now()});
       await dropImages((p.images||[]).filter(x=>!imgs.find(y=>y.id===x.id)));
     }else{
-      const rt=cMode.replyTo,acc=rt?pAcc(rt):curAcc;
+      const rt=cMode.replyTo,acc=rt?pAcc(rt):curAcc,tabId=rt?(rt.tabId||null):(curTab()?curTab().id:null);
       let parent=rt?rt.id:null,root=rt?(rt.rootId||rt.id):null,t=Date.now();
       for(const s of segs){
         if(!s.text.trim()&&!s.items.length)continue;
         const imgs=await store(s),id=uid('p');
-        await put('posts',{id,text:s.text,images:imgs,accountId:acc,parentId:parent,rootId:root||id,createdAt:t++,editedAt:null,postedAt:null});
+        await put('posts',{id,text:s.text,images:imgs,accountId:acc,tabId,parentId:parent,rootId:root||id,createdAt:t++,editedAt:null,postedAt:null});
         root=root||id;parent=id;
       }
       if(rt)expanded.add(rt.rootId||rt.id);
@@ -562,6 +582,7 @@ $('edDel').onclick=()=>{
   ask(`「${ed.name}」を削除しますか？${mine.length?`このアカウントのポスト${mine.length}件と写真も消えます。`:''}`,async()=>{
     try{
       for(const p of mine){await del('posts',p.id);await dropImages(p.images)}
+      for(const t of tabsOf(id))await del('tabs',t.id);
       await del('accounts',id);if(ed.avatar)await dropImages([ed.avatar]);
       $('edBg').hidden=true;await load();setAcc(accounts().find(a=>a.id!==id).id);
     }catch(err){note('削除できませんでした')}
@@ -569,7 +590,29 @@ $('edDel').onclick=()=>{
 };
 
 // ===== タブ・ナビ =====
-document.querySelector('.tabs').onclick=e=>{const b=e.target.closest('[data-t]');if(b){tab=b.dataset.t;renderAll()}};
+$('tabs').onclick=e=>{
+  if(e.target.closest('#addTab')){askName('新しいタブの名前','',async n=>{const id=uid('t');await put('tabs',{id,accountId:curAcc,name:n,createdAt:Date.now()});tab='t:'+id;ls.set('hitori-tab',tab);await load()});return}
+  const b=e.target.closest('[data-t]');if(b){tab=b.dataset.t;ls.set('hitori-tab',tab);expanded.clear();renderAll()}};
+$('tbRen').onclick=()=>{const ct=curTab();if(ct)askName('タブの名前を変える',ct.name,async n=>{await put('tabs',{...ct,name:n});await load()})};
+$('tbDel').onclick=()=>{const ct=curTab();if(!ct)return;const n=posts.filter(p=>p.tabId===ct.id).length;
+  ask(`タブ「${ct.name}」を削除しますか？${n?`中のポスト${n}件は「ポスト」タブに戻ります。`:''}`,async()=>{
+    try{for(const p of posts.filter(p=>p.tabId===ct.id))await put('posts',{...p,tabId:null});await del('tabs',ct.id);tab='posts';ls.set('hitori-tab',tab);await load()}catch(err){note('削除できませんでした：'+err.message)}})};
+let nmCb=null;
+function askName(t,v,cb){$('nmTtl').textContent=t;$('nmIn').value=v;nmCb=cb;$('nameDlg').hidden=false;setTimeout(()=>$('nmIn').focus(),50)}
+$('nmNo').onclick=()=>{$('nameDlg').hidden=true};
+$('nmOk').onclick=async()=>{const n=$('nmIn').value.trim();if(!n){$('nmIn').focus();return}$('nameDlg').hidden=true;try{await nmCb(n)}catch(err){note('保存できませんでした：'+err.message)}};
+$('nmIn').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('nmOk').onclick()};
+let mvPost=null;
+function openMove(p){
+  mvPost=p;const acc=pAcc(p),curT=p.tabId||null;
+  $('mvList').innerHTML=[[null,'ポスト'],...tabsOf(acc).map(t=>[t.id,t.name])].map(([id,n])=>`<button class="acc" data-mv="${esc(id||'')}"><div><b>${esc(n)}</b></div>${(id||null)===curT?`<span class="ck">${ic('check')}</span>`:''}</button>`).join('')+'<p style="color:var(--sub);font-size:14px">新しいタブはタブの並びの「＋」から作れます</p>';
+  $('mvBg').hidden=false;
+}
+$('mvClose').onclick=()=>$('mvBg').hidden=true;
+$('mvBg').addEventListener('click',e=>{if(e.target===$('mvBg'))$('mvBg').hidden=true});
+$('mvList').onclick=async e=>{const b=e.target.closest('[data-mv]');if(!b||!mvPost)return;const to=b.dataset.mv||null,r=mvPost.rootId||mvPost.id;
+  $('mvBg').hidden=true;
+  try{for(const x of posts.filter(x=>(x.rootId||x.id)===r))await put('posts',{...x,tabId:to});await load()}catch(err){note('移動できませんでした：'+err.message)}};
 document.querySelector('.nav').onclick=e=>{const b=e.target.closest('[data-n]');if(!b)return;
   if(b.dataset.n==='acc'){openSwitcher();return}
   if(b.dataset.n==='set'){openSettings();return}
@@ -623,8 +666,8 @@ function tarHeader(name,size){
 }
 const pad=n=>new Uint8Array((512-n%512)%512);
 async function buildBackup(){
-  const [p,a,im]=await Promise.all([getAll('posts'),getAll('accounts'),getAll('images')]);
-  const meta={app:'hitori-timeline',version:4,savedAt:Date.now(),posts:p,accounts:a,images:im.map(x=>({id:x.id,name:x.name,type:x.type,file:'img/'+x.id}))};
+  const [p,a,im,tb]=await Promise.all([getAll('posts'),getAll('accounts'),getAll('images'),getAll('tabs')]);
+  const meta={app:'hitori-timeline',version:5,savedAt:Date.now(),posts:p,accounts:a,tabs:tb,images:im.map(x=>({id:x.id,name:x.name,type:x.type,file:'img/'+x.id}))};
   const js=enc.encode(JSON.stringify(meta));
   const parts=[tarHeader('data.json',js.length),js,pad(js.length)];
   for(const x of im){parts.push(tarHeader('img/'+x.id,x.blob.size),x.blob,pad(x.blob.size))}
@@ -663,10 +706,11 @@ async function restore(file){
     if(!t['data.json'])throw new Error('このアプリのバックアップファイルではありません');
     const meta=JSON.parse(await t['data.json'].text());
     if(meta.app!=='hitori-timeline')throw new Error('このアプリのバックアップファイルではありません');
-    await clear('posts');await clear('accounts');await clear('images');
+    await clear('posts');await clear('accounts');await clear('images');await clear('tabs');
     let k=0;
     for(const x of meta.images){k++;if(k%10===0)$('setMsg').textContent=`写真を戻しています… ${k}/${meta.images.length}`;const b=t[x.file];if(b)await put('images',{id:x.id,name:x.name,type:x.type,blob:new Blob([b],{type:x.type})})}
     for(const a of meta.accounts)await put('accounts',a);
+    for(const t of meta.tabs||[])await put('tabs',t);
     for(const p of meta.posts)await put('posts',p);
     await load();setAcc(accounts()[0].id);
     $('setMsg').textContent=`復元しました（ポスト${meta.posts.length}件・写真${meta.images.length}枚）`;

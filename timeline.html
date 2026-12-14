@@ -46,7 +46,12 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 .bk button{min-height:36px;padding:0 14px}
 </style>
 <details class="ver">
-<summary><b>第5版</b>（タップで更新内容）</summary>
+<summary><b>第6版</b>（タップで更新内容）</summary>
+<ul>
+<li>変更：自分で作ったタブが横に伸び続けないように、「ポスト」「メディア」の右の1つのボタンにまとめました。押すと、iPhoneの日付選びのようにくるくる回して選ぶ画面が出ます</li>
+<li>くるくるの画面の下の「＋ 新しいタブを作る」から、タブを増やせます</li>
+</ul>
+<p style="margin:4px 0 0">第5版：</p>
 <ul>
 <li>追加：自分で作れるタブ。「ポスト」「メディア」の右の「＋」で、イベントの感想用などのタブを1つのアカウントに何個でも作れます</li>
 <li>タブを開いた状態で右下の＋から書くと、そのタブに入ります（スレッドの続きも同じタブに入ります）</li>
@@ -79,9 +84,18 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 .prof .hd{color:var(--sub)}
 .prof .st{color:var(--sub);font-size:14px;margin-top:6px}
 .prof .st b{color:var(--ink)}
-.tabs{display:flex;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
-.tabs::-webkit-scrollbar{display:none}
-.tabs .add{flex:none;width:52px;color:var(--acc);font-size:22px;font-weight:400}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs .pick{display:flex;align-items:center;justify-content:center;gap:4px;max-width:46%}
+.tabs .pick span{overflow:hidden;text-overflow:ellipsis}
+.wh{position:relative;height:220px;margin:6px 0;overflow:hidden}
+.wh ul{list-style:none;margin:0;padding:88px 0;height:100%;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;-webkit-mask-image:linear-gradient(transparent,#000 35%,#000 65%,transparent);mask-image:linear-gradient(transparent,#000 35%,#000 65%,transparent)}
+.wh ul::-webkit-scrollbar{display:none}
+.wh li{height:44px;line-height:44px;text-align:center;scroll-snap-align:center;font-size:20px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 20px;cursor:pointer}
+.wh li.on{color:var(--ink);font-weight:600}
+.wh li small{font-size:14px;margin-left:6px;color:var(--sub);font-weight:400}
+.wh::before{content:"";position:absolute;left:0;right:0;top:88px;height:44px;border-block:1px solid var(--line);background:var(--hov);border-radius:10px;pointer-events:none}
+.whe{color:var(--sub);text-align:center;padding:40px 0}
+.newtab{width:100%;color:var(--acc);font-weight:700;background:var(--card);border-radius:999px;min-height:50px}
 .tbar{display:flex;gap:6px;align-items:center;padding:4px 16px;border-bottom:1px solid var(--line);font-size:14px;color:var(--sub)}
 .tbar span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tbar button{min-height:36px;padding:0 10px;border-radius:999px;color:var(--acc);font-weight:700}
@@ -287,6 +301,12 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 <div class="vs" id="vs"></div>
 <div class="vbot"><button id="vsave">この写真を保存</button><button id="vall">このポストの写真を全部保存</button><small>共有メニューの「画像を保存」で写真アプリに入ります。長押しでも保存できます</small></div>
 </div>
+<div class="sheetbg" id="whBg" hidden><div class="sheet" role="dialog" aria-label="タブを選ぶ">
+<div class="sh"><button id="whNo" style="padding:0 8px;color:var(--sub)">キャンセル</button><h3>タブを選ぶ</h3><button class="pill blue" id="whOk" style="min-height:36px">決定</button></div>
+<div class="wh" id="wh"><ul id="whList"></ul></div>
+<div class="whe" id="whEmpty" hidden>まだタブがありません</div>
+<button class="newtab" id="whNew">＋ 新しいタブを作る</button>
+</div></div>
 <div class="dlg" id="nameDlg" hidden><div><p id="nmTtl">タブの名前</p><input type="text" id="nmIn" maxlength="30" placeholder="例：〇〇イベントの感想" style="width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);margin-bottom:14px"><div class="row"><button id="nmOk" class="pill blue">決定</button><button id="nmNo" class="pill outline">キャンセル</button></div></div></div>
 <div class="sheetbg" id="mvBg" hidden><div class="sheet" role="dialog" aria-label="タブを移動"><div class="sh"><span style="width:40px"></span><h3>どのタブに移しますか？</h3><button class="ib" id="mvClose" aria-label="閉じる">✕</button></div><p style="color:var(--sub);font-size:14px;margin:4px 0">スレッドごと移動します</p><div id="mvList"></div></div></div>
 <div class="dlg" id="dlg" hidden><div><p id="dmsg"></p><div class="row"><button id="dyes" class="pill red">削除</button><button id="dno" class="pill outline">キャンセル</button></div></div></div>
@@ -373,8 +393,8 @@ function renderAll(){
   $('ttlName').textContent=a.name;$('tsub').textContent=mine.length+' 件のポスト';
   const myTabs=tabsOf(a.id),ct=curTab();
   if(tab.startsWith('t:')&&!ct&&loaded)tab='posts';
-  $('tabs').innerHTML=[['posts','ポスト'],['media','メディア'],...myTabs.map(t=>['t:'+t.id,t.name])].map(([k,n])=>`<button role="tab" data-t="${esc(k)}" aria-selected="${k===tab}">${esc(n)}${k.startsWith('t:')?` <small style="color:var(--sub);font-weight:400">${mine.filter(p=>p.tabId===k.slice(2)).length}</small>`:''}</button>`).join('')+'<button class="add" id="addTab" aria-label="タブを追加">＋</button>';
-  const sel=$('tabs').querySelector('[aria-selected=true]');sel&&sel.scrollIntoView({block:'nearest',inline:'nearest'});
+  $('tabs').innerHTML=[['posts','ポスト'],['media','メディア']].map(([k,n])=>`<button role="tab" data-t="${k}" aria-selected="${k===tab}">${n}</button>`).join('')
+    +`<button role="tab" class="pick" id="pickTab" aria-selected="${!!ct}" aria-haspopup="dialog"><span>${ct?esc(ct.name):'タブ'+(myTabs.length?`（${myTabs.length}）`:'')}</span><svg class="i" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M6 9l6 6 6-6"/></svg></button>`;
   $('tbar').hidden=!(ct&&!srch);if(ct)$('tbName').textContent='タブ「'+ct.name+'」';
   if(!loaded)return;
   if(srch)return renderSearch(mine);
@@ -591,12 +611,32 @@ $('edDel').onclick=()=>{
 
 // ===== タブ・ナビ =====
 $('tabs').onclick=e=>{
-  if(e.target.closest('#addTab')){askName('新しいタブの名前','',async n=>{const id=uid('t');await put('tabs',{id,accountId:curAcc,name:n,createdAt:Date.now()});tab='t:'+id;ls.set('hitori-tab',tab);await load()});return}
+  if(e.target.closest('#pickTab')){openWheel();return}
   const b=e.target.closest('[data-t]');if(b){tab=b.dataset.t;ls.set('hitori-tab',tab);expanded.clear();renderAll()}};
 $('tbRen').onclick=()=>{const ct=curTab();if(ct)askName('タブの名前を変える',ct.name,async n=>{await put('tabs',{...ct,name:n});await load()})};
 $('tbDel').onclick=()=>{const ct=curTab();if(!ct)return;const n=posts.filter(p=>p.tabId===ct.id).length;
   ask(`タブ「${ct.name}」を削除しますか？${n?`中のポスト${n}件は「ポスト」タブに戻ります。`:''}`,async()=>{
     try{for(const p of posts.filter(p=>p.tabId===ct.id))await put('posts',{...p,tabId:null});await del('tabs',ct.id);tab='posts';ls.set('hitori-tab',tab);await load()}catch(err){note('削除できませんでした：'+err.message)}})};
+// くるくる選ぶ画面（ドラムロール）
+let whTabs=[];
+const whIdx=()=>Math.max(0,Math.min(whTabs.length-1,Math.round($('whList').scrollTop/44)));
+function whMark(){const i=whIdx();[...$('whList').children].forEach((li,k)=>li.classList.toggle('on',k===i))}
+function openWheel(){
+  whTabs=tabsOf(curAcc);const ct=curTab(),mine=posts.filter(p=>pAcc(p)===curAcc);
+  $('whList').innerHTML=whTabs.map((t,k)=>`<li data-k="${k}">${esc(t.name)}<small>${mine.filter(p=>p.tabId===t.id).length}</small></li>`).join('');
+  $('wh').hidden=!whTabs.length;$('whEmpty').hidden=!!whTabs.length;$('whOk').disabled=!whTabs.length;
+  $('whBg').hidden=false;
+  const i=ct?Math.max(0,whTabs.findIndex(t=>t.id===ct.id)):0;
+  requestAnimationFrame(()=>{$('whList').scrollTop=i*44;whMark()});
+}
+function pickTab(t){tab='t:'+t.id;ls.set('hitori-tab',tab);expanded.clear();$('whBg').hidden=true;renderAll()}
+let whT=null;
+$('whList').onscroll=()=>{whMark();clearTimeout(whT);whT=setTimeout(whMark,120)};
+$('whList').onclick=e=>{const li=e.target.closest('li');if(!li)return;const k=+li.dataset.k;if(k===whIdx())pickTab(whTabs[k]);else $('whList').scrollTo({top:k*44,behavior:'smooth'})};
+$('whOk').onclick=()=>{if(whTabs.length)pickTab(whTabs[whIdx()])};
+$('whNo').onclick=()=>$('whBg').hidden=true;
+$('whBg').addEventListener('click',e=>{if(e.target===$('whBg'))$('whBg').hidden=true});
+$('whNew').onclick=()=>{$('whBg').hidden=true;askName('新しいタブの名前','',async n=>{const id=uid('t');await put('tabs',{id,accountId:curAcc,name:n,createdAt:Date.now()});tab='t:'+id;ls.set('hitori-tab',tab);await load()})};
 let nmCb=null;
 function askName(t,v,cb){$('nmTtl').textContent=t;$('nmIn').value=v;nmCb=cb;$('nameDlg').hidden=false;setTimeout(()=>$('nmIn').focus(),50)}
 $('nmNo').onclick=()=>{$('nameDlg').hidden=true};
@@ -605,7 +645,7 @@ $('nmIn').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('nmOk').onclick()};
 let mvPost=null;
 function openMove(p){
   mvPost=p;const acc=pAcc(p),curT=p.tabId||null;
-  $('mvList').innerHTML=[[null,'ポスト'],...tabsOf(acc).map(t=>[t.id,t.name])].map(([id,n])=>`<button class="acc" data-mv="${esc(id||'')}"><div><b>${esc(n)}</b></div>${(id||null)===curT?`<span class="ck">${ic('check')}</span>`:''}</button>`).join('')+'<p style="color:var(--sub);font-size:14px">新しいタブはタブの並びの「＋」から作れます</p>';
+  $('mvList').innerHTML=[[null,'ポスト'],...tabsOf(acc).map(t=>[t.id,t.name])].map(([id,n])=>`<button class="acc" data-mv="${esc(id||'')}"><div><b>${esc(n)}</b></div>${(id||null)===curT?`<span class="ck">${ic('check')}</span>`:''}</button>`).join('')+'<p style="color:var(--sub);font-size:14px">新しいタブは「タブ」ボタンの「＋ 新しいタブを作る」から作れます</p>';
   $('mvBg').hidden=false;
 }
 $('mvClose').onclick=()=>$('mvBg').hidden=true;

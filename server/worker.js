@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第109版（2026-12-13 19:00:00 更新・ストーリーの途中で、これから起こる出来事を足す・書き直す）';
+const VERSION = '第110版（2026-12-15 14:30:00 更新・グループ通話の🎬 指示（全体とキャラごと）・［勝手に話す］で話が噛み合うように）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -924,6 +924,7 @@ async function route(key, url, body, env, ctx, req) {
       gcallCut(cl, body.heard);
       callVideoIn(cl, body); // ビデオ通話（第83版・表だけ）
       if (callIllustIn(cl, body)) { await putCall(env, cl); return json({ lines: [], mode: gamePublic(cl) }); } // 第105版：挿絵モード
+      if (directsIn(cl, body)) { await putCall(env, cl); return json({ lines: [], directs: cl.directs || null }); } // 第110版：🎬 指示（返事は作らない）
       const sc = callModeIn(cl, body) || await callStudyGo(env, cl, body) || callSceneIn(cl, body); // ［📝状況］（第81版）・［🎲 遊ぶ］・勉強会（第91版）・教材の章（第103版）
       const ph = sc ? null : callPhotoIn(cl, body); // 写真（第83版）
       const text = sc || (ph && !ph.album) ? '' : String(body.text || '').trim().slice(0, 2000); // 第97版：アルバムの写真には、ひとこと添えられる
@@ -2859,7 +2860,7 @@ async function getCall(env, id) {
 }
 const putCall = (env, cl) => kvSet(env, 'call:' + cl.id, cl);
 const delCall = (env, id) => env.DB.prepare('DELETE FROM kv WHERE k IN (?,?)').bind('call:' + id, 'gramble:' + id).run(); // gramble：しゃべり続ける子のひとり話（第81版）
-const callPublic = (cl) => ({ id: cl.id, charId: cl.charId, ...(cl.group ? { group: cl.group, invited: cl.invited || [] } : {}), ...(cl.morning ? { morning: true, ...(cl.nokeep ? { nokeep: true } : {}), ...(cl.test ? { test: true } : {}) } : {}), ...(cl.ura && !cl.group ? { ura: true } : {}), ...(cl.test && !cl.group && !cl.morning ? { test: true, nokeep: !!cl.nokeep, testInfo: cl.testInfo || null } : {}), ...(cl.remind ? { remind: cl.remind.map((x) => ({ at: x.at, what: x.what })), ...(cl.nokeep ? { nokeep: true } : {}) } : {}), ...(cl.scene ? { scene: cl.scene } : {}), ...(cl.study ? { study: cl.study } : {}), ...(cl.game ? { game: cl.game, ...(cl.gameInfo ? { gameInfo: cl.gameInfo } : {}) } : {}), ...(callRamblers(cl).length ? { ramblers: callRamblers(cl) } : {}), ...(cl.story ? { story: storyPublic(cl) } : {}), members: cl.members, dir: cl.dir, status: cl.status, created: cl.created, ringAt: cl.ringAt || 0, answeredAt: cl.answeredAt || 0, ringUntil: cl.ringAt ? cl.ringAt + CALL_RING_MS + CALL_GRACE_MS : 0 });
+const callPublic = (cl) => ({ id: cl.id, charId: cl.charId, ...(cl.group ? { group: cl.group, invited: cl.invited || [] } : {}), ...(cl.morning ? { morning: true, ...(cl.nokeep ? { nokeep: true } : {}), ...(cl.test ? { test: true } : {}) } : {}), ...(cl.ura && !cl.group ? { ura: true } : {}), ...(cl.test && !cl.group && !cl.morning ? { test: true, nokeep: !!cl.nokeep, testInfo: cl.testInfo || null } : {}), ...(cl.remind ? { remind: cl.remind.map((x) => ({ at: x.at, what: x.what })), ...(cl.nokeep ? { nokeep: true } : {}) } : {}), ...(cl.scene ? { scene: cl.scene } : {}), ...(cl.study ? { study: cl.study } : {}), ...(cl.game ? { game: cl.game, ...(cl.gameInfo ? { gameInfo: cl.gameInfo } : {}) } : {}), ...(callRamblers(cl).length ? { ramblers: callRamblers(cl) } : {}), ...(cl.story ? { story: storyPublic(cl) } : {}), ...(cl.directs ? { directs: cl.directs } : {}), members: cl.members, dir: cl.dir, status: cl.status, created: cl.created, ringAt: cl.ringAt || 0, answeredAt: cl.answeredAt || 0, ringUntil: cl.ringAt ? cl.ringAt + CALL_RING_MS + CALL_GRACE_MS : 0 });
 // アプリが「今は通話していない」と言ったときに、残っている通話（画面が固まった・アプリを閉じたなどで切れなかったもの）を片付ける。
 // 話していた通話は、ふつうに切ったときと同じく記録とまとめを残す（第54版）
 async function clearStaleCalls(env) {
@@ -4010,7 +4011,7 @@ ${fmtTime(now)}。ユーザーがみんなにかけたグループ通話。通�
 ${el >= 90 * MIN ? '- かなり長く話している。疲れや眠気を自然ににじませてもよい。\n' : ''}${DIR_RULE}- ユーザーの行動・発言・気持ちを勝手に決めない。
 - 自分たちがAIであることには触れない。
 - キャラクターが未成年の設定である場合、性的な内容は一切話さない。
-${cl.transcript.some((m) => !m.old) ? '' : cl.from ? `\n# 今回\n前回（${fmtTime(cl.fromAt || now)}）のグループ通話の続き。上の会話は、前回の最後のほう（もう話し終えたこと）。いま、またみんなが通話に入ったところ。前回の流れを覚えていて、「さっきの続きだけど」など自然に再開する。前回のセリフをそのままくり返さない。\n` : `\n# 今回\nいま、みんなが通話に入ったところ。「もしもし」など、通話に入ったときの言葉から。最初にだれが話すかは、性格と関係から自然に決める。\n`}${modeRule(cl, true)}${cont === 'auto' && cl.transcript.some((m) => !m.old) ? '\n# 今回\nユーザーは「みんなで話していて」と、聞き役にまわっている。キャラどうしで、どんどん会話を続ける（話題を広げる・掘り下げる・ときどき新しい話題に移る・掛け合う。同じことのくり返しにしない）。ユーザーの返事を待たない。ときどき（数回に1回くらい）ユーザーに話題を振ってもよい。振ったときだけ wait_user を true にする。\n' : cont && cl.transcript.some((m) => !m.old) ? '\n# 今回\nユーザーは黙って聞いている。キャラどうしで自然に会話を続ける（ユーザーに話を振ってもよい）。\n' : ''}${sceneRule(cl)}
+${cl.transcript.some((m) => !m.old) ? '' : cl.from ? `\n# 今回\n前回（${fmtTime(cl.fromAt || now)}）のグループ通話の続き。上の会話は、前回の最後のほう（もう話し終えたこと）。いま、またみんなが通話に入ったところ。前回の流れを覚えていて、「さっきの続きだけど」など自然に再開する。前回のセリフをそのままくり返さない。\n` : `\n# 今回\nいま、みんなが通話に入ったところ。「もしもし」など、通話に入ったときの言葉から。最初にだれが話すかは、性格と関係から自然に決める。\n`}${modeRule(cl, true)}${cont === 'auto' && cl.transcript.some((m) => !m.old) ? AUTO_RULE : cont && cl.transcript.some((m) => !m.old) ? '\n# 今回\nユーザーは黙って聞いている。キャラどうしで自然に会話を続ける（ユーザーに話を振ってもよい）。\n' : ''}${sceneRule(cl)}
 出力は {"lines": [{"speaker": "名前", "text": "セリフ"}], "wait_user": false} の形のJSONのみ。`;
 }
 // 裏のグループ通話（第59版）：グループトーク（同じ場所にいる物語）の最近の流れ
@@ -4057,7 +4058,7 @@ ${fmtTime(now)}。ユーザーがみんなにかけたグループ通話。通�
 ${el >= 90 * MIN ? '- かなり長く話している。疲れや眠気を自然ににじませてもよい。\n' : ''}${DIR_RULE}- ユーザーの行動・発言・気持ちを勝手に決めない。
 - 自分たちがAIであることには触れない。
 - 登場人物が未成年の設定である場合、性的な内容は一切話さない。
-${fresh ? '' : cl.from ? `\n# 今回\n前回（${fmtTime(cl.fromAt || now)}）のグループ通話の続き。上の会話は、前回の最後のほう（もう話し終えたこと）。いま、またみんなが通話に入ったところ。前回の流れを覚えていて、自然に再開する。前回のセリフをそのままくり返さない。\n` : `\n# 今回\nいま、みんなが通話に入ったところ。通話に入ったときの言葉から。最初にだれが話すかは、性格と関係から自然に決める。\n`}${modeRule(cl, true)}${cont === 'auto' && fresh ? '\n# 今回\nユーザーは「みんなで話していて」と、聞き役にまわっている。キャラどうしで、どんどん会話を続ける（話題を広げる・掘り下げる・ときどき新しい話題に移る・掛け合う。同じことのくり返しにしない）。ユーザーの返事を待たない。ときどき（数回に1回くらい）ユーザーに話題を振ってもよい。振ったときだけ wait_user を true にする。\n' : cont && fresh ? '\n# 今回\nユーザーは黙って聞いている。キャラどうしで自然に会話を続ける（ユーザーに話を振ってもよい）。\n' : ''}${sceneRule(cl)}
+${fresh ? '' : cl.from ? `\n# 今回\n前回（${fmtTime(cl.fromAt || now)}）のグループ通話の続き。上の会話は、前回の最後のほう（もう話し終えたこと）。いま、またみんなが通話に入ったところ。前回の流れを覚えていて、自然に再開する。前回のセリフをそのままくり返さない。\n` : `\n# 今回\nいま、みんなが通話に入ったところ。通話に入ったときの言葉から。最初にだれが話すかは、性格と関係から自然に決める。\n`}${modeRule(cl, true)}${cont === 'auto' && fresh ? AUTO_RULE : cont && fresh ? '\n# 今回\nユーザーは黙って聞いている。キャラどうしで自然に会話を続ける（ユーザーに話を振ってもよい）。\n' : ''}${sceneRule(cl)}
 出力は {"lines": [{"speaker": "名前", "text": "セリフ"}], "wait_user": false} の形のJSONのみ。`;
 }
 async function gcallReply(env, cl, g, cont = false, check = '', photo = null) {
@@ -4100,7 +4101,7 @@ ${activityText(state, now, c.id)}${mem ? `\n### ${c.name}が覚えているユ�
   const fr = Object.keys(faces).length ? `- ビデオ通話でみんなの顔が見えているので、各セリフの text の先頭に、そのときの表情を《表情名》の形で1つ付ける（例：《通常》もしもし）。《》は言葉には含めない（読み上げない）。表情名は、その子の次の中から、セリフの気持ちに一番合うものを選ぶ：\n${ms.filter((c) => faces[c.id]).map((c) => `  - ${gcName(c, g)}：${faceList(faces[c.id])}`).join('\n')}\n` : '';
   const base = rbs.length ? GCALL_RAMBLE_SCHEMA : GCALL_SCHEMA;
   const sch = gameSchema(g.ura ? photoSchema(base, photo) : videoSchema(base, !!photo), cl);
-  const r = await callAIObj(env, g.ura ? 'ura' : 'omote', wb + sys + (rbs.length ? rambleRules(g, rbs, rlog) : '') + videoRule(cl, photo, fr) + storyRule(cl, ms, g) + (cl.story ? storyIdle(check) : sleepRules(cl, check, true)), turns, check ? sch : studySchema(storySchema(sch, cl), cl, check), 'group_call_reply');
+  const r = await callAIObj(env, g.ura ? 'ura' : 'omote', wb + sys + (rbs.length ? rambleRules(g, rbs, rlog) : '') + videoRule(cl, photo, fr) + storyRule(cl, ms, g) + directsRule(cl, ms, g) + (cl.story ? storyIdle(check) : sleepRules(cl, check, true)), turns, check ? sch : studySchema(storySchema(sch, cl), cl, check), 'group_call_reply');
   let lines = [];
   for (const x of (r && Array.isArray(r.lines) ? r.lines : [])) {
     const c = findSpeaker(ms, x && x.speaker);
@@ -4152,6 +4153,31 @@ async function rambleSave(env, id, rlog, add) {
 const rambleClean = (a) => (Array.isArray(a) ? a : []).map((t) => String(t || '').replace(/^\s*[＊*].*$/gm, '').replace(/^「([\s\S]*)」$/, '$1').replace(/[（(][^）)]*[）)]/g, '').trim()).filter(Boolean).slice(0, 8).map((t) => t.slice(0, 300));
 const rambleTopicOf = (g, id) => (groupRamblers(g).find((x) => x.id === id) || {}).topic || '';
 function rambleWhat(g, c) { const nm = gcName(c, g), tp = rambleTopicOf(g, c.id); return tp ? `話す内容：${tp}` : `話す内容は、${nm}の性格・好きなこと・癖らしいもの（キャラクター設定から、${nm}らしい話を選ぶ）`; }
+// 第110版：［勝手に話す］で「全員の話が噛み合わない」（ユーザーの報告）→ ひとつの話題をみんなで続ける・前の人の言葉に必ず反応する、を強くした
+const AUTO_RULE = `
+# 今回（［勝手に話す］）
+ユーザーは「みんなで話していて」と、聞き役にまわっている。キャラどうしで会話を続ける。ユーザーの返事を待たない。
+- **みんなで、ひとつの話題を続ける。** それぞれが別々の話を始めない。話すときは、必ず直前の人の言葉を受けてから（相づち・答え・質問・ツッコミ・自分の場合の話など）、少しだけ話を進める。直前の人の言葉を無視して、自分の話をしない。
+- 話題の中身（だれが何を言ったか・決まったこと・出てきた名前や数字）を、全員が覚えていて、食いちがわないようにする。さっき言ったことと逆のことを言わない。
+- 同じことのくり返しにしない。ひとつの話題がひと区切りついたら（何回かやり取りして、盛り上がりが落ち着いたら）、だれか1人が「そういえば」など自然なつなぎで、次の話題を切り出す。いきなり無関係な話に飛ばない。
+- ときどき（数回に1回くらい）ユーザーに話題を振ってもよい。振ったときだけ wait_user を true にする。
+`;
+// 第110版：通話中にユーザーが書く「それぞれへの指示」（🎬 指示）。全体（今の話題・流れ）と、キャラごと（その子がすること）
+function directsIn(cl, body) {
+  if (!body.directs || typeof body.directs !== 'object' || body.photo) return false;
+  const t = (v) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 300), d = body.directs, chars = {};
+  for (const [k, v] of Object.entries(d.chars && typeof d.chars === 'object' ? d.chars : {})) { const x = t(v); if (x && cl.members.includes(k)) chars[k] = x; }
+  const all = t(d.all);
+  cl.directs = all || Object.keys(chars).length ? { all, chars } : undefined;
+  return true;
+}
+function directsRule(cl, ms, g) {
+  const d = cl.directs; if (!d) return '';
+  const each = ms.filter((c) => d.chars[c.id]).map((c) => `- ${gcName(c, g)}：${d.chars[c.id]}`).join('\n');
+  return `
+# ユーザーからの指示（通話中に書いたもの。ここは最優先で守る）
+${d.all ? `## 全体（話題・流れ）\n${d.all}\n` : ''}${each ? `## それぞれがすること\n${each}\n- 指示のある子は、その指示に沿って話したりふるまったりする（ただし口調・性格はそのまま）。指示どうしがつながるように、みんなで同じ流れの中で話す（指示を口に出して読み上げない）。\n` : ''}`;
+}
 function rambleRules(g, rbs, rlog) {
   const nms = rbs.map((c) => gcName(c, g)), all = nms.join('・'), many = rbs.length > 1;
   return `

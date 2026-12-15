@@ -1208,7 +1208,7 @@ body.ura #list.tlMode{background:#efe9f0}
   <div id="cvMode" hidden title="押すと、やめられます"></div>
   <div id="cvSub"></div>
   <div id="cvInput" hidden>
-    <div class="cvModes"><button id="cvModeText">⌨ 文字</button><button id="cvModeMic">🎤 声</button><button id="cvHfBtn">🎧 オート OFF</button><button id="cvSceneBtn">📝 状況</button><button id="cvGameBtn">🎲 遊ぶ</button><button id="cvRmbBtn" hidden>🗣 しゃべり続ける</button><button id="cvAlbumBtn" hidden>🖼 写真</button><button id="cvIllBtn" hidden>🎨 挿絵 OFF</button><input type="file" id="cvAlbumIn" accept="image/*" hidden><button id="cvCamBtn" hidden>📹 カメラ OFF</button><button id="cvAuto" hidden>💬 勝手に話す</button></div>
+    <div class="cvModes"><button id="cvModeText">⌨ 文字</button><button id="cvModeMic">🎤 声</button><button id="cvHfBtn">🎧 オート OFF</button><button id="cvSceneBtn">📝 状況</button><button id="cvGameBtn">🎲 遊ぶ</button><button id="cvRmbBtn" hidden>🗣 しゃべり続ける</button><button id="cvAlbumBtn" hidden>🖼 写真</button><button id="cvIllBtn" hidden>🎨 挿絵 OFF</button><input type="file" id="cvAlbumIn" accept="image/*" hidden><button id="cvCamBtn" hidden>📹 カメラ OFF</button><button id="cvAuto" hidden>💬 勝手に話す</button><button id="cvDirBtn" hidden>🎬 指示</button></div>
     <div id="cvSceneRow" hidden><textarea id="cvSceneText" maxlength="400" placeholder="今の状況（例：急に雨が降ってきた／二人とも布団の中）。通話が終わるまでずっと効きます"></textarea><div class="cvSceneBtns"><button id="cvSceneX">閉じる</button><button id="cvSceneClear">消す</button><button id="cvSceneSend">決める</button></div></div>
     <div id="cvTextRow"><input type="text" id="cvText" placeholder="話しかける" autocomplete="off"><button id="cvSend">送る</button></div>
     <div id="cvMicRow" hidden><button id="cvMic">🎤 話す</button><button id="cvMicX" class="off">✕ やめる</button><div id="cvHeard"></div></div>
@@ -1225,7 +1225,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第109版（2026-12-13 19:00:00 更新・ストーリーの途中で、これから起こる出来事を足す・書き直す）' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第110版（2026-12-15 14:30:00 更新・グループ通話の🎬 指示（全体とキャラごと）・［勝手に話す］で話が噛み合うように）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -3956,7 +3956,7 @@ function closeCallScreen() {
   CALL.cur = null; CALL.vm = null;
   RMB.p = {}; // 第81版
   $('cvSceneRow').hidden = true; $('cvScene').hidden = true; $('cvSceneBtn').classList.remove('on'); $('cvMode').hidden = true; $('cvGameBtn').classList.remove('on');
-  $('callView').className = ''; $('cvMembers').innerHTML = ''; $('cvAuto').hidden = true;
+  $('callView').className = ''; $('cvMembers').innerHTML = ''; $('cvAuto').hidden = true; $('cvDirBtn').hidden = true;
 }
 function startClock(from) { clearInterval(CALL.clock); const f = () => { $('cvTime').textContent = fmtClock(Date.now() - from); }; f(); CALL.clock = setInterval(f, 500); }
 function toggleMute() {
@@ -5241,7 +5241,7 @@ function gcScreen(g, mode) {
   callScreen({ id: g.id, name: g.name }, mode);
   $('callView').classList.add('grp');
   $('cvMembers').innerHTML = gcMembersHTML(CALL.cur); volMark();
-  $('cvAuto').hidden = mode !== 'active'; syncAutoBtn(); syncRmbBtn();
+  $('cvAuto').hidden = mode !== 'active'; $('cvDirBtn').hidden = mode !== 'active'; syncAutoBtn(); syncRmbBtn(); syncDirBtn();
 }
 function gcSub(id, text) {
   if (id === 'me' && String(text).startsWith(SCENE_PFX)) { subLine('scene', '📝 状況：' + String(text).slice(SCENE_PFX.length)); return; }
@@ -5310,7 +5310,7 @@ async function gcDial(g, test, r, warm, gpuT0, cancel) {
 }
 function beginGroupActive(g, d) {
   const cur = CALL.cur; if (!cur) return;
-  Object.assign(cur, { id: d.call.id, answeredAt: Date.now(), members: d.call.members, ramblers: d.call.ramblers || [], ...(d.call.story ? { story: d.call.story } : {}) });
+  Object.assign(cur, { id: d.call.id, answeredAt: Date.now(), members: d.call.members, ramblers: d.call.ramblers || [], ...(d.call.story ? { story: d.call.story } : {}), directs: d.call.directs || null });
   RMB.p = {}; rambleAdd(cur, d.ramble); syncRmbBtn(); // しゃべり続ける子（第81版・第82版で何人でも）
   gcScreen(g, 'active'); setStat('通話中'); startClock(cur.answeredAt);
   sleepBegin(cur);
@@ -5451,6 +5451,36 @@ $('cvRmbBtn').onclick = () => {
 };
 // ［勝手に話す］（第56版）：オンのあいだ、みんなで話し続ける（ときどきあなたに話題を振る）。オフなら、あなたが話したときだけ返事をする。端末ごとに覚える
 const gcAuto = () => store.get('gcall.auto', false);
+// 第110版：🎬 指示（グループ通話）。全体の話題・流れと、キャラごとに「この子がすること」を、通話中に書ける（返事は作らない。次の返事から効く）。グループごとに前回の指示を覚えて、最初から入れておく
+function syncDirBtn() { const cur = CALL.cur, on = !!(cur && cur.directs); $('cvDirBtn').classList.toggle('on', on); $('cvDirBtn').textContent = on ? '🎬 指示あり' : '🎬 指示'; }
+$('cvDirBtn').onclick = () => {
+  const cur = CALL.cur; if (!(cur && cur.group && cur.answeredAt && !cur.ending)) return;
+  const key = 'gdir:' + cur.group; let d = cur.directs;
+  if (!d) { try { d = JSON.parse(localStorage.getItem(key) || 'null'); } catch (_) { d = null; } }
+  d = d || { all: '', chars: {} };
+  const ura = !!cur.ura, ms = cur.members.map((id) => charById(id)).filter(Boolean);
+  $('gcPickBox').innerHTML = `<div class="t">🎬 それぞれへの指示</div>
+    <div style="font-size:12.5px;color:#666">［💬 勝手に話す］のときも、ふつうのときも、次の返事から効きます。空にすると、指示なし。</div>
+    <div style="font-size:13px;margin-top:6px;font-weight:700">全体（今の話題・流れ）</div>
+    <textarea class="stIn" id="dirAll" rows="2" maxlength="300" placeholder="例：みんなで週末の旅行の行き先を決める">${esc(d.all || '')}</textarea>
+    ${ms.map((c) => `<div style="font-size:13px;margin-top:4px;font-weight:700">${esc(gcCharName(c, ura))}</div><textarea class="stIn" data-dir="${esc(c.id)}" rows="2" maxlength="300" placeholder="例：温泉を推す／みんなの意見をまとめる">${esc((d.chars || {})[c.id] || '')}</textarea>`).join('')}
+    <button data-dr="ok" style="background:#d07a2c">保存</button><button class="x" data-dr="clear" style="color:#d33">指示をなしにする</button><button class="x" data-dr="x">やめる</button>`;
+  $('gcPick').classList.add('on'); $('gcPickBox').scrollTop = 0;
+  $('gcPick').onclick = async (e) => {
+    const b = e.target.closest('[data-dr]');
+    if (!b && e.target.id !== 'gcPick') return;
+    if (!b || b.dataset.dr === 'x') { $('gcPick').classList.remove('on'); return; }
+    const nd = { all: '', chars: {} };
+    if (b.dataset.dr === 'ok') { nd.all = $('dirAll').value.trim(); document.querySelectorAll('#gcPickBox [data-dir]').forEach((t) => { const v = t.value.trim(); if (v) nd.chars[t.dataset.dir] = v; }); }
+    try {
+      const r = await api('POST', '/gcall/say', { id: cur.id, directs: nd });
+      $('gcPick').classList.remove('on');
+      cur.directs = r.directs || null; syncDirBtn();
+      try { if (cur.directs) localStorage.setItem(key, JSON.stringify(cur.directs)); } catch (_) {}
+      subLine('scene', cur.directs ? '🎬 指示を入れました（次の返事から）' : '🎬 指示をなしにしました');
+    } catch (err) { toast(err.message); }
+  };
+};
 function syncAutoBtn() { const on = gcAuto(); $('cvAuto').classList.toggle('on', on); $('cvAuto').textContent = on ? '💬 勝手に話す：オン' : '💬 勝手に話す'; }
 $('cvAuto').onclick = () => {
   const on = !gcAuto(); store.set('gcall.auto', on); syncAutoBtn();

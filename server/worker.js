@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第112版（2026-12-17 05:30:00 更新・通話の💕 甘い時間（甘やかし・ささやき・好きなところ））';
+const VERSION = '第113版（2026-12-17 05:45:00 更新・💕 甘い時間に😈 ひいきモード（下げる相手のメモ））';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -616,6 +616,7 @@ async function route(key, url, body, env, ctx, req) {
       callVideoIn(cl, body); // ビデオ通話（第83版）
       if (callIllustIn(cl, body)) { await putCall(env, cl); return json({ lines: [], mode: gamePublic(cl) }); } // 第105版：挿絵モード
       const sc = callModeIn(cl, body) || await callStudyGo(env, cl, body) || callSceneIn(cl, body); // ［📝状況］（第81版）・［🎲 遊ぶ］・勉強会（第91版）・教材の章（第103版）
+      if (!sc && body.rivals !== undefined && !body.text && !body.photo) { await putCall(env, cl); return json({ lines: [], mode: gamePublic(cl) }); } // 第113版：下げる相手を消しただけ（新しい相手なし）なら返事は作らない
       const ph = sc ? null : callPhotoIn(cl, body); // 写真（第83版）
       const text = sc || (ph && !ph.album) ? '' : String(body.text || '').trim().slice(0, 2000); // 第97版：アルバムの写真には、ひとこと添えられる
       if (text) cl.transcript.push({ who: 'me', text: ph && ph.illust ? '（挿絵の状況・指示）' + text : text, at: Date.now(), ...(ph ? { withPhoto: true } : {}), ...(ph && ph.illust ? { illust: true } : {}) });
@@ -929,6 +930,7 @@ async function route(key, url, body, env, ctx, req) {
       if (callIllustIn(cl, body)) { await putCall(env, cl); return json({ lines: [], mode: gamePublic(cl) }); } // 第105版：挿絵モード
       if (directsIn(cl, body)) { await putCall(env, cl); return json({ lines: [], directs: cl.directs || null }); } // 第110版：🎬 指示（返事は作らない）
       const sc = callModeIn(cl, body) || await callStudyGo(env, cl, body) || callSceneIn(cl, body); // ［📝状況］（第81版）・［🎲 遊ぶ］・勉強会（第91版）・教材の章（第103版）
+      if (!sc && body.rivals !== undefined && !body.text && !body.photo) { await putCall(env, cl); return json({ lines: [], mode: gamePublic(cl) }); } // 第113版：下げる相手を消しただけ（新しい相手なし）なら返事は作らない
       const ph = sc ? null : callPhotoIn(cl, body); // 写真（第83版）
       const text = sc || (ph && !ph.album) ? '' : String(body.text || '').trim().slice(0, 2000); // 第97版：アルバムの写真には、ひとこと添えられる
       if (text) cl.transcript.push({ who: 'me', text: ph && ph.illust ? '（挿絵の状況・指示）' + text : text, at: Date.now(), ...(ph ? { withPhoto: true } : {}), ...(ph && ph.illust ? { illust: true } : {}) });
@@ -3224,7 +3226,7 @@ function gameApply(cl, o) {
 }
 // 第102版：「2つの本当と1つの嘘」で、AI が嘘をいつも3番目に置いてしまう（ユーザーの指摘）→ 嘘を何番目にするかはサーバーがサイコロで決めて伝える（前の回と同じ場所が続きすぎないように、同じ数は半分の確率で振り直す）
 function lieRoll(prev) { let n = 1 + Math.floor(Math.random() * 3); if (n === prev && Math.random() < 0.5) n = 1 + Math.floor(Math.random() * 3); return n; }
-const gamePublic = (cl) => ({ game: cl.game || '', study: cl.study || null, love: cl.love || '', ...(cl.game && cl.gameInfo ? { info: cl.gameInfo } : {}), ...(cl.illust ? { illust: true } : {}) });
+const gamePublic = (cl) => ({ game: cl.game || '', study: cl.study || null, love: cl.love || '', ...(cl.rivals ? { rivals: cl.rivals } : {}), ...(cl.game && cl.gameInfo ? { info: cl.gameInfo } : {}), ...(cl.illust ? { illust: true } : {}) });
 
 // ================================================================ 第103版：教材（Claude にまとめてもらった教材を貼る → 通話の勉強会・ノベル画面の勉強会で、キャラが教材から教える）
 // 章（「## 」の見出し）ごとに区切り、今の章だけを AI に送る（ほかは見出しだけ）。章の確認問題 → 次の章 → 全部終わったらまとめテスト → あとは復習。
@@ -3399,7 +3401,13 @@ function callModeIn(cl, body) { // ［🎲 遊ぶ］・勉強会の切り替え�
     if (s && (!was || was.subject !== s.subject || (was.textId || '') !== (s.textId || ''))) { cl.study = { subject: s.subject, ...(s.textId ? { textId: s.textId } : {}) }; t += s.textId ? `勉強会をする。教材「${s.subject}」を使う。` : `勉強会をする。内容は「${s.subject}」。`; }
     else if (!s && was) { cl.study = undefined; t += '勉強会はここまで。おつかれさまの気持ちで、ふだんの話に戻る。'; }
   }
-  if (body.love !== undefined) { // 第112版：💕 甘い時間（甘やかし・ささやき・好きなところ）
+  if (body.rivals !== undefined) { // 第113版：ひいきモードの「下げる相手」のメモ（1行に1人「名前：どんな人か」）。新しく書いた相手がいれば、すぐ返事でけなして立てる
+    const old = cl.rivals || [], nu = rivalsOf(body.rivals);
+    cl.rivals = nu.length ? nu : undefined;
+    const added = nu.filter((x) => !old.some((y) => y.name === x.name && y.about === x.about));
+    if (cl.love === 'hiiki' && added.length && body.love === undefined) t += `下げてほしい相手のメモに書いた：${added.map((x) => `「${x.name}」${x.about ? `（${x.about}）` : ''}`).join('、')}。`;
+  }
+  if (body.love !== undefined) { // 第112版：💕 甘い時間（甘やかし・ささやき・好きなところ）。第113版：ひいきモード
     const l = LOVE_MODES[body.love] ? String(body.love) : '';
     if (l !== (cl.love || '')) { const was = cl.love; cl.love = l || undefined; t += l ? LOVE_MODES[l].start : was ? `${LOVE_MODES[was].name}はここまで。ふだんの話に戻る。` : ''; }
   }
@@ -3410,14 +3418,20 @@ function callModeIn(cl, body) { // ［🎲 遊ぶ］・勉強会の切り替え�
 const LOVE_MODES = {
   amaya: { name: '甘やかしモード', start: '甘やかしてほしい。', rule: '甘やかしモード。ユーザーをとことん甘やかす。話題はユーザーのことだけにして、今日がんばったこと・つらかったこと・うれしかったことをやさしく聞き、たくさんほめて、ねぎらって、まるごと肯定する（「えらいね」「がんばったね」「そのままでいいよ」など、性格らしい言い方で。ツンとした性格なら照れ隠しまじりでもよい）。説教・注意・アドバイスはしない（求められたときだけ、やさしく短く）。自分の話はほとんどしない。' },
   whisper: { name: 'ささやきモード', start: '耳元でささやいて話してほしい。', rule: 'ささやきモード。すぐ耳元で、声をひそめてささやいている。内緒話のように、短くやわらかい文で、ゆっくり話す（1回の返事は短め）。はしゃいだり、大きな声を出したり、！を多用したりしない。近くにいることが伝わる言葉を選ぶ（「……聞こえる？」「近いね」など。ときどき）。声の小ささ・息づかいはアプリが声で表すので、セリフに（ささやき声で）などは書かない。' },
+  hiiki: { name: 'ひいきモード', start: 'ほかのやつは遠慮なく下げて、私のことだけは認めてほしい。', rule: `ひいきモード。この通話のあいだ、あなたは**性格が悪くて口も悪い子**として話す。ユーザー以外の人には容赦なく辛口で、遠慮なくけなす（皮肉・あきれ・こき下ろし・毒舌。キャラクターの口調のまま、毒を強めに）。**でもユーザーだけは別格**で、心から認めていて、特別扱いしている（「あんたは違う」「あんただけはマシどころか最高」など、性格らしく）。
+- ユーザー以外の男性全般にも辛口（「どいつもこいつも〜」「その辺の男なんて〜」）。ユーザーと比べて、ユーザーを立てる。
+- 下の「下げる相手」に書かれた人は、**必ず**はっきり悪口を言ってこき下ろす（書かれた中身を材料に、性格・言動・センスなどを）。そのあと、必ずユーザーと比べて「それに比べてあんたは〜」と立てる。まだ触れていない相手がいれば、自分から話題に出して下げる。
+- 越えない線（ここだけは守る）：暴力・脅し・仕返しや嫌がらせのすすめはしない。人種・国籍・障がい・病気・性的指向などを悪口のネタにしない。書かれていない犯罪などをでっち上げて事実のように言わない（あくまで悪口と評価）。` },
   suki: { name: '好きなところモード', start: '私の好きなところを聞かせてほしい。', rule: '好きなところモード。これまでのトーク・覚えていること・この通話で話したことから、ユーザーの好きなところや、一緒にいてうれしかった出来事を、具体的に伝える（「あのとき〜してくれたの、うれしかった」「〜なところ、好きだよ」）。1回の返事で1つか2つずつ、照れや気持ちをこめて、性格らしく。**覚えていないこと・なかったことは作らない**（思い出が少ないときは、今の会話や声・話し方から感じたことを伝える）。同じことのくり返しにしない。' },
 };
 function modeRule(cl, group) {
   if (cl._linger) return modeRuleBase(cl, group) + LINGER_RULE(group); // 第111版
   return modeRuleBase(cl, group);
 }
+function rivalsOf(v) { return String(v || '').replace(/\r/g, '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 12).map((l) => { const m = l.match(/^(.{1,30}?)\s*[：:]\s*(.*)$/); return { name: (m ? m[1] : l).trim().slice(0, 30), about: (m ? m[2] : '').trim().slice(0, 200) }; }).filter((x) => x.name); }
 function modeRuleBase(cl, group) {
-  const lv = cl.love && LOVE_MODES[cl.love] ? `\n# 今は💕 ${LOVE_MODES[cl.love].name}（ユーザーが選んだ。通話のあいだ続く）\n- ${LOVE_MODES[cl.love].rule}${group ? '\n- グループなので、みんなで（それぞれの性格らしく）。' : ''}\n- ユーザーが「ふつうに戻して」と言ったり、ほかの遊びを始めたりしたら、自然に合わせる。` : '';
+  const rv = cl.love === 'hiiki' ? `\n## 下げる相手（ユーザーが書いたメモ）\n${(cl.rivals || []).length ? cl.rivals.map((x) => `- ${x.name}${x.about ? '：' + x.about : ''}`).join('\n') : '（まだ書かれていない。ユーザー以外の男性全般を下げて、ユーザーを立てる）'}` : '';
+  const lv = cl.love && LOVE_MODES[cl.love] ? `\n# 今は💕 ${LOVE_MODES[cl.love].name}（ユーザーが選んだ。通話のあいだ続く）\n- ${LOVE_MODES[cl.love].rule}${rv}${group ? '\n- グループなので、みんなで（それぞれの性格らしく）。' : ''}\n- ユーザーが「ふつうに戻して」と言ったり、ほかの遊びを始めたりしたら、自然に合わせる。` : '';
   return modeRuleCore(cl, group) + lv;
 }
 function modeRuleCore(cl, group) {

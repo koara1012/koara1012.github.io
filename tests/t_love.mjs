@@ -55,6 +55,26 @@ ok(d.mode.love === '' && hang().user.includes('ささやきモードはここま
 d = await call('POST', '/call/say', { id, love: 'nope' });
 ok(d.lines.length >= 0 && !hang().sys.includes('今は💕'), 'unknown ignored');
 await call('POST', '/call/end', { id });
+// 第113版：ひいきモード＋下げる相手
+r = await call('POST', '/call/start', { charId: a.id });
+r = await call('POST', '/call/connect', { id: r.call.id });
+const hid = r.call.id;
+d = await call('POST', '/call/say', { id: hid, love: 'hiiki', rivals: '佐藤：職場の先輩。手柄を横取りする\n元カレ' });
+let hs = hang().sys;
+ok(d.mode.love === 'hiiki' && d.mode.rivals.length === 2 && hs.includes('性格が悪くて口も悪い子') && hs.includes('ユーザーだけは別格') && hs.includes('- 佐藤：職場の先輩。手柄を横取りする') && hs.includes('- 元カレ') && hs.includes('必ず') && hs.includes('それに比べてあんたは'), 'hiiki with rivals');
+ok(hs.includes('人種・国籍・障がい') && hs.includes('暴力・脅し'), 'limits kept');
+ok(hang().user.includes('私のことだけは認めてほしい') && !hang().user.includes('メモに書いた'), 'start text, no duplicate note');
+let n0 = ai.length;
+d = await call('POST', '/call/say', { id: hid, rivals: '佐藤：職場の先輩。手柄を横取りする\n元カレ\n田中：同期。口だけ' });
+ok(ai.length === n0 + 1 && hang().user.includes('下げてほしい相手のメモに書いた：「田中」（同期。口だけ）') && !hang().user.includes('「佐藤」'), 'new rival → immediate reply about only the new one');
+n0 = ai.length;
+d = await call('POST', '/call/say', { id: hid, rivals: '田中：同期。口だけ' });
+ok(ai.length === n0 && d.lines.length === 0 && d.mode.rivals.length === 1, 'removing only → no reply');
+await call('POST', '/call/say', { id: hid, text: 'ねえ聞いて' });
+ok(hang().sys.includes('- 田中：同期。口だけ') && !hang().sys.includes('佐藤'), 'list updated');
+d = await call('POST', '/call/say', { id: hid, love: 'amaya' });
+ok(!hang().sys.includes('下げる相手') && hang().sys.includes('甘やかしモード'), 'other mode: no rivals block');
+await call('POST', '/call/end', { id: hid });
 // 裏・グループでも
 r = await call('POST', '/call/start', { charId: a.id, ura: true });
 r = await call('POST', '/call/connect', { id: r.call.id });

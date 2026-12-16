@@ -1225,7 +1225,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第112版（2026-12-17 05:30:00 更新・通話の💕 甘い時間（甘やかし・ささやき・好きなところ））' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第113版（2026-12-17 05:45:00 更新・💕 甘い時間に😈 ひいきモード（下げる相手のメモ））' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -5029,13 +5029,14 @@ const GAMES = { shiritori: '🔤 しりとり', riddle: '❓ なぞなぞ', whic
 const GAMES_GROUP = ['ngword', 'werewolf']; // グループ通話だけ
 function renderCvMode() {
   const cur = CALL.cur, el = $('cvMode');
-  const t = cur ? [cur.love && LOVE[cur.love] ? '💕 ' + LOVE[cur.love].label : '', cur.illust ? '🎨 挿絵モード（イラストを送ると、映っている子がその場面を話します）' : '', cur.story ? `🎭 ${cur.story.title}（${cur.story.step >= cur.story.total ? 'アドリブ中' : `出来事 ${cur.story.step}/${cur.story.total}`}）` : '', cur.study ? (cur.study.textId ? '📚 ' : '📖 勉強会：') + cur.study.subject + (cur.study.textId && cur.studyProg ? `（${cur.studyProg.ch < cur.studyProg.total ? `第${cur.studyProg.ch + 1}章/${cur.studyProg.total}` : cur.studyProg.final ? '復習' : 'まとめテスト'}）` : '') : '', cur.game && GAMES[cur.game] ? '🎲 ' + GAMES[cur.game].replace(/^\S+ /, '') + '中' : ''].filter(Boolean).join('　') : '';
+  const t = cur ? [cur.love && LOVE[cur.love] ? (LOVE[cur.love].icon || '💕') + ' ' + LOVE[cur.love].label + (cur.love === 'hiiki' && cur.rivals ? `（下げる相手 ${cur.rivals.length}人）` : '') : '', cur.illust ? '🎨 挿絵モード（イラストを送ると、映っている子がその場面を話します）' : '', cur.story ? `🎭 ${cur.story.title}（${cur.story.step >= cur.story.total ? 'アドリブ中' : `出来事 ${cur.story.step}/${cur.story.total}`}）` : '', cur.study ? (cur.study.textId ? '📚 ' : '📖 勉強会：') + cur.study.subject + (cur.study.textId && cur.studyProg ? `（${cur.studyProg.ch < cur.studyProg.total ? `第${cur.studyProg.ch + 1}章/${cur.studyProg.total}` : cur.studyProg.final ? '復習' : 'まとめテスト'}）` : '') : '', cur.game && GAMES[cur.game] ? '🎲 ' + GAMES[cur.game].replace(/^\S+ /, '') + '中' : ''].filter(Boolean).join('　') : '';
   el.hidden = !t || CALL.screenMode !== 'active'; el.textContent = t;
   $('cvGameBtn').classList.toggle('on', !!(cur && cur.game));
 }
 function applyMode(cur, m) {
   if (!cur || !m) return;
   if ('love' in m) cur.love = m.love || ''; // 第112版
+  cur.rivals = m.rivals || null; // 第113版
   cur.illust = !!m.illust; // 第105版
   if (m.game !== cur.game) cur.gameInfo = '';
   cur.game = m.game || ''; cur.study = m.study || null;
@@ -5054,13 +5055,31 @@ const LOVE = {
   amaya: { label: '甘やかしモード', sub: 'あなたのことだけを聞いて、とことんほめて、ねぎらってくれます' },
   whisper: { label: 'ささやきモード', sub: '耳元でささやくような、小さくやさしい声で話します' },
   suki: { label: '好きなところモード', sub: 'あなたの好きなところや、うれしかった思い出を話してくれます' },
+  hiiki: { label: 'ひいきモード', sub: '性格が悪くて口も悪い子に。ほかの人はけなして、あなただけを立ててくれます', icon: '😈' }, // 第113版
 };
 const WHISPER_CAP = '耳元でささやくような、とても小さくやさしい声。息まじりで、ゆっくり、内緒話のように話す。';
+const rivalsSaved = () => { try { return localStorage.getItem('love.rivals') || ''; } catch (_) { return ''; } };
 $('cvLoveBtn').onclick = () => {
   const cur = CALL.cur; if (!(cur && cur.answeredAt && !cur.ending)) return;
-  pickSheet('💕 甘い時間', [...Object.entries(LOVE).map(([v, x]) => ({ v, label: (cur.love === v ? '✓ ' : '') + '💕 ' + x.label, sub: x.sub, color: '#d0507a' })), ...(cur.love ? [{ v: '', label: 'ふつうに戻す', color: '#888' }] : [])],
-    (v) => { if (v !== (cur.love || '')) sendMode({ love: v }); });
+  pickSheet('💕 甘い時間', [...(cur.love === 'hiiki' ? [{ v: '@rv', label: '📝 下げる相手を書く', sub: '1行に1人「名前：どんな人か」。書いた人は、必ずけなしてから、あなたと比べて立ててくれます', color: '#7a2d52' }] : []), ...Object.entries(LOVE).map(([v, x]) => ({ v, label: (cur.love === v ? '✓ ' : '') + (x.icon || '💕') + ' ' + x.label, sub: x.sub, color: v === 'hiiki' ? '#7a2d52' : '#d0507a' })), ...(cur.love ? [{ v: '', label: 'ふつうに戻す', color: '#888' }] : [])],
+    (v) => { if (v === '@rv') { rivalsSheet(cur); return; } if (v !== (cur.love || '')) sendMode(v === 'hiiki' ? { love: v, rivals: rivalsSaved() } : { love: v }); if (v === 'hiiki' && !rivalsSaved()) setTimeout(() => toast('［💕 甘い時間］→［📝 下げる相手を書く］で、けなしてほしい相手を書けます', 4500), 1500); });
 };
+function rivalsSheet(cur) { // 第113版：ひいきモードの「下げる相手」（この iPhone に覚える・次からも使う）
+  $('gcPickBox').innerHTML = `<div class="t">📝 下げる相手</div>
+    <div style="font-size:12.5px;color:#666">1行に1人。「名前：どんな人か・何をされたか」。書いた人は必ずけなしてから、あなたと比べて立ててくれます。新しく書いた人のことは、すぐに話してくれます。</div>
+    <textarea class="stIn" id="rvIn" rows="6" maxlength="2400" placeholder="例：&#10;佐藤：職場の先輩。手柄を横取りしてくる&#10;元カレ：連絡がいつも遅かった">${esc(cur.rivals ? cur.rivals.map((x) => x.name + (x.about ? '：' + x.about : '')).join('\n') : rivalsSaved())}</textarea>
+    <button data-rv="ok" style="background:#7a2d52">保存</button><button class="x" data-rv="x">やめる</button>`;
+  $('gcPick').classList.add('on');
+  $('gcPick').onclick = (e) => {
+    const b = e.target.closest('[data-rv]');
+    if (!b && e.target.id !== 'gcPick') return;
+    $('gcPick').classList.remove('on');
+    if (!b || b.dataset.rv !== 'ok') return;
+    const v = $('rvIn').value.trim();
+    try { localStorage.setItem('love.rivals', v); } catch (_) {}
+    sendMode({ rivals: v });
+  };
+}
 $('cvGameBtn').onclick = () => {
   const cur = CALL.cur; if (!(cur && cur.answeredAt)) return;
   pickSheet('🎲 なにして遊ぶ？', [...Object.entries(GAMES).filter(([v]) => cur.group || !GAMES_GROUP.includes(v)).map(([v, label]) => ({ v, label: label + (cur.game === v ? '（今これ）' : ''), color: cur.game === v ? '#8a97a8' : '#c26b2c' })),
@@ -5103,7 +5122,8 @@ async function sendMode(m) {
   stopVoice(); if (cur.group) gcTalking('');
   if ('game' in m) { cur.game = m.game; subLine('scene', m.game ? `🎲 ${GAMES[m.game].replace(/^\S+ /, '')}をはじめます` : '🎲 遊ぶのをやめました'); }
   if ('study' in m) { cur.study = m.study; subLine('scene', m.study ? '📖 勉強会：' + m.study.subject : '📖 勉強会をやめました'); }
-  if ('love' in m) { cur.love = m.love || ''; subLine('scene', m.love ? '💕 ' + LOVE[m.love].label : '💕 ふつうに戻しました'); renderCvMode(); } // 第112版
+  if ('love' in m) { cur.love = m.love || ''; subLine('scene', m.love ? (LOVE[m.love].icon || '💕') + ' ' + LOVE[m.love].label : '💕 ふつうに戻しました'); renderCvMode(); } // 第112版
+  if ('rivals' in m && !('love' in m)) subLine('scene', '📝 下げる相手を書きました'); // 第113版
   if (m.studyGo) subLine('scene', m.studyGo === 'final' ? '📝 まとめテストへ' : '📚 次の章へ'); // 第103版
   renderCvMode();
   if (cur.group) { gcAsk('', null, null, null, m); return; }

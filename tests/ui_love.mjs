@@ -90,6 +90,17 @@ const n1 = TTS.length;
 await page.click('#gcPickBox button:has-text("ふつうに戻す")'); await page.waitForTimeout(2500);
 ok(await page.evaluate(() => !CALL.cur.love && !/💕/.test($('cvMode').textContent)), 'back to normal');
 ok(TTS.slice(n1).every((b) => !b.irodori), 'normal voice again');
+// 第113版：ひいきモード → 下げる相手を書く
+await page.click('#cvLoveBtn'); await page.waitForTimeout(300);
+ok(await page.evaluate(() => /😈 ひいきモード/.test($('gcPickBox').textContent) && !/下げる相手を書く/.test($('gcPickBox').textContent)), 'hiiki in sheet');
+await page.click('#gcPickBox button:has-text("ひいきモード")'); await page.waitForTimeout(2500);
+ok(await page.evaluate(() => CALL.cur.love === 'hiiki' && /😈 ひいきモード/.test($('cvMode').textContent)), 'hiiki on');
+await page.click('#cvLoveBtn'); await page.waitForTimeout(300);
+await page.click('#gcPickBox button:has-text("下げる相手を書く")'); await page.waitForTimeout(300);
+await page.fill('#rvIn', '佐藤：職場の先輩。手柄を横取りする');
+await page.screenshot({ path: (process.env.SHOT_DIR || '/tmp') + '/love_rivals.png' });
+await page.click('#gcPickBox [data-rv="ok"]'); await page.waitForTimeout(2500);
+ok(SYS.some((x) => x.includes('- 佐藤：職場の先輩。手柄を横取りする')) && await page.evaluate(() => /下げる相手 1人/.test($('cvMode').textContent) && localStorage.getItem('love.rivals').includes('佐藤')), 'rivals sent, strip + remembered');
 await browser.close();
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
 process.exit(fails ? 1 : 0);

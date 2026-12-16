@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第111版（2026-12-17 05:00:00 更新・通話の「もう少しだけ」・寝落ちのあとの朝のメッセージ）';
+const VERSION = '第112版（2026-12-17 05:30:00 更新・通話の💕 甘い時間（甘やかし・ささやき・好きなところ））';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -3224,7 +3224,7 @@ function gameApply(cl, o) {
 }
 // 第102版：「2つの本当と1つの嘘」で、AI が嘘をいつも3番目に置いてしまう（ユーザーの指摘）→ 嘘を何番目にするかはサーバーがサイコロで決めて伝える（前の回と同じ場所が続きすぎないように、同じ数は半分の確率で振り直す）
 function lieRoll(prev) { let n = 1 + Math.floor(Math.random() * 3); if (n === prev && Math.random() < 0.5) n = 1 + Math.floor(Math.random() * 3); return n; }
-const gamePublic = (cl) => ({ game: cl.game || '', study: cl.study || null, ...(cl.game && cl.gameInfo ? { info: cl.gameInfo } : {}), ...(cl.illust ? { illust: true } : {}) });
+const gamePublic = (cl) => ({ game: cl.game || '', study: cl.study || null, love: cl.love || '', ...(cl.game && cl.gameInfo ? { info: cl.gameInfo } : {}), ...(cl.illust ? { illust: true } : {}) });
 
 // ================================================================ 第103版：教材（Claude にまとめてもらった教材を貼る → 通話の勉強会・ノベル画面の勉強会で、キャラが教材から教える）
 // 章（「## 」の見出し）ごとに区切り、今の章だけを AI に送る（ほかは見出しだけ）。章の確認問題 → 次の章 → 全部終わったらまとめテスト → あとは復習。
@@ -3399,14 +3399,28 @@ function callModeIn(cl, body) { // ［🎲 遊ぶ］・勉強会の切り替え�
     if (s && (!was || was.subject !== s.subject || (was.textId || '') !== (s.textId || ''))) { cl.study = { subject: s.subject, ...(s.textId ? { textId: s.textId } : {}) }; t += s.textId ? `勉強会をする。教材「${s.subject}」を使う。` : `勉強会をする。内容は「${s.subject}」。`; }
     else if (!s && was) { cl.study = undefined; t += '勉強会はここまで。おつかれさまの気持ちで、ふだんの話に戻る。'; }
   }
+  if (body.love !== undefined) { // 第112版：💕 甘い時間（甘やかし・ささやき・好きなところ）
+    const l = LOVE_MODES[body.love] ? String(body.love) : '';
+    if (l !== (cl.love || '')) { const was = cl.love; cl.love = l || undefined; t += l ? LOVE_MODES[l].start : was ? `${LOVE_MODES[was].name}はここまで。ふだんの話に戻る。` : ''; }
+  }
   if (t) cl.transcript.push({ who: 'me', text: SCENE_PFX + t, scene: true, at: Date.now() });
   return t ? 'set' : '';
 }
+// 第112版：💕 甘い時間（ユーザーの依頼）。通話中に切りかえるモード。ささやきは声の話し方（Irodori の caption）もアプリが変える
+const LOVE_MODES = {
+  amaya: { name: '甘やかしモード', start: '甘やかしてほしい。', rule: '甘やかしモード。ユーザーをとことん甘やかす。話題はユーザーのことだけにして、今日がんばったこと・つらかったこと・うれしかったことをやさしく聞き、たくさんほめて、ねぎらって、まるごと肯定する（「えらいね」「がんばったね」「そのままでいいよ」など、性格らしい言い方で。ツンとした性格なら照れ隠しまじりでもよい）。説教・注意・アドバイスはしない（求められたときだけ、やさしく短く）。自分の話はほとんどしない。' },
+  whisper: { name: 'ささやきモード', start: '耳元でささやいて話してほしい。', rule: 'ささやきモード。すぐ耳元で、声をひそめてささやいている。内緒話のように、短くやわらかい文で、ゆっくり話す（1回の返事は短め）。はしゃいだり、大きな声を出したり、！を多用したりしない。近くにいることが伝わる言葉を選ぶ（「……聞こえる？」「近いね」など。ときどき）。声の小ささ・息づかいはアプリが声で表すので、セリフに（ささやき声で）などは書かない。' },
+  suki: { name: '好きなところモード', start: '私の好きなところを聞かせてほしい。', rule: '好きなところモード。これまでのトーク・覚えていること・この通話で話したことから、ユーザーの好きなところや、一緒にいてうれしかった出来事を、具体的に伝える（「あのとき〜してくれたの、うれしかった」「〜なところ、好きだよ」）。1回の返事で1つか2つずつ、照れや気持ちをこめて、性格らしく。**覚えていないこと・なかったことは作らない**（思い出が少ないときは、今の会話や声・話し方から感じたことを伝える）。同じことのくり返しにしない。' },
+};
 function modeRule(cl, group) {
   if (cl._linger) return modeRuleBase(cl, group) + LINGER_RULE(group); // 第111版
   return modeRuleBase(cl, group);
 }
 function modeRuleBase(cl, group) {
+  const lv = cl.love && LOVE_MODES[cl.love] ? `\n# 今は💕 ${LOVE_MODES[cl.love].name}（ユーザーが選んだ。通話のあいだ続く）\n- ${LOVE_MODES[cl.love].rule}${group ? '\n- グループなので、みんなで（それぞれの性格らしく）。' : ''}\n- ユーザーが「ふつうに戻して」と言ったり、ほかの遊びを始めたりしたら、自然に合わせる。` : '';
+  return modeRuleCore(cl, group) + lv;
+}
+function modeRuleCore(cl, group) {
   let t = '\n- ユーザーに遊び（しりとり・なぞなぞ・クイズ・「どっちが好き？」・20の質問・ウミガメのスープ・物語リレー・2つの本当と1つの嘘・読み聞かせなど）に誘われたら、性格らしく乗って、ルールを守って遊んでよい。';
   if (cl.study && cl._tx) t += '\n' + txBlock(cl._tx, { group, call: true });
   else if (cl.study) t += `\n# 今は勉強会（通話のあいだ続く）\n内容：${cl.study.subject}\n- ${group ? '登場人物のうち誰かが先生役になり、ほかの人は一緒に勉強する仲間として' : '先生役・一緒に勉強する仲間として、'}キャラクターらしい話し方のまま、この内容を教える。\n- 電話なので、説明は短く、耳で聞いて分かる言い方にする（式や記号は読み上げやすい言葉で。例：「エックスの二乗」）。1回に出す問題は1問だけにして、答えを待つ。\n- 答えを聞いたら、正しいかどうかと理由を伝え、ほめたり励ましたりしてから次へ。分からないと言われたら、ヒントやもっとやさしい説明をする。事実や答えをまちがえない。雑談は少しだけにして、勉強に戻る。`;

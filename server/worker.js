@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第110版（2026-12-15 14:30:00 更新・グループ通話の🎬 指示（全体とキャラごと）・［勝手に話す］で話が噛み合うように）';
+const VERSION = '第111版（2026-12-17 05:00:00 更新・通話の「もう少しだけ」・寝落ちのあとの朝のメッセージ）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -87,6 +87,7 @@ export default {
     ctx.waitUntil(runDueReplies(env).catch((e) => log(env, 'あとで返す返事: ' + e.message))); // 予約した返事は毎分確認（軽い）
     ctx.waitUntil(runDueProactive(env).catch((e) => log(env, '自動送信: ' + e.message))); // 時間をずらした話しかけ
     ctx.waitUntil(runDuePostscripts(env).catch((e) => log(env, '追伸: ' + e.message))); // 追伸・不在着信のあとの言葉
+    ctx.waitUntil(runMorningAfter(env).catch((e) => log(env, '寝落ちのあとの朝: ' + e.message))); // 第111版
     ctx.waitUntil(runAppointments(env).catch((e) => log(env, '会う約束: ' + e.message))); // 会う約束の通知（試作・使うときだけ）
     ctx.waitUntil(runMorning(env).catch((e) => log(env, 'モーニングコール: ' + e.message)).then(() => runReminders(env)).catch((e) => log(env, '予定のお知らせ: ' + e.message)).then(() => runCalls(env)).catch((e) => log(env, '電話: ' + e.message))); // モーニングコール（第70版）→ 電話：GPU を起こしてから鳴らす・不在・放置・折り返し
     ctx.waitUntil(runDisasters(env, minute).catch((e) => log(env, '災害の確認: ' + e.message))); // 地震・速報は毎分、ほかは間をあけて確認
@@ -619,6 +620,7 @@ async function route(key, url, body, env, ctx, req) {
       const text = sc || (ph && !ph.album) ? '' : String(body.text || '').trim().slice(0, 2000); // 第97版：アルバムの写真には、ひとこと添えられる
       if (text) cl.transcript.push({ who: 'me', text: ph && ph.illust ? '（挿絵の状況・指示）' + text : text, at: Date.now(), ...(ph ? { withPhoto: true } : {}), ...(ph && ph.illust ? { illust: true } : {}) });
       cl.lastAt = Date.now();
+      const lg = lingerIn(cl, text); if (lg) Object.defineProperty(cl, '_linger', { value: true, enumerable: false, configurable: true }); // 第111版：もう少しだけ
       await putCall(env, cl);
       if (sc === 'clear') return json({ lines: [], scene: '' });
       if (callStop(await getSettings(env), cl)) return json({ lines: [], paused: true }); // モーニングコールは止めている子でも話す
@@ -627,6 +629,7 @@ async function route(key, url, body, env, ctx, req) {
         let r;
         try { r = await callReply(env, cl, c, text || sc || ph ? '' : sleepCheck(cl, body.check), ph); }
         catch (e) { if (ph) await photoFailed(env, cl.id, `${PHOTO_KB(ph)}KB・${e.message}`); throw e; }
+        if (lg && r) r.hangup = false; // 第111版：引き止めた番は切らない
         const now2 = await kvGet(env, 'call:' + cl.id, null);
         if (!now2) return { ended: true };
         if (ph) { photoDescIn(now2, r.photoDesc); if (!r.photoDesc) await log(env, `ビデオ通話の写真（${c.name}・${PHOTO_KB(ph)}KB）：AI が写真の中身を書きませんでした（暗い・ぼやけた写真かもしれません）`); }
@@ -931,6 +934,7 @@ async function route(key, url, body, env, ctx, req) {
       if (text) cl.transcript.push({ who: 'me', text: ph && ph.illust ? '（挿絵の状況・指示）' + text : text, at: Date.now(), ...(ph ? { withPhoto: true } : {}), ...(ph && ph.illust ? { illust: true } : {}) });
       cl.lastAt = Date.now();
       if (cl.transcript.length > 400) cl.transcript = cl.transcript.slice(-300);
+      if (lingerIn(cl, text)) Object.defineProperty(cl, '_linger', { value: true, enumerable: false, configurable: true }); // 第111版：もう少しだけ
       await putCall(env, cl);
       if (sc === 'clear') return json({ lines: [], scene: '' });
       if (gcStopped(await getSettings(env), g)) return json({ lines: [], paused: true });
@@ -3002,6 +3006,67 @@ async function runCalls(env) {
   }
 }
 // --- 出なかった・拒否された：留守電を残すか、あとで LINE を送るかをキャラの性格で決める
+// ================================================================ 第111版：「もう少しだけ」と「寝落ちのあとの朝」（ユーザーと相談して決めた）
+// もう少しだけ：ユーザーが言葉で通話を終えようとしたとき（「そろそろ切るね」「またね」など）、ときどき（その通話で1回まで・およそ4割）キャラが名残惜しそうに引き止める。寝落ち・モーニングコール・予定のお知らせ・テスト・ストーリー・挿絵のときはしない
+const BYE_RE = /(切るね|切るよ|切ろっか|切ろうか|切りま|そろそろ(寝|切|行|落ち|戻|終わ)|おやすみ|またね|また明日|またあとで|じゃあね|じゃあまた|バイバイ|ばいばい|では失礼|失礼します|もう寝る)/;
+function lingerIn(cl, text) {
+  if (!text || cl.lingered || cl.sleep || cl.morning || cl.remind || cl.test || cl.story || cl.illust || !BYE_RE.test(text)) return false;
+  if (Math.random() >= 0.42) return false;
+  cl.lingered = true; return true;
+}
+const LINGER_RULE = (group) => `
+# 今回（最優先）：もう少しだけ
+ユーザーが通話を終えようとしている。でも${group ? 'だれか1人（いちばんさびしがりそうな子・関係が近い子）' : 'あなた'}は、まだ切りたくない。キャラクターの性格らしく、名残惜しそうに、やさしく引き止める（例：「……もうちょっとだけ、だめ？」「あと5分だけ」「じゃあ、せーので一緒に切ろう？」）。無理に引き止めたり、責めたりはしない。ユーザーが「やっぱり切る」と言ったら、次は素直に見送る。今回は自分から電話を切らない（hangup は false）。
+`;
+// 寝落ちのあとの朝：記憶を引き継ぐ1対1の寝落ち通話で、ユーザーが先に眠った（寝落ちで切れた）とき、次の朝（7〜9時）にキャラからメッセージ。その前にユーザーがトークで話しかけていたら送らない
+const MAFTER_SCHEMA = { type: 'object', properties: { texts: { type: 'array', items: { type: 'string' } } }, required: ['texts'], additionalProperties: false };
+function nextMorning(now) { // 日本時間で、次の 7:00〜9:00 のどこか（夜中の5時より前に終わったら、その日の朝）
+  const j = new Date(now + 9 * 3600e3), d0 = Date.UTC(j.getUTCFullYear(), j.getUTCMonth(), j.getUTCDate()) - 9 * 3600e3;
+  const base = j.getUTCHours() < 5 ? d0 : d0 + 24 * 3600e3;
+  return base + 7 * 3600e3 + Math.floor(Math.random() * 120) * MIN;
+}
+async function morningAfterPlan(env, cl, c, msg) {
+  if (!cl.sleep || cl.nokeep || cl.test || cl.group || !cl.transcript.some((m) => m.who === 'me')) return;
+  const nm = callNm(c, cl), now = Date.now();
+  const talk = cl.transcript.filter((m) => !m.illust && !m.scene).slice(-30).map((m) => (m.who === 'me' ? 'ユーザー: ' : nm + ': ') + trunc(String(m.text), 160)).join('\n');
+  let r;
+  try {
+    r = await aiJson(env, cl.ura ? 'ura' : 'omote', `あなたは${nm}です。昨日の夜、ユーザーと寝落ち通話をしていて、ユーザーが先に眠ってしまった（返事がなくなり、寝息のような静けさになったので、そっと通話を終えた）。いま、次の日の朝。ユーザーにトークで送る、朝のメッセージを書きます。
+# キャラクター: ${nm}
+${charPersona(c, cl.ura ? 'ura' : 'omote', 3000)}
+# 昨日の夜の通話（最後のほう）
+${talk || '（なし）'}
+# 書くこと
+- 1〜3通。1通は1〜2文の、LINE らしい短い文。
+- 「おはよう」と、先に寝ちゃったことにやさしく触れる（からかい・安心・うれしさなど、性格らしく）。例：「昨日、先に寝ちゃったね」「寝息、聞こえてて安心した」「寝落ちするまで付き合えてうれしかった」。昨日の通話で話したことにも少し触れてよい。
+- 責めない。重くしない。自分がAIであることには触れない。キャラクターが未成年の設定である場合、性的な内容は一切書かない。`, '（朝のメッセージを書く）', MAFTER_SCHEMA, 'morning_after');
+  } catch (e) { await log(env, `寝落ちのあとの朝（${c.name}）: ${e.message}`); return; }
+  const texts = (r && r.texts || []).map((t) => String(t || '').trim().slice(0, 200)).filter(Boolean).slice(0, 3);
+  if (texts.length) await kvSet(env, 'mafter:' + callKey(cl), { texts, due: nextMorning(now), after: msg ? msg.id : 0, ura: !!cl.ura, at: now });
+}
+async function runMorningAfter(env) {
+  const now = Date.now();
+  const { results } = await env.DB.prepare("SELECT k,v FROM kv WHERE k >= 'mafter:' AND k < 'mafter;'").all();
+  if (!results.length) return 0;
+  const st = await getSettings(env), chars = await loadChars(env);
+  let n = 0;
+  for (const row of results) {
+    let p; try { p = JSON.parse(row.v); } catch (_) { p = null; }
+    if (p && p.due > now) continue;
+    const key = row.k.slice(7), ura = key.endsWith(URA), id = ura ? key.slice(0, -URA.length) : key;
+    if (p && now - p.due < 6 * 3600e3 && (ura ? uraStop(st, id) : omoteStop(st, id))) continue; // 止めているあいだは少し待つ（6時間すぎたら捨てる）
+    const claimed = await env.DB.prepare('DELETE FROM kv WHERE k=? RETURNING k').bind(row.k).first();
+    if (!claimed || !p || now - p.due > 6 * 3600e3) continue;
+    const c = chars.find((x) => x.id === id); if (!c) continue;
+    const mine = await env.DB.prepare("SELECT 1 FROM messages WHERE char_id=? AND id>? AND sender='me' LIMIT 1").bind(key, p.after || 0).first();
+    if (mine) continue; // もうユーザーから話しかけていたら送らない
+    const t0 = Date.now();
+    const res = await env.DB.batch(p.texts.map((t, i) => env.DB.prepare("INSERT INTO messages (char_id,sender,text,at) VALUES (?, 'char', ?, ?)").bind(key, t, t0 + i)));
+    await pushToAll(env, ura ? { ...c, name: c.uraName || c.name } : c, p.texts.map((t, i) => ({ id: res[i].meta.last_row_id, text: t })));
+    n++;
+  }
+  return n;
+}
 const VM_SCHEMA = { type: 'object', properties: { leave_voicemail: { type: 'boolean' }, voicemail: { type: 'string' }, send_line: { type: 'boolean' }, line: { type: 'string' } }, required: ['leave_voicemail', 'voicemail', 'send_line', 'line'], additionalProperties: false };
 async function callMissed(env, cl, c, how) {
   if (!['ringing', 'warming'].includes(cl.status)) return;
@@ -3338,6 +3403,10 @@ function callModeIn(cl, body) { // ［🎲 遊ぶ］・勉強会の切り替え�
   return t ? 'set' : '';
 }
 function modeRule(cl, group) {
+  if (cl._linger) return modeRuleBase(cl, group) + LINGER_RULE(group); // 第111版
+  return modeRuleBase(cl, group);
+}
+function modeRuleBase(cl, group) {
   let t = '\n- ユーザーに遊び（しりとり・なぞなぞ・クイズ・「どっちが好き？」・20の質問・ウミガメのスープ・物語リレー・2つの本当と1つの嘘・読み聞かせなど）に誘われたら、性格らしく乗って、ルールを守って遊んでよい。';
   if (cl.study && cl._tx) t += '\n' + txBlock(cl._tx, { group, call: true });
   else if (cl.study) t += `\n# 今は勉強会（通話のあいだ続く）\n内容：${cl.study.subject}\n- ${group ? '登場人物のうち誰かが先生役になり、ほかの人は一緒に勉強する仲間として' : '先生役・一緒に勉強する仲間として、'}キャラクターらしい話し方のまま、この内容を教える。\n- 電話なので、説明は短く、耳で聞いて分かる言い方にする（式や記号は読み上げやすい言葉で。例：「エックスの二乗」）。1回に出す問題は1問だけにして、答えを待つ。\n- 答えを聞いたら、正しいかどうかと理由を伝え、ほめたり励ましたりしてから次へ。分からないと言われたら、ヒントやもっとやさしい説明をする。事実や答えをまちがえない。雑談は少しだけにして、勉強に戻る。`;
@@ -3905,6 +3974,7 @@ async function finishCall(env, cl, c, { by = 'me', est = null } = {}) {
   if (cl.remind) await kvDel(env, 'rem:run');
   const meta = { dur, by, dir: cl.dir, ...(cl.sleep ? { sleep: true } : {}), ...(cl.morning ? { morning: true } : {}), ...(cl.remind ? { remind: cl.remind.map((x) => x.what).join('・').slice(0, 100) } : {}), ...(cl.test ? { test: true, ...(cl.testInfo ? { testInfo: cl.testInfo } : {}) } : {}), ...(cl.nokeep ? { nokeep: true } : {}), ...(sum ? { sum } : {}), ...sceneMeta(cl), ...(cl.photos && !cl.nokeep ? { photos: cl.photos } : {}), ...(est && Number.isFinite(Number(est.usd)) ? { usd: Math.round(Number(est.usd) * 1e4) / 1e4, gpuMs: Math.round(num(est.gpuMs, 0)) } : {}) };
   const msg = await callMsg(env, callKey(cl), cl.dir === 'in' ? 'char' : 'me', 'callog', '', meta);
+  if (by === 'sleep') await morningAfterPlan(env, cl, c, msg).catch((e) => log(env, '寝落ちのあとの朝: ' + e.message)); // 第111版
   if (cl.ura) await uraAllowOff(env, c.id); // 第101版：裏の通話が終わったら例外を外す
   await txCallRecord(env, cl, cl.ura ? `裏の電話（${c.uraName || c.name}）` : `電話（${c.name}）`, cl.ura ? 'ura' : 'omote'); // 第103版：学習の記録
   return msg;

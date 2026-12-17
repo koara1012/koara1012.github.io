@@ -1229,7 +1229,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第117版（2026-12-18 03:40:00 更新・🔈 効果音：10MBまで・動画からも音だけ取り出す・全キャラ共通／キャラごと・wav などを選びやすく）' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第117版（2026-12-18 03:40:00 更新・🔈 効果音：10MBまで・動画からも音だけ取り出す・全キャラ共通／キャラごと・wav が選べないのを直した）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -4111,7 +4111,7 @@ function sfxSheet() { // 効果音の一覧・追加・名前の変更・試聴�
       <div style="margin-top:12px;font-size:12.5px">新しく入れる音を使うキャラ：<select id="sxFor" class="stIn" style="width:auto"><option value="">👥 全キャラ共通</option>${S.chars.map((x) => `<option value="${esc(x.id)}">${esc(x.uraName || x.name)}だけ</option>`).join('')}</select></div>
       <div style="margin-top:6px"><input id="sxCat" class="stIn" list="sxCatL" maxlength="16" placeholder="音の名前（例：ため息）" style="width:100%;box-sizing:border-box"><datalist id="sxCatL">${[...new Set([...cats, ...SFX_SUGGEST_APP])].map((c) => `<option value="${esc(c)}">`).join('')}</datalist><button data-sx="add" style="margin-top:6px;background:#3a7bd5;color:#fff">＋ この名前で録音を入れる</button></div>
       <button data-sx="vadd" style="margin-top:6px;background:#7a4fb5;color:#fff">🗣 この名前で「キャラの声で作る音」を足す（録音なし）</button>
-      <input type="file" id="sxIn" accept="audio/*,video/*,.wav,.wave,.mp3,.m4a,.aac,.caf,.aif,.aiff,.flac,.ogg,.mov,.mp4,.m4v" multiple hidden>
+      <input type="file" id="sxIn" multiple hidden>
       <button class="x" data-sx="x">閉じる</button>`;
   };
   $('gcPick').classList.add('on'); draw();
@@ -4139,7 +4139,7 @@ function sfxSheet() { // 効果音の一覧・追加・名前の変更・試聴�
 // 第117版：10MBまで。動画（画面収録など）や大きい録音は、音だけ取り出して WAV（1ch・24kHz）にしてから送る（最長200秒）
 async function sfxPrep(f) {
   const isVid = /^video\//.test(f.type) || /\.(mov|mp4|m4v)$/i.test(f.name);
-  if (!isVid && f.size <= 10e6) return await f.arrayBuffer();
+  if (!isVid && f.size <= 10e6) { const raw = await f.arrayBuffer(); try { await new Promise((ok, ng) => ac().decodeAudioData(raw.slice(0), ok, ng)); } catch (_) { throw new Error('音のファイルとして読めませんでした'); } return raw; } // 第117版：選べるファイルをしぼらないので、音として読めるか先に確かめる
   if (f.size > 300e6) throw new Error('ファイルが大きすぎます（300MBまで）');
   toast(`${f.name}：音だけ取り出しています…`, 3000);
   let b; try { const raw = await f.arrayBuffer(); b = await new Promise((ok, ng) => ac().decodeAudioData(raw, ok, ng)); } catch (_) { throw new Error('音を取り出せませんでした（ボイスメモで録音して入れてみてください）'); }

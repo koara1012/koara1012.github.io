@@ -1036,6 +1036,10 @@ body.ura #list.tlMode{background:#efe9f0}
       <label class="chk" style="margin-top:8px"><input type="checkbox" id="stCallSubs"> 通話の字幕を出す</label>
       <label class="chk" style="margin-top:8px"><input type="checkbox" id="stHfChime"> 🎧 オートで聞き始めたときに、合図の音（ポピン♪）をアプリで鳴らす（この iPhone だけ）</label>
       <div class="hint">新しい iOS では iPhone 自身が合図の音を鳴らしますが、古い iOS（18 など）では鳴りません。鳴らない iPhone だけオンにしてください（鳴る iPhone でオンにすると二重になります）。</div>
+      <div class="t" style="margin-top:10px">🔈 生活音（通話の効果音）</div>
+      <label class="chk"><input type="checkbox" id="stSfxOn"> 通話が始まったら、生活音をオンにする（この iPhone だけ。通話中の［🔈 生活音］でも切り替えられます）</label>
+      <button id="stSfxBtn" style="margin-top:6px">🔈 生活音の素材を入れる・見る</button>
+      <div class="hint">飲む音・食べる音などの録音を入れておくと、キャラが通話中に「《音：飲む・ゆっくり3口》」のような合図を出したとき、アプリが素材を1回ずつに切り分けて、高さ・音色・強さ・間隔を毎回少しずつ変えて鳴らします（同じ音のくり返しに聞こえないように）。素材はサーバー（R2）に預けるので、予備の iPhone でもそのまま使えます。</div>
       <label class="chk"><input type="checkbox" id="stVmSubs"> 留守電の字幕を出す</label>
       <label class="chk" style="margin-top:8px"><input type="checkbox" id="stCallFx"> 通話の声を電話っぽくする（電話の音）</label>
       <div class="t" style="margin-top:8px">電話の音の強さ</div>
@@ -1208,7 +1212,7 @@ body.ura #list.tlMode{background:#efe9f0}
   <div id="cvMode" hidden title="押すと、やめられます"></div>
   <div id="cvSub"></div>
   <div id="cvInput" hidden>
-    <div class="cvModes"><button id="cvModeText">⌨ 文字</button><button id="cvModeMic">🎤 声</button><button id="cvHfBtn">🎧 オート OFF</button><button id="cvSceneBtn">📝 状況</button><button id="cvGameBtn">🎲 遊ぶ</button><button id="cvLoveBtn">💕 甘い時間</button><button id="cvRmbBtn" hidden>🗣 しゃべり続ける</button><button id="cvAlbumBtn" hidden>🖼 写真</button><button id="cvIllBtn" hidden>🎨 挿絵 OFF</button><input type="file" id="cvAlbumIn" accept="image/*" hidden><button id="cvCamBtn" hidden>📹 カメラ OFF</button><button id="cvAuto" hidden>💬 勝手に話す</button><button id="cvDirBtn" hidden>🎬 指示</button></div>
+    <div class="cvModes"><button id="cvModeText">⌨ 文字</button><button id="cvModeMic">🎤 声</button><button id="cvHfBtn">🎧 オート OFF</button><button id="cvSceneBtn">📝 状況</button><button id="cvGameBtn">🎲 遊ぶ</button><button id="cvLoveBtn">💕 甘い時間</button><button id="cvRmbBtn" hidden>🗣 しゃべり続ける</button><button id="cvAlbumBtn" hidden>🖼 写真</button><button id="cvIllBtn" hidden>🎨 挿絵 OFF</button><button id="cvSfxBtn" hidden>🔈 生活音 OFF</button><input type="file" id="cvAlbumIn" accept="image/*" hidden><button id="cvCamBtn" hidden>📹 カメラ OFF</button><button id="cvAuto" hidden>💬 勝手に話す</button><button id="cvDirBtn" hidden>🎬 指示</button></div>
     <div id="cvSceneRow" hidden><textarea id="cvSceneText" maxlength="400" placeholder="今の状況（例：急に雨が降ってきた／二人とも布団の中）。通話が終わるまでずっと効きます"></textarea><div class="cvSceneBtns"><button id="cvSceneX">閉じる</button><button id="cvSceneClear">消す</button><button id="cvSceneSend">決める</button></div></div>
     <div id="cvTextRow"><input type="text" id="cvText" placeholder="話しかける" autocomplete="off"><button id="cvSend">送る</button></div>
     <div id="cvMicRow" hidden><button id="cvMic">🎤 話す</button><button id="cvMicX" class="off">✕ やめる</button><div id="cvHeard"></div></div>
@@ -1225,7 +1229,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第113版（2026-12-17 05:45:00 更新・💕 甘い時間に😈 ひいきモード（下げる相手のメモ））' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第114版（2026-12-17 16:30:00 更新・通話の🔈 生活音：入れた効果音を、キャラの合図で毎回少しずつ変えて鳴らす）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -3939,7 +3943,7 @@ function renderCvTest(mode) {
 }
 function subLine(who, text) {
   const box = $('cvSub');
-  box.insertAdjacentHTML('beforeend', `<div class="${who}">${who === 'me' ? 'あなた：' : ''}${esc(text)}</div>`);
+  box.insertAdjacentHTML('beforeend', `<div class="${who}">${who === 'me' ? 'あなた：' : ''}${esc(who === 'me' ? text : sfxShow(text))}</div>`);
   while (box.children.length > (CALL.cur && CALL.cur.group ? 400 : 8)) box.firstChild.remove(); // グループ通話は始まりから読めるように
   box.scrollTop = box.scrollHeight;
 }
@@ -3969,6 +3973,126 @@ $('cvSubToggle').onclick = () => {
   const vm = CALL.screenMode === 'vm', k = vm ? 'vm.subs' : 'call.subs', v = !store.get(k, true);
   store.set(k, v); $('cvSub').hidden = !v; $('cvSubToggle').textContent = v ? '字幕 ON' : '字幕 OFF';
 };
+// ================================================================ 第114版：🔈 生活音（効果音）
+// 素材（飲む・食べる など）はサーバー（R2）に預け、この iPhone では Cache に置く。キャラの合図《音：種類・様子》で鳴らす。
+// 同じ音のくり返しに聞こえないように：素材を「1回ずつの音」に切り分け、毎回ちがう1回を選び、高さ・速さ・音色（こもり具合）・強さ・間隔・切り出す位置をランダムに変える。キャラごとにも少しだけ癖（高さ・テンポ）をつける。
+const SFX = { list: null, loading: null, buf: {}, seg: {}, last: {} };
+const SFX_CATS_APP = ['飲む', '食べる', '食器', '布団', '足音', 'ドア', 'そのほか'];
+function sfxLoad() { return SFX.loading || (SFX.loading = api('GET', '/sfx').then((d) => { SFX.list = d.sfx || []; return SFX.list; }).finally(() => { SFX.loading = null; })); }
+function sfxSend(cur) { api('POST', cur.group ? '/gcall/say' : '/call/say', { id: cur.id, sfx: !!cur.sfx }).catch((e) => logDiag('生活音の切り替え: ' + e.message)); }
+function sfxShow(t) { return String(t || '').replace(/《音[：:]([^》・,、]*)[^》]*》/g, (_, c) => `（🔈${c.trim()}）`); }
+function sfxTags(t) { // セリフの頭にある合図は「前」、それ以外は「後」
+  const s = String(t || ''), pre = [], post = [];
+  for (const m of s.matchAll(/《音[：:]([^》]*)》/g)) { const before = speakText(s.slice(0, m.index)); (before ? post : pre).push(m[1]); }
+  return { pre, post };
+}
+async function sfxRaw(h) {
+  let cache = null; try { cache = await caches.open('sfx-v1'); const hit = await cache.match('/sfx/' + h); if (hit) return await hit.arrayBuffer(); } catch (_) { cache = null; }
+  const r = await fetch(S.cfg.url.replace(/\/+$/, '') + '/assets/get?h=' + h, { headers: { 'X-App-Token': S.cfg.token || '' } });
+  if (!r.ok) throw new Error('生活音の素材を取り出せませんでした（' + r.status + '）');
+  const ab = await r.arrayBuffer();
+  if (cache) cache.put('/sfx/' + h, new Response(ab.slice(0))).catch(() => {});
+  return ab;
+}
+function sfxBuf(h) { return SFX.buf[h] || (SFX.buf[h] = sfxRaw(h).then((ab) => new Promise((ok, ng) => ac().decodeAudioData(ab, ok, ng))).then((b) => { SFX.seg[h] = sfxSlice(b); return b; }).catch((e) => { delete SFX.buf[h]; throw e; })); }
+function sfxWarm() { if (SFX.warmed || !SFX.list) return; SFX.warmed = true; for (const x of SFX.list) sfxBuf(x.h).catch((e) => logDiag('生活音: ' + e.message)); }
+function sfxSlice(b) { // 音の大きさの山を見て、1回ずつ（ひと口・ひと噛み・1歩）に切り分ける
+  const d = b.getChannelData(0), sr = b.sampleRate, fl = Math.max(1, Math.round(sr * 0.01)), n = Math.floor(d.length / fl), env = new Float32Array(n);
+  let pk = 0; for (let i = 0; i < n; i++) { let a = 0; for (let j = i * fl; j < (i + 1) * fl; j++) a += d[j] * d[j]; env[i] = Math.sqrt(a / fl); if (env[i] > pk) pk = env[i]; }
+  if (!pk) return [];
+  const srt = Array.from(env).sort((a, b) => a - b), floor = srt[Math.floor(n * 0.2)] || 0, th = Math.max(pk * 0.12, floor * 3);
+  const segs = []; let st = -1, quiet = 0;
+  for (let i = 0; i <= n; i++) {
+    const on = i < n && env[i] > th;
+    if (on) { if (st < 0) st = i; quiet = 0; } else if (st >= 0 && ++quiet >= 8 || (st >= 0 && i === n)) { const en = i - quiet + 1; if (en - st >= 5) segs.push([Math.max(0, (st - 2) * fl / sr), Math.min(b.duration, (en + 4) * fl / sr)]); st = -1; quiet = 0; }
+  }
+  return segs.length >= 2 && segs.length <= 200 ? segs : [];
+}
+const sfxRnd = (a, b) => a + Math.random() * (b - a);
+function sfxCharTune(id) { let h = 7; for (const ch of String(id || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return { semi: ((h % 1000) / 1000 - 0.5) * 1.6, tempo: 0.88 + ((h >>> 10) % 1000) / 1000 * 0.24 }; }
+function sfxParse(desc) {
+  const s = String(desc || ''), cat = (s.split(/[・,、\s]/)[0] || '').trim();
+  const m = s.match(/([0-9０-９]+|[一二三四五六七八九十])\s*(口|回|歩|度|噛み|かみ)/), kn = '一二三四五六七八九十';
+  const cnt = m ? (kn.includes(m[1]) ? kn.indexOf(m[1]) + 1 : Number(m[1].replace(/[０-９]/g, (c) => c.charCodeAt(0) - 0xfee0))) : 0;
+  const speed = /一気|速く|早く|がぶ|せかせか|急いで/.test(s) ? 0.5 : /ゆっくり|そっと|のんびり/.test(s) ? 1.6 : 1;
+  const loud = /小さく|静かに|そっと|こっそり/.test(s) ? 0.55 : /大きく|勢いよく|強く|ばたん|バタン/.test(s) ? 1.3 : 1;
+  return { cat, cnt: Math.max(0, Math.min(12, cnt || 0)), speed, loud };
+}
+const SFX_DEF = { 飲む: [2, 3], 食べる: [3, 5], 足音: [4, 6], 食器: [1, 2] };
+async function sfxPlay(desc, charId) {
+  const p = sfxParse(desc), items = (SFX.list || []).filter((x) => x.cat === p.cat); if (!items.length || !CALL.cur || !CALL.cur.sfx) return;
+  const c = ac(), out = vGain(); if (!c || !out) return;
+  const bufs = []; for (const it of items) { try { bufs.push({ b: await sfxBuf(it.h), h: it.h }); } catch (e) { logDiag('生活音: ' + e.message); } }
+  if (!bufs.length || !CALL.cur) return;
+  hfStop();
+  const tune = sfxCharTune(charId), def = SFX_DEF[p.cat] || [1, 1];
+  const pool = []; for (const x of bufs) { const sg = SFX.seg[x.h] || []; if (sg.length) sg.forEach((g, i) => pool.push({ b: x.b, a: g[0], e: g[1], k: x.h + i })); }
+  const cg = c.createGain(); cg.gain.value = (charId ? charVol(charId) : 1) * 0.9 * p.loud; cg.connect(out);
+  let t = c.currentTime + 0.05;
+  const one = (b, a, dur, rate, gain, lp) => { // 1回分：切り出し・高さ・音色・強さ・ふち（ぷつっと鳴らないように）
+    const s = c.createBufferSource(); s.buffer = b; s.playbackRate.value = rate;
+    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; f.Q.value = 0.5;
+    const g = c.createGain(), real = dur / rate, fd = Math.min(0.03, real / 4);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + fd); g.gain.setValueAtTime(gain, t + real - fd); g.gain.linearRampToValueAtTime(0, t + real);
+    s.connect(f); f.connect(g); g.connect(cg); s.start(t, a, dur); s.stop(t + real + 0.02);
+    return real;
+  };
+  if (pool.length) { // 1回ずつの音を、回数ぶん並べる（毎回ちがう1回・同じものが続かない）
+    const n = p.cnt || Math.round(sfxRnd(def[0], def[1] + 0.49));
+    for (let i = 0; i < n; i++) {
+      let pick; for (let k = 0; k < 4; k++) { pick = pool[Math.floor(Math.random() * pool.length)]; if (pick.k !== SFX.last[p.cat] || pool.length < 2) break; }
+      SFX.last[p.cat] = pick.k;
+      const jit = sfxRnd(-0.012, 0.012), a = Math.max(0, pick.a + jit), dur = Math.max(0.04, pick.e - pick.a - jit * 0.5);
+      const rate = Math.pow(2, (sfxRnd(-1.1, 1.1) + tune.semi) / 12), real = one(pick.b, a, dur, rate, sfxRnd(0.72, 1.05), sfxRnd(2600, 12000) * (p.loud < 1 ? 0.6 : 1));
+      t += real + sfxRnd(0.08, 0.38) * p.speed * tune.tempo * (i === n - 1 ? 0 : 1);
+    }
+  } else { // 切り分けられない（続いている音）：毎回ちがう位置から、ちがう長さで切り出し、少しずつ重ねる
+    const x = bufs[Math.floor(Math.random() * bufs.length)].b, total = Math.min(8, p.cnt ? p.cnt * 0.7 : sfxRnd(1.4, 3.2)) / Math.max(0.6, p.speed < 1 ? 0.8 : 1);
+    let left = Math.min(total, x.duration < 0.3 ? x.duration : total);
+    if (x.duration <= 1.2) { const rate = Math.pow(2, (sfxRnd(-0.9, 0.9) + tune.semi) / 12); t += one(x, 0, x.duration, rate, sfxRnd(0.8, 1.05), sfxRnd(4000, 14000)); }
+    else while (left > 0.1) {
+      const len = Math.min(left + 0.06, sfxRnd(0.6, 1.4), x.duration), a = sfxRnd(0, Math.max(0, x.duration - len)), rate = Math.pow(2, (sfxRnd(-0.7, 0.7) + tune.semi) / 12);
+      const real = one(x, a, len, rate, sfxRnd(0.75, 1), sfxRnd(3500, 13000)); t += Math.max(0.05, real - 0.06); left -= real - 0.06;
+    }
+  }
+  await sleep(Math.max(0, (t - c.currentTime) * 1000) + 120);
+  try { cg.disconnect(); } catch (_) {}
+}
+function sfxSheet() { // 生活音の素材の一覧・追加・試聴・削除
+  const draw = () => {
+    const l = SFX.list || [];
+    $('gcPickBox').innerHTML = `<div class="t">🔈 生活音の素材</div>
+      <div style="font-size:12.5px;color:#666">種類を選んで、録音（m4a・mp3・wav など・3MBまで）を入れてください。1つの種類に何個か入れると、毎回その中から選びます。ゴクッ・カリッのように<b>1回ずつの音が何回か入った録音</b>だと、アプリが1回ずつに切り分けて使います。</div>
+      ${SFX_CATS_APP.map((c) => { const xs = l.filter((x) => x.cat === c); return xs.length ? `<div style="margin-top:8px;font-weight:bold">${esc(c)}</div>` + xs.map((x) => `<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span style="flex:1;font-size:13px">${esc(x.name)}（${Math.round(x.size / 1024)}KB）</span><button data-sx="play:${esc(x.id)}" style="width:auto;padding:4px 12px;background:#3a7bd5;color:#fff">▶</button><button data-sx="del:${esc(x.id)}" style="width:auto;padding:4px 10px;background:#a33">✕</button></div>`).join('') : ''; }).join('') || '<div style="margin-top:8px;color:#888">まだありません</div>'}
+      <div style="margin-top:10px;display:flex;gap:6px"><select id="sxCat" class="stIn" style="flex:1">${SFX_CATS_APP.map((c) => `<option>${c}</option>`).join('')}</select><button data-sx="add" style="width:auto;padding:6px 12px;background:#3a7bd5;color:#fff;white-space:nowrap">＋ 録音を入れる</button></div>
+      <input type="file" id="sxIn" accept="audio/*" multiple hidden>
+      <button class="x" data-sx="x">閉じる</button>`;
+  };
+  $('gcPick').classList.add('on'); draw();
+  sfxLoad().then(draw).catch((e) => toast(e.message));
+  $('gcPick').onclick = async (e) => {
+    const b = e.target.closest('[data-sx]');
+    if (!b) { if (e.target.id === 'gcPick') $('gcPick').classList.remove('on'); return; }
+    const [k, id] = b.dataset.sx.split(':');
+    if (k === 'x') { $('gcPick').classList.remove('on'); return; }
+    if (k === 'add') { const inp = $('sxIn'); inp.onchange = () => sfxAdd([...inp.files], $('sxCat').value).then(draw); inp.click(); return; }
+    const it = (SFX.list || []).find((x) => x.id === id); if (!it) return;
+    if (k === 'play') { ac(); try { const bf = await sfxBuf(it.h), s = ac().createBufferSource(); s.buffer = bf; s.connect(ac().destination); s.start(); toast(`切り分け：${(SFX.seg[it.h] || []).length ? (SFX.seg[it.h] || []).length + '回ぶん' : '続いている音として使います'}`); } catch (er) { toast(er.message); } return; }
+    if (k === 'del' && confirm(`「${it.name}」を消しますか？`)) { try { await api('DELETE', '/sfx?id=' + encodeURIComponent(id)); SFX.list = SFX.list.filter((x) => x.id !== id); draw(); } catch (er) { toast(er.message); } }
+  };
+}
+async function sfxAdd(files, cat) {
+  for (const f of files) {
+    try {
+      const ab = await f.arrayBuffer(); if (ab.byteLength > 3e6) { toast(`${f.name}：3MBより大きいので入れられません`); continue; }
+      const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', ab))].map((x) => x.toString(16).padStart(2, '0')).join('');
+      const r = await fetch(S.cfg.url.replace(/\/+$/, '') + `/sfx/add?cat=${encodeURIComponent(cat)}&h=${h}&name=${encodeURIComponent(f.name.replace(/\.[^.]+$/, ''))}`, { method: 'POST', headers: { 'X-App-Token': S.cfg.token || '', 'Content-Type': f.type || 'application/octet-stream' }, body: ab });
+      const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || ('送れませんでした（' + r.status + '）'));
+      (SFX.list || (SFX.list = [])).push(d.item); toast(`${cat}に「${d.item.name}」を入れました`);
+    } catch (e) { toast(f.name + '：' + e.message, 4000); }
+  }
+  SFX.warmed = false;
+}
 // --- 話す（キャラの声）。話している途中にあなたが話し始めたら止める
 async function speakLines(lines, faces) { // faces：言葉ごとの表情（ビデオ通話・第83版）
   const cur = CALL.cur; if (!cur) return;
@@ -3986,8 +4110,11 @@ async function speakLines0(cur, lines, faces) {
     setStat('通話中');
     const buf = await jobs[i];
     if (!CALL.cur || CALL.cur.speakTok !== tok) return;
+    const fx = sfxTags(lines[i]); // 第114版：🔈 生活音（セリフの前・後）
+    for (const t of fx.pre) { await sfxPlay(t, cur.charId); if (!CALL.cur || CALL.cur.speakTok !== tok) return; }
     vTalk(cur.charId);
-    if (buf) await playBuf(buf, cur.charId); else await sleep(Math.min(6000, 600 + lines[i].length * 110)); // 声が作れなかったときは字幕を読む時間
+    if (buf) await playBuf(buf, cur.charId); else if (speakText(lines[i])) await sleep(Math.min(6000, 600 + lines[i].length * 110)); // 声が作れなかったときは字幕を読む時間
+    for (const t of fx.post) { if (!CALL.cur || CALL.cur.speakTok !== tok) return; await sfxPlay(t, cur.charId); }
   }
 }
 // --- かける
@@ -4362,7 +4489,7 @@ function renderPhoneSettings() {
   const mode = st.phoneQuietMode || 'same';
   $('stPhoneQuiet').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === mode));
   $('stPhoneQBox').style.display = mode === 'custom' ? '' : 'none';
-  $('stCallSubs').checked = callSubsOn(); $('stVmSubs').checked = vmSubsOn(); $('stHfChime').checked = store.get('hf.chime', false);
+  $('stCallSubs').checked = callSubsOn(); $('stVmSubs').checked = vmSubsOn(); $('stHfChime').checked = store.get('hf.chime', false); $('stSfxOn').checked = store.get('sfx.on', false);
   const fx = callFx(); $('stCallFx').checked = fx.on; renderVolList();
   $('stSleepMin').value = sleepMin() || 0;
   $('stCallFxLevel').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === fx.level));
@@ -4383,6 +4510,8 @@ async function savePhoneSettings() {
 $('stPhoneOn').onchange = $('stPhoneAllOff').onchange = $('stPhoneQS').onchange = $('stPhoneQE').onchange = savePhoneSettings;
 $('stPhoneQuiet').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $('stPhoneQuiet').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); savePhoneSettings(); });
 $('stCallSubs').onchange = () => store.set('call.subs', $('stCallSubs').checked);
+$('stSfxOn').onchange = () => store.set('sfx.on', $('stSfxOn').checked); // 第114版
+$('stSfxBtn').onclick = () => sfxSheet();
 $('stHfChime').onchange = () => { store.set('hf.chime', $('stHfChime').checked); if ($('stHfChime').checked) { ac(); hfChime(); } }; // 第106版
 $('stCallFx').onchange = () => { store.set('call.fx', $('stCallFx').checked); fxSync(); };
 $('stSleepMin').onchange = () => { const v = Math.max(0, Math.min(600, Math.floor(Number($('stSleepMin').value) || 0))); $('stSleepMin').value = v; store.set('sleep.min', v); };
@@ -4835,6 +4964,12 @@ function renderCamBtn() {
   $('cvIllBtn').hidden = !(cur && cur.ura && CALL.screenMode === 'active'); // 第105版：挿絵モード（裏の通話だけ）
   $('cvIllBtn').textContent = cur && cur.illust ? '🎨 挿絵 ON' : '🎨 挿絵 OFF'; $('cvIllBtn').classList.toggle('on', !!(cur && cur.illust));
   $('cvAlbumBtn').textContent = cur && cur.illust ? '🖼 挿絵を送る' : '🖼 写真';
+  { const act = !!(cur && CALL.screenMode === 'active'); // 第114版：🔈 生活音（素材が入っているときだけ）
+    if (act && !SFX.list && !SFX.loading) sfxLoad().then(renderCamBtn).catch(() => {});
+    const has = !!(SFX.list && SFX.list.length);
+    if (act && has && cur.id && cur.sfx === undefined) { cur.sfx = !!store.get('sfx.on', false); if (cur.sfx) sfxSend(cur); }
+    $('cvSfxBtn').hidden = !(act && has); $('cvSfxBtn').textContent = cur && cur.sfx ? '🔈 生活音 ON' : '🔈 生活音 OFF'; $('cvSfxBtn').classList.toggle('on', !!(cur && cur.sfx));
+    if (act && has && cur.sfx) sfxWarm(); }
   b.hidden = !(cur && !cur.ura && camOK() && CALL.screenMode === 'active');
   b.textContent = cur && cur.video ? '📹 カメラ ON' : '📹 カメラ OFF';
   b.classList.toggle('on', !!(cur && cur.video));
@@ -5045,6 +5180,7 @@ function applyMode(cur, m) {
   cur.gameInfo = info || cur.gameInfo || '';
   renderCvMode();
 }
+$('cvSfxBtn').onclick = () => { const cur = CALL.cur; if (!(cur && cur.id)) return; cur.sfx = !cur.sfx; renderCamBtn(); sfxSend(cur); subLine('scene', cur.sfx ? '🔈 生活音をオンにしました（キャラが場面に合うときだけ鳴らします）' : '🔈 生活音をオフにしました'); };
 $('cvIllBtn').onclick = async () => { // 第105版：挿絵モードのオン・オフ（返事は作らない）
   const cur = CALL.cur; if (!(cur && cur.answeredAt && !cur.ending && cur.ura)) return;
   try { const d = await api('POST', cur.group ? '/gcall/say' : '/call/say', { id: cur.id, illust: !cur.illust }); if (d.mode) applyMode(cur, d.mode); renderCamBtn(); subLine('scene', cur.illust ? '🎨 挿絵モードにしました（［🖼 挿絵を送る］でイラストを送ってください）' : '🎨 挿絵モードを終えました'); }
@@ -5281,7 +5417,7 @@ function gcSub(id, text) {
   if (id === 'me' && String(text).startsWith(SCENE_PFX)) { subLine('scene', '📝 状況：' + String(text).slice(SCENE_PFX.length)); return; }
   if (id === 'me') { subLine('me', text); return; }
   const box = $('cvSub'), c = charById(id);
-  box.insertAdjacentHTML('beforeend', `<div class="them"><b>${esc(c ? gcCharName(c, CALL.cur && CALL.cur.ura) : '？')}：</b>${esc(text)}</div>`);
+  box.insertAdjacentHTML('beforeend', `<div class="them"><b>${esc(c ? gcCharName(c, CALL.cur && CALL.cur.ura) : '？')}：</b>${esc(sfxShow(text))}</div>`);
   while (box.children.length > 400) box.firstChild.remove();
   box.scrollTop = box.scrollHeight;
 }
@@ -5449,7 +5585,10 @@ async function gcPlay0(lines, wait) {
     if (lines[i].face) vFace(lines[i].id, lines[i].face); // ビデオ通話の立ち絵の表情（第83版）
     gcSub(lines[i].id, lines[i].text); gcTalking(lines[i].id); setStat('通話中');
     if (rmbIds(cur).length) rambleStart(cur, lines[i].id); // ほかの子が話しているあいだは、しゃべり続ける子たちが後ろで話す（本人があなたに返事をするあいだは、その子だけ止める）
-    if (buf) await playBuf(buf, lines[i].id); else await sleep(Math.min(6000, 600 + lines[i].text.length * 110));
+    const fx = sfxTags(lines[i].text); // 第114版：🔈 生活音
+    for (const t of fx.pre) { await sfxPlay(t, lines[i].id); if (!CALL.cur || CALL.cur.speakTok !== tok) return; }
+    if (buf) await playBuf(buf, lines[i].id); else if (speakText(lines[i].text)) await sleep(Math.min(6000, 600 + lines[i].text.length * 110));
+    for (const t of fx.post) { if (!CALL.cur || CALL.cur.speakTok !== tok) return; await sfxPlay(t, lines[i].id); }
   }
   rambleStop();
   if (!CALL.cur || CALL.cur.speakTok !== tok) return;

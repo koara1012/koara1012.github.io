@@ -130,6 +130,16 @@ ok(vo >= 1 && TTS.some((x) => x.input === 'ずずっ'), 'voice only plays ' + vo
 await page.evaluate(() => sfxSheet()); await page.waitForTimeout(600);
 ok(await page.evaluate(() => /まぜる/.test($('gcPickBox').textContent) && $('gcPickBox').querySelectorAll('.sxT').length === 2), 'sheet shows modes');
 await page.screenshot({ path: (process.env.SHOT_DIR || '/tmp') + '/sfx_sheet2.png', fullPage: false });
+// 第117版：動画（画面収録）から音だけ・使うキャラ
+await page.fill('#sxCat', 'グラス');
+const [fc2] = await Promise.all([page.waitForEvent('filechooser'), page.click('#gcPickBox [data-sx="add"]')]);
+await fc2.setFiles({ name: 'ScreenRecording.mov', mimeType: 'video/quicktime', buffer: gulps(2) }); await page.waitForTimeout(1500);
+ok(await page.evaluate(() => { const it = SFX.list.find((x) => x.cat === 'グラス'); return it && it.name === 'ScreenRecording'; }), 'video -> sound only');
+const wid = await page.evaluate(() => S.chars[0].id);
+await page.$eval(`#gcPickBox [data-sx="who:グラス|${wid}"]`, (e) => e.click()); await page.waitForTimeout(700);
+ok(await page.evaluate((w) => JSON.stringify(SFX.cfg['グラス'].who) === JSON.stringify([w]) && SFX.cfg['グラス'].mode === 'rec', wid), 'who chip');
+await page.$eval('#gcPickBox [data-sx="who:グラス|"]', (e) => e.click()); await page.waitForTimeout(700);
+ok(await page.evaluate(() => !(SFX.cfg['グラス'].who || []).length), 'back to common');
 await page.click('#gcPickBox [data-sx="x"]');
 await page.click('#cvSfxBtn'); await page.waitForTimeout(800);
 ok(await page.evaluate(() => CALL.cur.sfx === false && /OFF/.test($('cvSfxBtn').textContent)), 'toggle off');

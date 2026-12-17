@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第116版（2026-12-18 03:20:00 更新・🔈 効果音：名前ごとに「録音・キャラの声・まぜる」を選べる）';
+const VERSION = '第117版（2026-12-18 03:40:00 更新・🔈 効果音：10MBまで・動画からも音だけ取り出す・全キャラ共通／キャラごと）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -796,7 +796,7 @@ async function route(key, url, body, env, ctx, req) {
       const l = await loadSfx(env); if (l.length >= SFX_MAX) throw new HttpError(400, `効果音は${SFX_MAX}個までです`);
       if (!l.some((x) => x.cat === cat) && new Set(l.map((x) => x.cat)).size >= SFX_NAMES) throw new HttpError(400, `音の名前は${SFX_NAMES}種類までです`);
       const buf = await req.arrayBuffer();
-      if (!buf.byteLength || buf.byteLength > SFX_BYTES) throw new HttpError(413, '音のファイルが大きすぎるか空です（3MBまで）');
+      if (!buf.byteLength || buf.byteLength > SFX_BYTES) throw new HttpError(413, '音のファイルが大きすぎるか空です（10MBまで）');
       if (await sha256Hex(buf) !== h) throw new HttpError(400, '送られた音の中身が指紋と合いません（送り直してください）');
       if (!(await env.BACKUP.head(AS_PREFIX + h))) await env.BACKUP.put(AS_PREFIX + h, buf, { sha256: h, httpMetadata: { contentType: req.headers.get('Content-Type') || 'application/octet-stream' } });
       const it = { id: 'sx' + Date.now().toString(36) + randomAlnum(4), cat, name: name || cat, h, size: buf.byteLength, at: Date.now() };
@@ -808,7 +808,7 @@ async function route(key, url, body, env, ctx, req) {
       const name = sfxName(body.name); if (!name) throw new HttpError(400, '音の名前を入れてください');
       const cfg = await loadSfxCfg(env), mode = ['rec', 'voice', 'mix'].includes(body.mode) ? body.mode : '';
       if (!mode) delete cfg[name];
-      else { if (!cfg[name] && Object.keys(cfg).length >= SFX_NAMES) throw new HttpError(400, `音の名前は${SFX_NAMES}種類までです`); cfg[name] = { mode, text: String(body.text || '').slice(0, 60), cap: String(body.cap || '').slice(0, 200) }; }
+      else { if (!cfg[name] && Object.keys(cfg).length >= SFX_NAMES) throw new HttpError(400, `音の名前は${SFX_NAMES}種類までです`); cfg[name] = { mode, text: String(body.text || '').slice(0, 60), cap: String(body.cap || '').slice(0, 200), ...(Array.isArray(body.who) && body.who.length ? { who: [...new Set(body.who.map((x) => sfxBase(x).slice(0, 60)))].slice(0, 30) } : {}) }; }
       await kvSet(env, 'sfxcfg', cfg); return json({ cfg });
     }
     case 'DELETE /sfx': { const id = url.searchParams.get('id') || ''; await kvSet(env, 'sfx', (await loadSfx(env)).filter((x) => x.id !== id)); return json({ ok: true }); }
@@ -3445,7 +3445,7 @@ function callModeIn(cl, body) { // ［🎲 遊ぶ］・勉強会の切り替え�
 }
 // ================================================================ 第114版：🔈 効果音（第115版：名前は自由・裏（Grok）の通話だけ）。ユーザーが入れた効果音を、キャラがセリフの頭か終わりに《音：名前・様子》と書くと、アプリが素材を1回ずつに切り分け・高さや間隔を毎回変えて鳴らす（同じ音のくり返しに聞こえないように）
 const SFX_SUGGEST = ['飲む', '食べる', 'ため息', '食器', '布団', '足音', 'ドア'];
-const SFX_MAX = 80, SFX_BYTES = 3e6, SFX_NAMES = 40;
+const SFX_MAX = 80, SFX_BYTES = 10e6, SFX_NAMES = 40;
 const sfxName = (v) => String(v || '').replace(/[《》「」:：・,、\s]/g, '').slice(0, 16);
 const loadSfx = async (env) => { const l = await kvGet(env, 'sfx', []); return Array.isArray(l) ? l : []; };
 // 第116版：名前ごとの作り方 { 名前: { mode: 'rec'（録音）| 'voice'（キャラの声で作る）| 'mix'（録音にキャラの声を重ねる）, text: 声で出す音（かな）, cap: Irodori の話し方の指示 } }
@@ -3455,17 +3455,26 @@ async function sfxNames(env) { // 使える名前：録音がある名前（声�
   const l = await loadSfx(env), cfg = await loadSfxCfg(env), rec = [...new Set(l.map((x) => x.cat))];
   return [...rec.filter((c) => !(cfg[c] && cfg[c].mode === 'voice') || sfxVoiceOk(cfg[c])), ...Object.keys(cfg).filter((c) => !rec.includes(c) && sfxVoiceOk(cfg[c]))];
 }
-async function sfxAttach(env, cl) { // 裏（Grok）の通話だけ
-  const cats = cl.sfx && cl.ura ? (await sfxNames(env)).filter(Boolean) : [];
+const sfxBase = (id) => String(id || '').replace(/#ura$/, '');
+async function sfxAttach(env, cl) { // 裏（Grok）の通話だけ。第117版：名前ごとに「全キャラ共通」か「使うキャラ」を決められる
+  let cats = [];
+  if (cl.sfx && cl.ura) {
+    const cfg = await loadSfxCfg(env), ids = (cl.group ? cl.members || [] : [cl.charId]).map(sfxBase), chars = cl.group ? await loadChars(env) : [];
+    for (const nm of (await sfxNames(env)).filter(Boolean)) {
+      const who = ((cfg[nm] || {}).who || []).filter((id) => ids.includes(id));
+      if ((cfg[nm] || {}).who && cfg[nm].who.length && !who.length) continue; // この通話にいない子だけの音
+      cats.push(cl.group && who.length ? `${nm}」（${who.map((id) => { const c = chars.find((x) => x.id === id); return c ? c.uraName || c.name : '？'; }).join('・')}だけ）「` : nm);
+    }
+  }
   Object.defineProperty(cl, '_sfx', { value: cats, enumerable: false, configurable: true, writable: true });
 }
 function sfxRule(cl, group) {
   const cats = cl._sfx || []; if (!cats.length) return '';
-  const e1 = cats[0], e2 = cats[1] || cats[0];
+  const e1 = cats[0].split('」')[0], e2 = (cats[1] || cats[0]).split('」')[0];
   return `
 # 🔈 効果音（使ってよい）
 - 場面に合うときだけ、ときどき（何回かの返事に1回くらい）、${group ? 'その子が' : 'あなたが'}立てる音の合図を、言葉（1つのセリフ）の**頭か終わり**に《音：名前・様子》と書ける。アプリが本物の効果音で鳴らす（読み上げない）。
-- 使える音の名前：${cats.map((c) => `「${c}」`).join('')}（名前はこのとおりに書く。これ以外は書かない）。
+- 使える音の名前：${cats.map((c) => `「${c}」`).join('').replace(/「」/g, '')}（名前はこのとおりに書く。これ以外は書かない${group && cats.some((c) => c.includes('だけ）')) ? '。「〜だけ」と書いてある音は、その子しか立てない' : ''}）。
 - 様子：回数（例：3回・2口）、速さ（ゆっくり・ふつう・一気に）、強さ（小さく・ふつう・大きく）を、合うものだけ。例：《音：${e1}・ゆっくり3回》《音：${e2}・小さく》
 - 声に出るもの（「……ぷはっ」「んむ……」など）はセリフとして書いてよい。音の合図ばかりにしない。合図の中に音を説明する文は書かない。
 `;

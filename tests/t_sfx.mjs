@@ -99,6 +99,16 @@ await call('POST', '/sfx/cfg', { name: 'ドア', mode: 'mix', text: 'ふぅ', ca
 await call('POST', '/call/say', { id: r.call.id, text: 'ねえねえ' });
 ok(hang().sys.includes('「すする」') && hang().sys.includes('「ドア」'), 'voice-only name offered');
 await call('POST', '/call/end', { id: r.call.id });
+// 第117版：使うキャラ
+await call('POST', '/sfx/cfg', { name: 'すする', mode: 'voice', text: 'ずずっ', cap: '', who: [u.id + '#ura'] });
+r = await call('POST', '/call/start', { charId: a.id, ura: true }); r = await call('POST', '/call/connect', { id: r.call.id });
+await call('POST', '/call/say', { id: r.call.id, sfx: true }); await call('POST', '/call/say', { id: r.call.id, text: 'ねえ' });
+ok(hang().sys.includes('「ドア」') && !hang().sys.includes('「すする」'), 'other char only: hidden in 1:1');
+await call('POST', '/call/end', { id: r.call.id });
+r = await call('POST', '/gcall/start', { groupId: ug.id, test: true }); r = await call('POST', '/gcall/connect', { id: r.call.id });
+await call('POST', '/gcall/say', { id: r.call.id, sfx: true }); await call('POST', '/gcall/say', { id: r.call.id, text: 'みんな' });
+ok(grp().sys.includes('「すする」（ウラだけ）') && grp().sys.includes('その子しか立てない'), 'group: only-char note');
+await call('POST', '/gcall/end', { id: r.call.id });
 l = await call('POST', '/sfx/rename', { from: 'ドア', to: '扉' });
 ok(l.cfg['扉'] && l.cfg['扉'].mode === 'mix' && !l.cfg['ドア'], 'rename moves cfg');
 cf = await call('POST', '/sfx/cfg', { name: 'すする', mode: '' });

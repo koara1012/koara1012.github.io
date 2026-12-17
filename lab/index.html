@@ -1038,7 +1038,7 @@ body.ura #list.tlMode{background:#efe9f0}
       <div class="hint">新しい iOS では iPhone 自身が合図の音を鳴らしますが、古い iOS（18 など）では鳴りません。鳴らない iPhone だけオンにしてください（鳴る iPhone でオンにすると二重になります）。</div>
       <div class="t" style="margin-top:10px">🔈 効果音（裏の通話だけ）</div>
       <label class="chk"><input type="checkbox" id="stSfxOn"> 裏の通話が始まったら、効果音をオンにする（この iPhone だけ。通話中の［🔈 効果音］でも切り替えられます）</label>
-      <button id="stSfxBtn" style="margin-top:6px">🔈 効果音を入れる・見る</button>
+      <button id="stSfxBtn" style="margin-top:6px;display:block;width:100%;padding:10px;border:none;border-radius:10px;background:#3a7bd5;color:#fff;font-size:15px;font-weight:bold">🔈 効果音を入れる・見る（ここを押す）</button>
       <div class="hint">音に名前（飲む・ため息 など、自由に）を付けて録音を入れておくと、裏（Grok）の通話でキャラが「《音：飲む・ゆっくり3口》」のような合図を出したとき、アプリが素材を1回ずつに切り分けて、高さ・音色・強さ・間隔を毎回少しずつ変えて鳴らします（同じ音のくり返しに聞こえないように）。素材はサーバー（R2）に預けるので、予備の iPhone でもそのまま使えます。</div>
       <label class="chk"><input type="checkbox" id="stVmSubs"> 留守電の字幕を出す</label>
       <label class="chk" style="margin-top:8px"><input type="checkbox" id="stCallFx"> 通話の声を電話っぽくする（電話の音）</label>
@@ -1229,7 +1229,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第116版（2026-12-18 03:20:00 更新・🔈 効果音：名前ごとに「録音・キャラの声・まぜる」を選べる）' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第116版（2026-12-18 03:20:00 更新・🔈 効果音：名前ごとに「録音・キャラの声・まぜる」を選べる・設定のボタンを見やすく）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -116,6 +116,21 @@ ok(await page.evaluate(() => /（🔈飲む）……ぷはっ/.test($('cvSub').t
 ok(TTS.length === 0 || true, '');
 const runs = await page.evaluate(async () => { const r = []; for (let i = 0; i < 2; i++) { const n0 = LOG.length; await sfxPlay('飲む・3口', 'x'); r.push(LOG.slice(n0)); } return r; });
 ok(runs[0].length === 3 && runs[1].length === 3 && JSON.stringify(runs[0]) !== JSON.stringify(runs[1]), 'varies each time ' + JSON.stringify(runs));
+// 第116版：まぜる（録音＋キャラの声）・声だけ
+await page.evaluate(async () => { SFX.cfg = (await api('POST', '/sfx/cfg', { name: '飲む', mode: 'mix', text: 'んく……', cap: '喉を鳴らして小さく' })).cfg; SFX.cfg = (await api('POST', '/sfx/cfg', { name: 'すする', mode: 'voice', text: 'ずずっ', cap: 'すする音' })).cfg; SFX.vp = {}; });
+const t0 = TTS.length;
+await page.evaluate(() => sfxVoiceFill('飲む', CALL.cur.members[0], 1)); await page.waitForTimeout(1500);
+const mix = await page.evaluate(async () => { const n0 = LOG.length; await sfxPlay('飲む・3回', CALL.cur.members[0]); return { n: LOG.length - n0, m: SFX.lastMix }; });
+ok(mix.n === 4 && mix.m && mix.m.n === 3, 'mix: 3 gulps + voice ' + JSON.stringify(mix));
+const tv = TTS.slice(t0);
+ok(tv.some((x) => x.input === 'んく……' && x.irodori && x.irodori.caption === '喉を鳴らして小さく' && Number.isInteger(x.irodori.seed)), 'voice made with caption+seed');
+const seeds = new Set(tv.filter((x) => x.input === 'んく……').map((x) => x.irodori.seed)); ok(seeds.size === tv.filter((x) => x.input === 'んく……').length, 'seeds differ');
+const vo = await page.evaluate(async () => { const n0 = LOG.length; await sfxPlay('すする・2回', CALL.cur.members[0]); return LOG.length - n0; });
+ok(vo >= 1 && TTS.some((x) => x.input === 'ずずっ'), 'voice only plays ' + vo);
+await page.evaluate(() => sfxSheet()); await page.waitForTimeout(600);
+ok(await page.evaluate(() => /まぜる/.test($('gcPickBox').textContent) && $('gcPickBox').querySelectorAll('.sxT').length === 2), 'sheet shows modes');
+await page.screenshot({ path: (process.env.SHOT_DIR || '/tmp') + '/sfx_sheet2.png', fullPage: false });
+await page.click('#gcPickBox [data-sx="x"]');
 await page.click('#cvSfxBtn'); await page.waitForTimeout(800);
 ok(await page.evaluate(() => CALL.cur.sfx === false && /OFF/.test($('cvSfxBtn').textContent)), 'toggle off');
 await page.screenshot({ path: (process.env.SHOT_DIR || '/tmp') + '/sfx_call.png' });

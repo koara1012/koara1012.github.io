@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第115版（2026-12-17 16:40:00 更新・🔈 効果音：名前を自由に付けて何種類でも・裏（Grok）の通話だけ）';
+const VERSION = '第116版（2026-12-18 03:20:00 更新・🔈 効果音：名前ごとに「録音・キャラの声・まぜる」を選べる）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -787,7 +787,7 @@ async function route(key, url, body, env, ctx, req) {
       await kvSet(env, 'gmem:' + g.id, list);
       return json({ memory: list });
     }
-    case 'GET /sfx': return json({ sfx: await loadSfx(env), suggest: SFX_SUGGEST }); // 第114版：効果音の一覧。中身は R2（/assets/get?h=）
+    case 'GET /sfx': return json({ sfx: await loadSfx(env), cfg: await loadSfxCfg(env), suggest: SFX_SUGGEST }); // 第114版：効果音の一覧。中身は R2（/assets/get?h=）
     case 'POST /sfx/add': { // ?cat&name&h、中身はそのまま
       needR2(env);
       const cat = sfxName(url.searchParams.get('cat')), h = url.searchParams.get('h') || '', name = String(url.searchParams.get('name') || '').slice(0, 60);
@@ -803,7 +803,14 @@ async function route(key, url, body, env, ctx, req) {
       await kvSet(env, 'sfx', [...l, it]);
       return json({ item: it });
     }
-    case 'POST /sfx/rename': { const from = String(body.from || ''), to = sfxName(body.to); if (!to) throw new HttpError(400, '新しい名前を入れてください'); const l = await loadSfx(env); for (const x of l) if (x.cat === from) x.cat = to; await kvSet(env, 'sfx', l); return json({ sfx: l }); } // 第115版：名前を変える
+    case 'POST /sfx/rename': { const from = String(body.from || ''), to = sfxName(body.to); if (!to) throw new HttpError(400, '新しい名前を入れてください'); const l = await loadSfx(env); for (const x of l) if (x.cat === from) x.cat = to; await kvSet(env, 'sfx', l); const cfg = await loadSfxCfg(env); if (cfg[from]) { cfg[to] = cfg[from]; delete cfg[from]; await kvSet(env, 'sfxcfg', cfg); } return json({ sfx: l, cfg }); } // 第115版：名前を変える
+    case 'POST /sfx/cfg': { // 第116版：名前ごとの作り方（録音・声・まぜる）。mode が空なら設定を消す
+      const name = sfxName(body.name); if (!name) throw new HttpError(400, '音の名前を入れてください');
+      const cfg = await loadSfxCfg(env), mode = ['rec', 'voice', 'mix'].includes(body.mode) ? body.mode : '';
+      if (!mode) delete cfg[name];
+      else { if (!cfg[name] && Object.keys(cfg).length >= SFX_NAMES) throw new HttpError(400, `音の名前は${SFX_NAMES}種類までです`); cfg[name] = { mode, text: String(body.text || '').slice(0, 60), cap: String(body.cap || '').slice(0, 200) }; }
+      await kvSet(env, 'sfxcfg', cfg); return json({ cfg });
+    }
     case 'DELETE /sfx': { const id = url.searchParams.get('id') || ''; await kvSet(env, 'sfx', (await loadSfx(env)).filter((x) => x.id !== id)); return json({ ok: true }); }
     case 'GET /texts': return json({ texts: await loadTexts(env) }); // 第103版：教材の一覧
     case 'POST /text': {
@@ -3441,8 +3448,15 @@ const SFX_SUGGEST = ['飲む', '食べる', 'ため息', '食器', '布団', '�
 const SFX_MAX = 80, SFX_BYTES = 3e6, SFX_NAMES = 40;
 const sfxName = (v) => String(v || '').replace(/[《》「」:：・,、\s]/g, '').slice(0, 16);
 const loadSfx = async (env) => { const l = await kvGet(env, 'sfx', []); return Array.isArray(l) ? l : []; };
+// 第116版：名前ごとの作り方 { 名前: { mode: 'rec'（録音）| 'voice'（キャラの声で作る）| 'mix'（録音にキャラの声を重ねる）, text: 声で出す音（かな）, cap: Irodori の話し方の指示 } }
+const loadSfxCfg = async (env) => { const m = await kvGet(env, 'sfxcfg', {}); return m && typeof m === 'object' && !Array.isArray(m) ? m : {}; };
+const sfxVoiceOk = (c) => !!(c && (c.mode === 'voice' || c.mode === 'mix') && c.text);
+async function sfxNames(env) { // 使える名前：録音がある名前（声で作るだけの名前は、声の設定があれば録音なしでも）
+  const l = await loadSfx(env), cfg = await loadSfxCfg(env), rec = [...new Set(l.map((x) => x.cat))];
+  return [...rec.filter((c) => !(cfg[c] && cfg[c].mode === 'voice') || sfxVoiceOk(cfg[c])), ...Object.keys(cfg).filter((c) => !rec.includes(c) && sfxVoiceOk(cfg[c]))];
+}
 async function sfxAttach(env, cl) { // 裏（Grok）の通話だけ
-  const cats = cl.sfx && cl.ura ? [...new Set((await loadSfx(env)).map((x) => x.cat))].filter(Boolean) : [];
+  const cats = cl.sfx && cl.ura ? (await sfxNames(env)).filter(Boolean) : [];
   Object.defineProperty(cl, '_sfx', { value: cats, enumerable: false, configurable: true, writable: true });
 }
 function sfxRule(cl, group) {

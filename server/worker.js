@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第114版（2026-12-17 16:30:00 更新・通話の🔈 生活音：入れた効果音を、キャラの合図で毎回少しずつ変えて鳴らす）';
+const VERSION = '第115版（2026-12-17 16:40:00 更新・🔈 効果音：名前を自由に付けて何種類でも・裏（Grok）の通話だけ）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -563,7 +563,7 @@ async function route(key, url, body, env, ctx, req) {
       const testInfo = test ? { would: !!d.answer, reason: String(d.reason || '').slice(0, 200), now: ura ? '' : activityText(await getState(env, c.id), Date.now(), c.id).slice(0, 200) } : null;
       const cl = { id: newCallId(), charId: c.id, members: [c.id], dir: 'out', status: 'dialing', created: Date.now(), answer: test || !!d.answer, after: d.after || 'none', line: String(d.line || '').slice(0, 200), transcript: [], test, ...(test ? { nokeep: true, testInfo } : {}), ...(ura ? { ura: true } : {}), ...(body.sleep ? { sleep: true, ...(body.keep === false ? { nokeep: true } : {}) } : {}) }; // 寝落ち通話（第66版）
       { const sst = studyOf(body.study); if (sst && !body.sleep) cl.study = { subject: sst.subject, ...(sst.textId ? { textId: sst.textId } : {}) }; } // 第91版：勉強会（📞の前に選ぶ）
-      if (body.sfx) cl.sfx = true; // 第114版：🔈 生活音
+      if (body.sfx) cl.sfx = true; // 第114版：🔈 効果音
       await putCall(env, cl);
       const out = { call: callPublic(cl), ringMs: test ? 3000 : cl.answer ? Math.round(4000 + Math.random() * 9000) : CALL_RING_MS };
       if (test) out.test = { wouldAnswer: testInfo.would, reason: testInfo.reason, now: testInfo.now };
@@ -616,7 +616,7 @@ async function route(key, url, body, env, ctx, req) {
       if (cl.status !== 'active') throw new HttpError(409, 'この電話はもう切れています');
       callVideoIn(cl, body); // ビデオ通話（第83版）
       if (callIllustIn(cl, body)) { await putCall(env, cl); return json({ lines: [], mode: gamePublic(cl) }); } // 第105版：挿絵モード
-      if (body.sfx !== undefined && !body.text && !body.photo && body.love === undefined && body.game === undefined) { cl.sfx = !!body.sfx || undefined; await putCall(env, cl); return json({ lines: [], sfx: !!cl.sfx }); } // 第114版：🔈 生活音のオン・オフ（返事は作らない）
+      if (body.sfx !== undefined && !body.text && !body.photo && body.love === undefined && body.game === undefined) { cl.sfx = !!body.sfx || undefined; await putCall(env, cl); return json({ lines: [], sfx: !!cl.sfx }); } // 第114版：🔈 効果音のオン・オフ（返事は作らない）
       const sc = callModeIn(cl, body) || await callStudyGo(env, cl, body) || callSceneIn(cl, body); // ［📝状況］（第81版）・［🎲 遊ぶ］・勉強会（第91版）・教材の章（第103版）
       if (!sc && body.rivals !== undefined && !body.text && !body.photo) { await putCall(env, cl); return json({ lines: [], mode: gamePublic(cl) }); } // 第113版：下げる相手を消しただけ（新しい相手なし）なら返事は作らない
       const ph = sc ? null : callPhotoIn(cl, body); // 写真（第83版）
@@ -787,13 +787,14 @@ async function route(key, url, body, env, ctx, req) {
       await kvSet(env, 'gmem:' + g.id, list);
       return json({ memory: list });
     }
-    case 'GET /sfx': return json({ sfx: await loadSfx(env), cats: SFX_CATS }); // 第114版：生活音（効果音）の一覧。中身は R2（/assets/get?h=）
+    case 'GET /sfx': return json({ sfx: await loadSfx(env), suggest: SFX_SUGGEST }); // 第114版：効果音の一覧。中身は R2（/assets/get?h=）
     case 'POST /sfx/add': { // ?cat&name&h、中身はそのまま
       needR2(env);
-      const cat = url.searchParams.get('cat') || '', h = url.searchParams.get('h') || '', name = String(url.searchParams.get('name') || '').slice(0, 60);
-      if (!SFX_CATS.includes(cat)) throw new HttpError(400, '種類が正しくありません');
+      const cat = sfxName(url.searchParams.get('cat')), h = url.searchParams.get('h') || '', name = String(url.searchParams.get('name') || '').slice(0, 60);
+      if (!cat) throw new HttpError(400, '音の名前を入れてください');
       if (!isHash(h)) throw new HttpError(400, '指紋が正しくありません');
-      const l = await loadSfx(env); if (l.length >= SFX_MAX) throw new HttpError(400, `生活音は${SFX_MAX}個までです`);
+      const l = await loadSfx(env); if (l.length >= SFX_MAX) throw new HttpError(400, `効果音は${SFX_MAX}個までです`);
+      if (!l.some((x) => x.cat === cat) && new Set(l.map((x) => x.cat)).size >= SFX_NAMES) throw new HttpError(400, `音の名前は${SFX_NAMES}種類までです`);
       const buf = await req.arrayBuffer();
       if (!buf.byteLength || buf.byteLength > SFX_BYTES) throw new HttpError(413, '音のファイルが大きすぎるか空です（3MBまで）');
       if (await sha256Hex(buf) !== h) throw new HttpError(400, '送られた音の中身が指紋と合いません（送り直してください）');
@@ -802,6 +803,7 @@ async function route(key, url, body, env, ctx, req) {
       await kvSet(env, 'sfx', [...l, it]);
       return json({ item: it });
     }
+    case 'POST /sfx/rename': { const from = String(body.from || ''), to = sfxName(body.to); if (!to) throw new HttpError(400, '新しい名前を入れてください'); const l = await loadSfx(env); for (const x of l) if (x.cat === from) x.cat = to; await kvSet(env, 'sfx', l); return json({ sfx: l }); } // 第115版：名前を変える
     case 'DELETE /sfx': { const id = url.searchParams.get('id') || ''; await kvSet(env, 'sfx', (await loadSfx(env)).filter((x) => x.id !== id)); return json({ ok: true }); }
     case 'GET /texts': return json({ texts: await loadTexts(env) }); // 第103版：教材の一覧
     case 'POST /text': {
@@ -904,7 +906,7 @@ async function route(key, url, body, env, ctx, req) {
       const ramblers = rmb.length >= joined.length ? rmb.slice(0, joined.length - 1) : rmb; // 出た子が全員しゃべり続ける子なら、最後の1人はふつうに話す（会話の土台を残す）
       const cl = { id: newCallId(), group: g.id, ...(g.ura ? { ura: true } : {}), ...(ramblers.length ? { ramblers } : {}), ...(body.sleep ? { sleep: true, ...(body.keep === false ? { nokeep: true } : {}) } : {}), charId: g.id, members: joined, invited: ms.map((c) => c.id), dir: 'out', status: 'dialing', created: Date.now(), transcript: [], batch: 0, test };
       { const sst = studyOf(body.study); if (sst && !body.sleep) cl.study = { subject: sst.subject, ...(sst.textId ? { textId: sst.textId } : {}) }; } // 第91版：勉強会（📞の前に選ぶ）
-      if (body.sfx) cl.sfx = true; // 第114版：🔈 生活音
+      if (body.sfx) cl.sfx = true; // 第114版：🔈 効果音
       if (story) cl.story = storyStart(story, joined);
       if (body.from) { // 前の通話の最後の流れを、そのまま覚えてかけ直す（言ったことにはしない＝old）
         const prev = prevLog;
@@ -947,7 +949,7 @@ async function route(key, url, body, env, ctx, req) {
       gcallCut(cl, body.heard);
       callVideoIn(cl, body); // ビデオ通話（第83版・表だけ）
       if (callIllustIn(cl, body)) { await putCall(env, cl); return json({ lines: [], mode: gamePublic(cl) }); } // 第105版：挿絵モード
-      if (body.sfx !== undefined && !body.text && !body.photo && body.love === undefined && body.game === undefined) { cl.sfx = !!body.sfx || undefined; await putCall(env, cl); return json({ lines: [], sfx: !!cl.sfx }); } // 第114版：🔈 生活音のオン・オフ（返事は作らない）
+      if (body.sfx !== undefined && !body.text && !body.photo && body.love === undefined && body.game === undefined) { cl.sfx = !!body.sfx || undefined; await putCall(env, cl); return json({ lines: [], sfx: !!cl.sfx }); } // 第114版：🔈 効果音のオン・オフ（返事は作らない）
       if (directsIn(cl, body)) { await putCall(env, cl); return json({ lines: [], directs: cl.directs || null }); } // 第110版：🎬 指示（返事は作らない）
       const sc = callModeIn(cl, body) || await callStudyGo(env, cl, body) || callSceneIn(cl, body); // ［📝状況］（第81版）・［🎲 遊ぶ］・勉強会（第91版）・教材の章（第103版）
       if (!sc && body.rivals !== undefined && !body.text && !body.photo) { await putCall(env, cl); return json({ lines: [], mode: gamePublic(cl) }); } // 第113版：下げる相手を消しただけ（新しい相手なし）なら返事は作らない
@@ -3434,22 +3436,24 @@ function callModeIn(cl, body) { // ［🎲 遊ぶ］・勉強会の切り替え�
   if (t) cl.transcript.push({ who: 'me', text: SCENE_PFX + t, scene: true, at: Date.now() });
   return t ? 'set' : '';
 }
-// ================================================================ 第114版：🔈 生活音（効果音）。ユーザーが入れた効果音（飲む・食べる など）を、キャラがセリフの頭か終わりに《音：種類・様子》と書くと、アプリが素材を1回ずつに切り分け・高さや間隔を毎回変えて鳴らす（同じ音のくり返しに聞こえないように）
-const SFX_CATS = ['飲む', '食べる', '食器', '布団', '足音', 'ドア', 'そのほか'];
-const SFX_MAX = 40, SFX_BYTES = 3e6;
+// ================================================================ 第114版：🔈 効果音（第115版：名前は自由・裏（Grok）の通話だけ）。ユーザーが入れた効果音を、キャラがセリフの頭か終わりに《音：名前・様子》と書くと、アプリが素材を1回ずつに切り分け・高さや間隔を毎回変えて鳴らす（同じ音のくり返しに聞こえないように）
+const SFX_SUGGEST = ['飲む', '食べる', 'ため息', '食器', '布団', '足音', 'ドア'];
+const SFX_MAX = 80, SFX_BYTES = 3e6, SFX_NAMES = 40;
+const sfxName = (v) => String(v || '').replace(/[《》「」:：・,、\s]/g, '').slice(0, 16);
 const loadSfx = async (env) => { const l = await kvGet(env, 'sfx', []); return Array.isArray(l) ? l : []; };
-async function sfxAttach(env, cl) {
-  const cats = cl.sfx ? [...new Set((await loadSfx(env)).map((x) => x.cat))].filter((c) => SFX_CATS.includes(c)) : [];
+async function sfxAttach(env, cl) { // 裏（Grok）の通話だけ
+  const cats = cl.sfx && cl.ura ? [...new Set((await loadSfx(env)).map((x) => x.cat))].filter(Boolean) : [];
   Object.defineProperty(cl, '_sfx', { value: cats, enumerable: false, configurable: true, writable: true });
 }
 function sfxRule(cl, group) {
   const cats = cl._sfx || []; if (!cats.length) return '';
+  const e1 = cats[0], e2 = cats[1] || cats[0];
   return `
-# 🔈 生活音（使ってよい）
-- 場面に合うときだけ、ときどき（何回かの返事に1回くらい）、${group ? 'その子が' : 'あなたが'}立てる生活音の合図を、言葉（1つのセリフ）の**頭か終わり**に《音：種類・様子》と書ける。アプリが本物の効果音で鳴らす（読み上げない）。
-- 使える種類：${cats.join('・')}（これ以外は書かない）。
-- 様子：回数（例：3口・4回）、速さ（ゆっくり・ふつう・一気に）、強さ（小さく・ふつう・大きく）を、合うものだけ。例：《音：飲む・ゆっくり3口》《音：食べる・小さく4回》《音：ドア・ふつう》
-- 飲んだあとの「……ぷはっ」や、食べながらの「んむ……」のように、声に出るものはセリフとして書いてよい。音の合図ばかりにしない。合図の中に音を説明する文（ごくごく飲む音、など）は書かない。
+# 🔈 効果音（使ってよい）
+- 場面に合うときだけ、ときどき（何回かの返事に1回くらい）、${group ? 'その子が' : 'あなたが'}立てる音の合図を、言葉（1つのセリフ）の**頭か終わり**に《音：名前・様子》と書ける。アプリが本物の効果音で鳴らす（読み上げない）。
+- 使える音の名前：${cats.map((c) => `「${c}」`).join('')}（名前はこのとおりに書く。これ以外は書かない）。
+- 様子：回数（例：3回・2口）、速さ（ゆっくり・ふつう・一気に）、強さ（小さく・ふつう・大きく）を、合うものだけ。例：《音：${e1}・ゆっくり3回》《音：${e2}・小さく》
+- 声に出るもの（「……ぷはっ」「んむ……」など）はセリフとして書いてよい。音の合図ばかりにしない。合図の中に音を説明する文は書かない。
 `;
 }
 // 第112版：💕 甘い時間（ユーザーの依頼）。通話中に切りかえるモード。ささやきは声の話し方（Irodori の caption）もアプリが変える
@@ -3600,7 +3604,7 @@ ${cl.transcript.length ? '' : cl.dir === 'in' ? '\n# 今回\nユーザーが電�
 async function callReply(env, cl, c, check = '', photo = null) {
   if (cl.ura) return uraCallReply(env, cl, c, check, photo);
   await txAttach(env, cl); // 第103版：教材
-  await sfxAttach(env, cl); // 第114版：生活音
+  await sfxAttach(env, cl); // 第114版：効果音
   const lastMe = [...cl.transcript].reverse().find((m) => m.who === 'me');
   const userTurn = !check && phoneChar(c) && lastMe && cl.transcript[cl.transcript.length - 1] === lastMe; // あなたが話した直後の返事（第74版：合図の言葉で絞らず、毎回 AI が意味で判断する）
   const wake = !!userTurn;
@@ -3646,7 +3650,7 @@ function callTurns(cl, check) {
 }
 async function uraCallReply(env, cl, c, check = '', photo = null) { // 裏の1対1の電話（第70版）。第96版：アルバムの写真（photo.album）も見る
   await txAttach(env, cl); // 第103版：教材
-  await sfxAttach(env, cl); // 第114版：生活音
+  await sfxAttach(env, cl); // 第114版：効果音
   if (photo && photo.illust) photo.names = [c.uraName || c.name]; // 第105版：挿絵モード
   const now = Date.now(), talk = await callTalk(env, c, 16, true);
   const wb = await worldBlock(env, c.prompt + '\n' + (c.uraCharPrompt || '') + '\n' + (c.uraScene || '') + '\n' + cl.transcript.slice(-20).map((m) => m.text).join('\n'));
@@ -4201,7 +4205,7 @@ ${fresh ? '' : cl.from ? `\n# 今回\n前回（${fmtTime(cl.fromAt || now)}）�
 }
 async function gcallReply(env, cl, g, cont = false, check = '', photo = null) {
   await txAttach(env, cl); // 第103版：教材
-  await sfxAttach(env, cl); // 第114版：生活音
+  await sfxAttach(env, cl); // 第114版：効果音
   if (photo && photo.illust) { const all = await loadChars(env); photo.names = (photo.who || []).map((id) => all.find((c) => c.id === id)).filter(Boolean).map((c) => gcName(c, g)); } // 第105版：挿絵モード（映っている子）
   const st = await getSettings(env), now = Date.now(), today = jstDay(now);
   const chars = await loadChars(env);

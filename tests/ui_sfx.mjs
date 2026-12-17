@@ -87,7 +87,7 @@ function gulps(k) { // ゴクッ×k（0.12秒の音と0.35秒の静けさ）
 }
 // 素材を入れる
 await page.evaluate(() => sfxSheet()); await page.waitForTimeout(400);
-await page.selectOption('#sxCat', '飲む');
+await page.fill('#sxCat', '飲む');
 const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.click('#gcPickBox [data-sx="add"]')]);
 await fc.setFiles({ name: 'gokugoku.wav', mimeType: 'audio/wav', buffer: gulps(4) });
 await page.waitForTimeout(1200);
@@ -109,7 +109,7 @@ await page.click('#cvAuto').catch(() => {}); await page.waitForTimeout(200);
 await page.evaluate(() => { $('cvText') && ($('cvText').value = 'なに飲んでるの'); }); 
 await page.evaluate(async () => { const cur = CALL.cur; const d = await api('POST', '/gcall/say', { id: cur.id, text: 'なに飲んでるの' }); gcPlay(d.lines, false); });
 await page.waitForTimeout(6000);
-ok(SYS.some((x) => x.includes('🔈 生活音') && x.includes('使える種類：飲む')), 'server rule');
+ok(SYS.some((x) => x.includes('🔈 効果音') && x.includes('「飲む」')), 'server rule');
 const sc = await page.evaluate(() => SFXC);
 ok(sc.length >= 1 && sc[0].d === '飲む・ゆっくり3口' && sc[0].n === 3, 'played 3 gulps (' + JSON.stringify(sc) + ')');
 ok(await page.evaluate(() => /（🔈飲む）……ぷはっ/.test($('cvSub').textContent)), 'subtitle');

@@ -108,6 +108,10 @@ await call('POST', '/call/end', { id: r.call.id });
 r = await call('POST', '/gcall/start', { groupId: ug.id, test: true }); r = await call('POST', '/gcall/connect', { id: r.call.id });
 await call('POST', '/gcall/say', { id: r.call.id, sfx: true }); await call('POST', '/gcall/say', { id: r.call.id, text: 'みんな' });
 ok(grp().sys.includes('「すする」（ウラだけ）') && grp().sys.includes('その子しか立てない'), 'group: only-char note');
+ok(!grp().sys.includes('🎧 立ち位置'), 'spatial off by default');
+{ const n0 = ai.length; const d2 = await call('POST', '/gcall/say', { id: r.call.id, spatial: true }); ok(d2.spatial === true && ai.length === n0, 'spatial toggle no reply'); }
+await call('POST', '/gcall/say', { id: r.call.id, text: 'どこにいるの' });
+ok(grp().sys.includes('🎧 立ち位置') && grp().sys.includes('《位置：場所》'), 'spatial rule (第121版)');
 await call('POST', '/sfx/cfg', { name: 'ドア', mode: 'amb' });
 { const old = G.lines; G.lines = [{ speaker: 'アカリ', text: '《環境：ドア・ひたすら》うるさい' }, { speaker: 'ウラ', text: 'ほんとだね' }]; await call('POST', '/gcall/say', { id: r.call.id, text: 'なにこれ' }); G.lines = old; }
 await call('POST', '/gcall/say', { id: r.call.id, text: 'ふーん' });

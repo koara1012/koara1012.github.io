@@ -130,6 +130,8 @@ ok(vo >= 1 && TTS.some((x) => x.input === 'ずずっ'), 'voice only plays ' + vo
 await page.evaluate(() => sfxSheet()); await page.waitForTimeout(600);
 ok(await page.evaluate(() => /まぜる/.test($('gcPickBox').textContent) && $('gcPickBox').querySelectorAll('.sxT').length === 2), 'sheet shows modes');
 await page.screenshot({ path: (process.env.SHOT_DIR || '/tmp') + '/sfx_sheet2.png', fullPage: false });
+ok(await page.evaluate(() => { const b = $('gcPickBox'); b.scrollTop = 0; const top = b.getBoundingClientRect().top; return b.scrollHeight > b.clientHeight && top >= 0 && getComputedStyle(b).overflowY === 'auto'; }), 'sheet scrolls');
+await page.evaluate(() => { $('gcPickBox').scrollTop = 0; }); await page.screenshot({ path: (process.env.SHOT_DIR || '/tmp') + '/sfx_sheet_top.png' });
 // 第117版：動画（画面収録）から音だけ・使うキャラ
 await page.fill('#sxCat', 'グラス');
 const [fc2] = await Promise.all([page.waitForEvent('filechooser'), page.click('#gcPickBox [data-sx="add"]')]);

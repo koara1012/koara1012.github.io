@@ -438,7 +438,8 @@ body.ura #list.tlMode{background:#efe9f0}
 /* グループ通話のかけ方を選ぶ（第62版・裏のグループの📞） */
 #gcPick{position:fixed;inset:0;z-index:47;display:none;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.45)}
 #gcPick.on{display:flex}
-#gcPick .box{width:100%;max-width:480px;background:var(--bg);border-radius:18px 18px 0 0;padding:16px 16px calc(env(safe-area-inset-bottom) + 14px);display:flex;flex-direction:column;gap:10px}
+#gcPick .box{width:100%;max-width:480px;background:var(--bg);border-radius:18px 18px 0 0;padding:16px 16px calc(env(safe-area-inset-bottom) + 14px);display:flex;flex-direction:column;gap:10px;max-height:88vh;max-height:88dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+#gcPick .box>*{flex-shrink:0} /* 第118版：長い選ぶ画面（効果音など）を上までスクロールできるように */
 #gcPick .t{font-weight:700;text-align:center;font-size:15px;margin-bottom:2px}
 #gcPick button{border:0;border-radius:12px;padding:14px;font-size:16px;font-weight:700;color:#fff}
 #gcPick small{display:block;font-size:12px;font-weight:400;opacity:.9;margin-top:3px}
@@ -1229,7 +1230,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第118版（2026-12-18 12:20:00 更新・🔊 ずっと流れる効果音（雨・工事など、話している間も鳴り続ける））' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第118版（2026-12-18 12:20:00 更新・🔊 ずっと流れる効果音（雨・工事など、話している間も鳴り続ける）・長い選ぶ画面をスクロールできるように）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

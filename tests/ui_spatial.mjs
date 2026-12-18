@@ -96,6 +96,9 @@ const k1 = await page.evaluate(() => { spIn(vIds(CALL.cur)[1]); return baseId(vI
 await page.selectOption(`[data-spseat="${k1}"]`, '右後ろ'); await page.selectOption(`[data-spdist="${k1}"]`, '耳元'); await page.waitForTimeout(2000);
 const s2 = await page.evaluate((k) => ({ sv: spSeats(CALL.cur.group)[k], pos: SP.pos[k], x: SP.n[k] && SP.n[k].p.positionX.value, f: SP.n[k] && SP.n[k].f.frequency.value }), k1);
 ok(s2.sv.seat === '右後ろ' && s2.sv.dist === '耳元' && Math.abs(s2.pos.a - 140) < 1 && s2.pos.d < 0.5 && s2.x > 0 && s2.f < 12000, 'seat change ' + JSON.stringify(s2));
+const knee = await page.evaluate(async () => { const id = vIds(CALL.cur)[2], k = baseId(id); spIn(id); spMoveIn('《位置：膝枕》……膝、借りますね', id); await sleep(1900); const n = SP.n[k]; const r = { y: n.p.positionY.value, z: n.p.positionZ.value, e: SP.pos[k].e }; spMoveIn('《位置：右の肩》', id); await sleep(1900); r.sx = n.p.positionX.value; r.sy = n.p.positionY.value; spMoveIn('《位置：元の席》', id); await sleep(1900); r.hy = n.p.positionY.value; return r; });
+ok(knee.y < -0.3 && knee.z < 0 && knee.e === -55 && knee.sx > 0.2 && knee.sy > 0 && Math.abs(knee.hy) < 0.01, 'knee/shoulder ' + JSON.stringify(knee));
+ok(await page.evaluate(() => [...document.querySelectorAll('[data-spseat] option')].some((o) => o.value === '膝枕')), 'seat option knee');
 await page.$eval('[data-sp="tog"]', (e) => e.click()); await page.waitForTimeout(800);
 ok(await page.evaluate(() => !spOn() && /OFF/.test($('cvSpBtn').textContent) && spIn(vIds(CALL.cur)[0]) === null), 'toggle off');
 await browser.close();

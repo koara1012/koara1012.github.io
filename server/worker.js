@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第121版（2026-12-19 02:20:00 更新・🎧 グループ通話の立体音響（席・前後左右・耳元・遠く・キャラが動く））';
+const VERSION = '第122版（2026-12-19 02:30:00 更新・🎧 立体音響に「膝枕」「左の肩・右の肩」（高さのある席））';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -617,6 +617,7 @@ async function route(key, url, body, env, ctx, req) {
       callVideoIn(cl, body); // ビデオ通話（第83版）
       if (callIllustIn(cl, body)) { await putCall(env, cl); return json({ lines: [], mode: gamePublic(cl) }); } // 第105版：挿絵モード
       if (body.sfx !== undefined && !body.text && !body.photo && body.love === undefined && body.game === undefined) { cl.sfx = !!body.sfx || undefined; await putCall(env, cl); return json({ lines: [], sfx: !!cl.sfx }); } // 第114版：🔈 効果音のオン・オフ（返事は作らない）
+      if (body.spatial !== undefined && !body.text && !body.photo && body.sfx === undefined) { cl.spatial = !!body.spatial || undefined; await putCall(env, cl); return json({ lines: [], spatial: !!cl.spatial }); } // 第121版：🎧 立体音響（返事は作らない）
       const sc = callModeIn(cl, body) || await callStudyGo(env, cl, body) || callSceneIn(cl, body); // ［📝状況］（第81版）・［🎲 遊ぶ］・勉強会（第91版）・教材の章（第103版）
       if (!sc && body.rivals !== undefined && !body.text && !body.photo) { await putCall(env, cl); return json({ lines: [], mode: gamePublic(cl) }); } // 第113版：下げる相手を消しただけ（新しい相手なし）なら返事は作らない
       const ph = sc ? null : callPhotoIn(cl, body); // 写真（第83版）
@@ -3476,13 +3477,13 @@ async function sfxAttach(env, cl) { // 裏（Grok）の通話だけ。第117版�
   Object.defineProperty(cl, '_ambG', { value: nowG, enumerable: false, configurable: true, writable: true });
 }
 // 第121版：🎧 立体音響（グループ通話・表も裏も）。ユーザーはイヤホンで、キャラの声を席の位置から聞いている。動くときだけ《位置：…》
-const SP_PLACES = ['左前', '前', '右前', '左', '右', '左後ろ', '後ろ', '右後ろ', '耳元', '近く', '遠く', '元の席'];
+const SP_PLACES = ['左前', '前', '右前', '左', '右', '左後ろ', '後ろ', '右後ろ', '耳元', '近く', '遠く', '膝枕', '左の肩', '右の肩', '元の席'];
 function spatialRule(cl, group) {
-  if (!group || !cl.spatial) return '';
+  if (!cl.spatial) return ''; // 第122版：1対1も
   return `
-# 🎧 立ち位置（ユーザーはイヤホンで、あなたたちの声を立体的に、席の位置から聞いている）
-- ときどき（場面に合うときだけ）、その子が動いたら、言葉（1つのセリフ）の**頭**に《位置：場所》と書ける。アプリが声の聞こえる位置をなめらかに動かす（読み上げない）。
-- 場所：${SP_PLACES.join('・')}（「耳元」はユーザーの耳のすぐそば、「元の席」は最初の席に戻る）。
+# 🎧 立ち位置（ユーザーはイヤホンで、${group ? 'あなたたち' : 'あなた'}の声を立体的に、${group ? '席の' : 'いる'}位置から聞いている）
+- ときどき（場面に合うときだけ）、${group ? 'その子' : 'あなた'}が動いたら、言葉（1つのセリフ）の**頭**に《位置：場所》と書ける。アプリが声の聞こえる位置をなめらかに動かす（読み上げない）。
+- 場所：${SP_PLACES.join('・')}（「耳元」はユーザーの耳のすぐそば、「膝枕」はユーザーの膝に頭をのせて見上げて話す、「左の肩・右の肩」は隣でユーザーの肩にもたれて話す、「元の席」は最初の席に戻る）。
 - 使いどころの例：後ろからそっと話しかけて驚かせる、耳元でささやく、離れたところから呼ぶ、ユーザーのまわりを回り込む。毎回は書かない。動いたことは言葉にもにじませてよい。
 `;
 }

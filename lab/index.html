@@ -1231,7 +1231,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第122版（2026-12-19 02:30:00 更新・🎧 立体音響に「膝枕」「左の肩・右の肩」（高さのある席））' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第123版（2026-12-19 02:40:00 更新・🎧 膝枕に何人か並べる（右・左の太もも））' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -4229,6 +4229,7 @@ async function sfxAdd(files, cat) {
 // 後ろの席は少しこもらせる（前と後ろの聞き分けを助ける）。キャラが《位置：後ろ》のように書くと、頭のまわりを回り込むように 1.6 秒で動く（この通話の間だけ）。
 const SP_SEAT = { 左前: -40, 前: 0, 右前: 40, 左: -90, 右: 90, 左後ろ: -140, 後ろ: 180, 右後ろ: 140, 膝枕: 0, 左の肩: -75, 右の肩: 75 };
 // 第122版：高さと決まった距離のある席（膝枕＝あなたの膝の上から見上げて話す・肩＝隣で肩にもたれる）
+const SP_KNEE = [0, 28, -28, 52, -52]; // 膝枕の並び（1人目はまん中、2人目から右・左の太もも）
 const SP_EXTRA = { 膝枕: { e: -55, d: 0.55 }, 左の肩: { e: 8, d: 0.4 }, 右の肩: { e: 8, d: 0.4 } };
 const SP_DIST = { 耳元: 0.35, 近い: 0.7, ふつう: 1.3, 遠い: 3.2 };
 const SP_ORDER = ['左前', '右前', '左', '右', '後ろ', '左後ろ', '右後ろ', '前'];
@@ -4238,7 +4239,9 @@ const spGid = (cur) => cur.group || 'c:' + baseId(cur.charId); // 第122版：1�
 function spSeats(gid) { try { return JSON.parse(localStorage.getItem('seats:' + gid) || '{}') || {}; } catch (_) { return {}; } }
 function spHome(cur, id) { // 決めた席（なければ並び順で自動）
   const sv = spSeats(spGid(cur))[baseId(id)] || {}, i = Math.max(0, vIds(cur).map(baseId).indexOf(baseId(id))), seat = SP_SEAT[sv.seat] !== undefined ? sv.seat : cur.group ? SP_ORDER[i % SP_ORDER.length] : '前', ex = SP_EXTRA[seat];
-  return { a: SP_SEAT[seat], e: ex ? ex.e : 0, d: SP_DIST[sv.dist] || (ex ? ex.d : SP_DIST.ふつう) };
+  let a = SP_SEAT[seat];
+  if (seat === '膝枕') { const all = spSeats(spGid(cur)), on = vIds(cur).filter((x) => (all[baseId(x)] || {}).seat === '膝枕').map(baseId); a = SP_KNEE[Math.max(0, on.indexOf(baseId(id))) % SP_KNEE.length]; } // 第123版：膝枕に何人か（右の太もも・左の太もも…と並ぶ）
+  return { a, e: ex ? ex.e : 0, d: SP_DIST[sv.dist] || (ex ? ex.d : SP_DIST.ふつう) };
 }
 function spSet(n, a, d, at, dur, e = 0) { // 角度 a（0＝前・右が＋）・高さ e（下が－）と距離 d から位置と、こもり・大きさを決める
   const c = ac(), r = a * Math.PI / 180, q = e * Math.PI / 180, x = Math.sin(r) * Math.cos(q) * d, y = Math.sin(q) * d, z = -Math.cos(r) * Math.cos(q) * d, back = Math.max(0, -Math.cos(r)) * Math.cos(q);
@@ -4271,7 +4274,9 @@ function spMoveIn(text, id) {
   const ms = [...String(text || '').matchAll(/《位置[：:]([^》]*)》/g)]; if (!ms.length || !CALL.cur || !spOn()) return;
   const w = ms[ms.length - 1][1].trim(), k = baseId(id), o = SP.pos[k] || spHome(CALL.cur, id), h = spHome(CALL.cur, id);
   if (/元/.test(w)) return spMove(id, h.a, h.d, h.e);
-  if (/膝/.test(w)) return spMove(id, 0, SP_EXTRA.膝枕.d, SP_EXTRA.膝枕.e); // 第122版
+  if (/膝/.test(w)) { // 第122版・第123版：先に膝枕にいる子と重ならないように、空いている場所へ
+    const used = Object.entries(SP.pos).filter(([kk, p]) => kk !== k && (p.e || 0) < -40).map(([, p]) => p.a);
+    const a = (/左/.test(w) ? [-28, -52, 0] : /右/.test(w) ? [28, 52, 0] : SP_KNEE).find((x) => !used.some((u) => Math.abs(u - x) < 14)); return spMove(id, a === undefined ? SP_KNEE[used.length % SP_KNEE.length] : a, SP_EXTRA.膝枕.d, SP_EXTRA.膝枕.e); }
   if (/肩/.test(w)) { const sd = /左/.test(w) ? '左の肩' : /右/.test(w) ? '右の肩' : (o.a < 0 ? '左の肩' : '右の肩'); return spMove(id, SP_SEAT[sd], SP_EXTRA[sd].d, SP_EXTRA[sd].e); }
   if (/耳元/.test(w)) return spMove(id, /左/.test(w) ? -90 : /右/.test(w) ? 90 : (o.a < 0 ? -90 : 90), SP_DIST.耳元);
   if (/遠く|離れ/.test(w)) return spMove(id, o.a, SP_DIST.遠い, o.e || 0);
@@ -4286,7 +4291,7 @@ function spSheet() { // 🎧 席を決める（グループごと・この iPhon
     const sv = spSeats(gid), ids = vIds(cur);
     $('gcPickBox').innerHTML = `<div class="t">🎧 立体音響（イヤホン用）</div>
       <button data-sp="tog" style="background:${spOn() ? '#2e9d5b' : '#888'}">${spOn() ? '🎧 立体音響 ON（押すと OFF）' : '🎧 立体音響 OFF（押すと ON）'}</button>
-      <div style="font-size:12.5px;color:#666">キャラごとに、あなたから見た席と距離を決めます（このグループ・この iPhone）。「膝枕」はあなたの膝の上から見上げて、「肩」は隣で肩にもたれて話します（距離を選ばなければ、その席に合った近さになります）。前と後ろは、左右より少し聞き分けにくいです。後ろは少しこもって聞こえます。通話中にキャラが動くこともあります（その通話の間だけ）。</div>
+      <div style="font-size:12.5px;color:#666">キャラごとに、あなたから見た席と距離を決めます（このグループ・この iPhone）。「膝枕」はあなたの膝の上から見上げて（何人でも・2人目から右と左の太ももに並びます）、「肩」は隣で肩にもたれて話します（距離を選ばなければ、その席に合った近さになります）。前と後ろは、左右より少し聞き分けにくいです。後ろは少しこもって聞こえます。通話中にキャラが動くこともあります（その通話の間だけ）。</div>
       ${ids.map((id, i) => { const c = charById(id), v = sv[baseId(id)] || {}, defSeat = cur.group ? SP_ORDER[i % SP_ORDER.length] : '前'; return `<div style="display:flex;gap:6px;align-items:center"><b style="flex:1;font-size:14px">${esc(c ? gcCharName(c, cur.ura) : '？')}</b>
         <select class="stIn" data-spseat="${esc(baseId(id))}" style="width:auto">${Object.keys(SP_SEAT).map((x) => `<option ${(v.seat || defSeat) === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
         <select class="stIn" data-spdist="${esc(baseId(id))}" style="width:auto"><option value="" ${!v.dist ? 'selected' : ''}>席に合わせる</option>${Object.keys(SP_DIST).map((x) => `<option ${v.dist === x ? 'selected' : ''}>${x}</option>`).join('')}</select>

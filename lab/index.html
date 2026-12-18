@@ -1230,7 +1230,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第119版（2026-12-18 12:45:00 更新・🔈 効果音：長い録音が丸ごと流れないように・入れるときに使い方を選べる）' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第120版（2026-12-18 13:00:00 更新・🔊 ずっと流れる音は、流し始めた子が話している間だけ鳴る）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -4108,27 +4108,35 @@ async function sfxForSet(nm, fr, md) { // 新しい名前のときだけ、選�
 // 同じ録音のくり返しに聞こえないように：毎回ちがう位置・長さ（3〜7秒）で切り出し、0.8秒ずつ重ねてつなぐ。高さ・こもり具合・大きさも、ひと切れごとにゆっくり変える
 const AMB_LV = { 小さく: 0.22, ふつう: 0.42, 大きく: 0.7, ひたすら: 1.0 };
 function ambLevel(d) { const s = String(d || ''); return /ひたすら|鳴り響|激しく|ものすごく|轟/.test(s) ? AMB_LV.ひたすら : /大きく|強く|うるさく/.test(s) ? AMB_LV.大きく : /小さく|かすかに|遠く|静かに|弱く/.test(s) ? AMB_LV.小さく : AMB_LV.ふつう; }
+// 第120版：環境音は「流し始めた子が話している間だけ」鳴る。子ごとに覚えておき（CALL.cur.ambOf）、ほかの子の番・あなたの番では止める。次にその子が話すとまた鳴る
 function sfxAmbIn(text, charId) {
-  const ms = [...String(text || '').matchAll(/《環境[：:]([^》]*)》/g)]; if (!ms.length || !CALL.cur || !CALL.cur.sfx) return;
-  const d = ms[ms.length - 1][1].trim();
-  if (/^(止める|止め|止|なし|消す)/.test(d) || /・(止める|止め|消す)/.test(d)) { sfxAmbStop(); return; }
-  const nm = sfxCats().filter((c) => d.startsWith(c)).sort((a, b) => b.length - a.length)[0] || d.split(/[・,、\s]/)[0];
-  sfxAmbStart(nm, ambLevel(d)).catch((e) => logDiag('環境音: ' + e.message));
+  const cur = CALL.cur; if (!cur || !cur.sfx) { sfxAmbStop(0.6); return; }
+  const of = cur.ambOf || (cur.ambOf = {}), ms = [...String(text || '').matchAll(/《環境[：:]([^》]*)》/g)];
+  if (ms.length) {
+    const d = ms[ms.length - 1][1].trim();
+    if (/^(止める|止め|止|なし|消す)/.test(d) || /・(止める|止め|消す)/.test(d)) delete of[charId];
+    else of[charId] = { nm: sfxCats().filter((c) => d.startsWith(c)).sort((a, b) => b.length - a.length)[0] || d.split(/[・,、\s]/)[0], lv: ambLevel(d) };
+  }
+  const st = of[charId];
+  if (!st) { sfxAmbStop(0.6); return; }
+  sfxAmbStart(st.nm, st.lv, charId).catch((e) => logDiag('環境音: ' + e.message));
 }
-async function sfxAmbStart(nm, lv) {
+async function sfxAmbStart(nm, lv, owner) {
   const a = SFX.amb;
-  if (a && a.nm === nm && a.callId === (CALL.cur && CALL.cur.id)) { const c = ac(); a.g.gain.cancelScheduledValues(c.currentTime); a.g.gain.setValueAtTime(a.g.gain.value, c.currentTime); a.g.gain.linearRampToValueAtTime(lv, c.currentTime + 2.5); a.lv = lv; return; } // 強さだけ変える
+  if (a && a.nm === nm && a.owner === owner && a.callId === (CALL.cur && CALL.cur.id)) { if (a.lv === lv) return; const c = ac(); a.g.gain.cancelScheduledValues(c.currentTime); a.g.gain.setValueAtTime(a.g.gain.value, c.currentTime); a.g.gain.linearRampToValueAtTime(lv, c.currentTime + 2.5); a.lv = lv; return; } // 強さだけ変える
+  const seq = SFX.ambSeq = (SFX.ambSeq || 0) + 1;
   const items = (SFX.list || []).filter((x) => x.cat === nm); if (!items.length) return;
   const bufs = []; for (const it of items) { try { bufs.push(await sfxBuf(it.h)); } catch (e) { logDiag('環境音: ' + e.message); } }
+  if (SFX.ambSeq !== seq || !CALL.cur || !CALL.cur.speaking) return; // 読み込んでいる間に止められた・番が終わった
   const c = ac(), out = vGain(); if (!bufs.length || !c || !out || !CALL.cur || !CALL.cur.sfx) return;
   sfxAmbStop(1.2); // 前の音は1.2秒で消えていく（入れ替わり）
   const g = c.createGain(); g.gain.setValueAtTime(0, c.currentTime); g.gain.linearRampToValueAtTime(lv, c.currentTime + 1.5); g.connect(out);
-  const me = { nm, lv, g, callId: CALL.cur.id, next: c.currentTime + 0.05, timer: 0, srcs: new Set() };
+  const me = { nm, lv, owner, g, callId: CALL.cur.id, next: c.currentTime + 0.05, timer: 0, srcs: new Set() };
   SFX.amb = me;
   const ov = 0.8;
   const pump = () => { // 3秒先までの切れ端を予約していく
     if (SFX.amb !== me) return;
-    if (!CALL.cur || CALL.cur.id !== me.callId || !CALL.cur.sfx) { sfxAmbStop(); return; }
+    if (!CALL.cur || CALL.cur.id !== me.callId || !CALL.cur.sfx || !CALL.cur.speaking) { sfxAmbStop(0.6); return; } // 話している間だけ
     while (me.next < c.currentTime + 3) {
       const b = bufs[Math.floor(Math.random() * bufs.length)], short = b.duration < 2.5;
       const len = short ? b.duration : Math.min(b.duration, sfxRnd(3, 7)), off = short ? 0 : sfxRnd(0, b.duration - len), rate = Math.pow(2, sfxRnd(-0.35, 0.35) / 12), real = len / rate;
@@ -4145,6 +4153,7 @@ async function sfxAmbStart(nm, lv) {
   pump();
 }
 function sfxAmbStop(fade = 2) {
+  SFX.ambSeq = (SFX.ambSeq || 0) + 1;
   const a = SFX.amb; if (!a) return; SFX.amb = null; clearTimeout(a.timer);
   try { const c = ac(), t = c.currentTime; a.g.gain.cancelScheduledValues(t); a.g.gain.setValueAtTime(a.g.gain.value, t); a.g.gain.linearRampToValueAtTime(0, t + fade); setTimeout(() => { for (const s of a.srcs) { try { s.stop(); } catch (_) {} } try { a.g.disconnect(); } catch (_) {} }, fade * 1000 + 100); } catch (_) {}
 }
@@ -4218,7 +4227,7 @@ async function sfxAdd(files, cat) {
 async function speakLines(lines, faces) { // faces：言葉ごとの表情（ビデオ通話・第83版）
   const cur = CALL.cur; if (!cur) return;
   cur.speaking = true;
-  try { await speakLines0(cur, lines, faces); } finally { cur.speaking = false; vTalk(''); hfSoon(700); }
+  try { await speakLines0(cur, lines, faces); } finally { cur.speaking = false; sfxAmbStop(0.6); vTalk(''); hfSoon(700); } // 第120版：あなたの番では環境音を止める
 }
 async function speakLines0(cur, lines, faces) {
   const tok = cur.speakTok = (cur.speakTok || 0) + 1;
@@ -5694,7 +5703,7 @@ function gcRambleSub(cur, id, text) {
   box.scrollTop = box.scrollHeight;
 }
 // --- セリフを順に流す（声は全部いっしょに頼む＝1人目を流している間に次ができる）。流し終えたら、黙っていれば続きを頼む
-async function gcPlay(lines, wait) { const cur0 = CALL.cur; if (cur0) cur0.speaking = true; try { return await gcPlay0(lines, wait); } finally { rambleStop(); if (cur0) cur0.speaking = false; hfSoon(700); } } // だれも話していないあいだは、しゃべり続ける子も黙る
+async function gcPlay(lines, wait) { const cur0 = CALL.cur; if (cur0) cur0.speaking = true; try { return await gcPlay0(lines, wait); } finally { rambleStop(); if (cur0) cur0.speaking = false; sfxAmbStop(0.6); hfSoon(700); } } // だれも話していないあいだは、しゃべり続ける子も黙る
 async function gcPlay0(lines, wait) {
   const cur = CALL.cur; if (!cur || cur.ending) return;
   if (rec) { cur.pending = { lines, wait }; return; } // 🎤で話している最中に届いた：話し終えるまで待つ

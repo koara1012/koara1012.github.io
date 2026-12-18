@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第119版（2026-12-18 12:45:00 更新・🔈 効果音：長い録音が丸ごと流れないように・入れるときに使い方を選べる）';
+const VERSION = '第120版（2026-12-18 13:00:00 更新・🔊 ずっと流れる音は、流し始めた子が話している間だけ鳴る）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -3460,6 +3460,7 @@ async function sfxAttach(env, cl) { // 裏（Grok）の通話だけ。第117版�
   let cats = [], amb = [];
   if (cl.sfx && cl.ura) {
     const cfg = await loadSfxCfg(env), ids = (cl.group ? cl.members || [] : [cl.charId]).map(sfxBase), chars = cl.group ? await loadChars(env) : [];
+    Object.defineProperty(cl, '_ambChars', { value: chars, enumerable: false, configurable: true, writable: true });
     for (const nm of (await sfxNames(env)).filter(Boolean)) {
       if ((cfg[nm] || {}).mode === 'amb') { amb.push(nm); continue; } // 第118版：ずっと流れる音（環境音）はキャラを問わない
       const who = ((cfg[nm] || {}).who || []).filter((id) => ids.includes(id));
@@ -3469,11 +3470,15 @@ async function sfxAttach(env, cl) { // 裏（Grok）の通話だけ。第117版�
   }
   Object.defineProperty(cl, '_sfx', { value: cats, enumerable: false, configurable: true, writable: true });
   Object.defineProperty(cl, '_amb', { value: amb, enumerable: false, configurable: true, writable: true });
+  // 第120版：環境音は「流し始めた子が話している間だけ」鳴る。グループでは子ごとに覚える
+  const nowG = amb.length && cl.group ? (cl.members || []).map((id) => { const d = ambNow(cl, id), c = (cl._ambChars || []).find((x) => x.id === sfxBase(id)); return d ? `${c ? c.uraName || c.name : '？'}：「${d}」` : ''; }).filter(Boolean) : [];
+  Object.defineProperty(cl, '_ambG', { value: nowG, enumerable: false, configurable: true, writable: true });
 }
 // 第118版：いま流れている環境音（会話の中の最後の《環境：…》から読む。止めたら空）
-function ambNow(cl) {
+function ambNow(cl, who) { // who（グループの子の id）を渡すと、その子の流している音
   const tr = cl.transcript || [];
   for (let i = tr.length - 1; i >= 0; i--) {
+    if (who && tr[i] && tr[i].who !== who) continue;
     const ms = [...String((tr[i] && tr[i].text) || '').matchAll(/《環境[：:]([^》]*)》/g)]; if (!ms.length) continue;
     const d = ms[ms.length - 1][1].trim(); if (/^(止める|止め|止|なし|消す)/.test(d) || /・(止める|止め|消す)/.test(d)) return '';
     return d;
@@ -3485,10 +3490,10 @@ function ambRule(cl, group) {
   const now = ambNow(cl), nm = now.split(/[・,、\s]/)[0];
   return `
 # 🔊 ずっと流れる音（環境音・使ってよい）
-- 雨や工事のような、その場にずっと鳴っている音を流せる。言葉（1つのセリフ）の**頭**に《環境：名前・強さ》と書くと、止めるまで会話の後ろで鳴り続ける（話している間も）。アプリが本物の音で流す（読み上げない）。
+- 雨や工事のような、${group ? 'その子の' : 'あなたの'}まわりでずっと鳴っている音を流せる。言葉（1つのセリフ）の**頭**に《環境：名前・強さ》と書くと、止めるまで、${group ? 'その子' : 'あなた'}が話している間だけ後ろで鳴る（${group ? 'ほかの子や' : ''}ユーザーの番では鳴らない。次に${group ? 'その子' : 'あなた'}が話すとまた鳴る）。アプリが本物の音で流す（読み上げない）。
 - 使える名前：${amb.map((c) => `「${c}」`).join('')}（このとおりに書く）。強さ：小さく・ふつう・大きく・ひたすら（話し声がかき消されそうなほど鳴り響く）。
 - 止めるときは《環境：止める》。別の名前を書くと入れ替わる。同じ名前で強さだけ書き直すと、強さが変わる（雨が強くなった、など）。
-- いま流れている音：${now && amb.includes(nm) ? `「${now}」（止めるまで続いている。毎回書き直さない）` : 'なし'}
+- いま流れている音：${group ? ((cl._ambG || []).join('、') || 'なし') + (cl._ambG && cl._ambG.length ? '（止めるまで、その子が話すたびに鳴る。毎回書き直さない）' : '') : now && amb.includes(nm) ? `「${now}」（止めるまで、あなたが話すたびに鳴る。毎回書き直さない）` : 'なし'}
 - 場面の始まりや、場面・天気・場所が変わったときだけ書く。${group ? '誰が書いてもよいが、同じ場面で何人も書かない。' : ''}音が鳴っていることは、必要なら言葉にも少しにじませてよい（「……雨、強くなってきましたね」など）。
 `;
 }

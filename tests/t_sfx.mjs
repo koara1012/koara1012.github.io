@@ -108,6 +108,11 @@ await call('POST', '/call/end', { id: r.call.id });
 r = await call('POST', '/gcall/start', { groupId: ug.id, test: true }); r = await call('POST', '/gcall/connect', { id: r.call.id });
 await call('POST', '/gcall/say', { id: r.call.id, sfx: true }); await call('POST', '/gcall/say', { id: r.call.id, text: 'みんな' });
 ok(grp().sys.includes('「すする」（ウラだけ）') && grp().sys.includes('その子しか立てない'), 'group: only-char note');
+await call('POST', '/sfx/cfg', { name: 'ドア', mode: 'amb' });
+{ const old = G.lines; G.lines = [{ speaker: 'アカリ', text: '《環境：ドア・ひたすら》うるさい' }, { speaker: 'ウラ', text: 'ほんとだね' }]; await call('POST', '/gcall/say', { id: r.call.id, text: 'なにこれ' }); G.lines = old; }
+await call('POST', '/gcall/say', { id: r.call.id, text: 'ふーん' });
+ok(grp().sys.includes('いま流れている音：アカリ：「ドア・ひたすら」') && !grp().sys.includes('ウラ：「ドア'), 'group amb per char ' + (grp().sys.match(/いま流れている音：.*/) || [''])[0]);
+await call('POST', '/sfx/cfg', { name: 'ドア', mode: 'mix', text: 'ふぅ', cap: '' });
 await call('POST', '/gcall/end', { id: r.call.id });
 // 第118版：ずっと流れる音
 await call('POST', '/sfx/cfg', { name: 'ドア', mode: 'amb' });
@@ -116,7 +121,7 @@ await call('POST', '/call/say', { id: r.call.id, sfx: true }); await call('POST'
 ok(hang().sys.includes('🔊 ずっと流れる音') && hang().sys.includes('使える名前：「ドア」') && hang().sys.includes('いま流れている音：なし') && !hang().sys.includes('使える音の名前：「飲む」「ため息」「ドア」'), 'amb rule');
 N.m = ['《環境：ドア・大きく》うるさいね']; await call('POST', '/call/say', { id: r.call.id, text: 'ほんとに' }); N.m = null;
 await call('POST', '/call/say', { id: r.call.id, text: 'え？' });
-ok(hang().sys.includes('いま流れている音：「ドア・大きく」'), 'amb now');
+ok(hang().sys.includes('いま流れている音：「ドア・大きく」（止めるまで、あなたが話すたびに鳴る') && hang().sys.includes('あなたが話している間だけ後ろで鳴る'), 'amb now');
 N.m = ['《環境：止める》静かになった']; await call('POST', '/call/say', { id: r.call.id, text: 'うん' }); N.m = null;
 await call('POST', '/call/say', { id: r.call.id, text: 'そっか' });
 ok(hang().sys.includes('いま流れている音：なし'), 'amb stopped');

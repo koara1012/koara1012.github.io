@@ -158,8 +158,15 @@ ok(await page.evaluate(() => SFX.cfg['雨音'].mode === 'rec'), 'mode changed la
 // 第118版：ずっと流れる音
 await page.$eval('#gcPickBox [data-sx="mode:グラス|amb"]', (e) => e.click()); await page.waitForTimeout(700);
 ok(await page.evaluate(() => SFX.cfg['グラス'].mode === 'amb' && /ずっと鳴っている音/.test($('gcPickBox').textContent)), 'amb mode in sheet');
-const amb = await page.evaluate(async () => { sfxAmbIn('《環境：グラス・ひたすら》うるさい……', 'x'); await sleep(400); const a0 = SFX.amb && { nm: SFX.amb.nm, lv: SFX.amb.lv }; const n0 = LOG.length; await sleep(3500); const n1 = LOG.length; sfxAmbIn('《環境：グラス・小さく》', 'x'); await sleep(100); const lv2 = SFX.amb.lv; sfxAmbIn('《環境：止める》', 'x'); const gone = !SFX.amb; const n2 = LOG.length; await sleep(1500); return { a0, grew: n1 - n0, lv2, gone, after: LOG.length - n2, show: sfxShow('《環境：雨・大きく》ほら') + sfxShow('《環境：止める》') }; });
-ok(amb.a0 && amb.a0.nm === 'グラス' && amb.a0.lv === 1 && amb.grew >= 1 && amb.lv2 < 0.3 && amb.gone && amb.after === 0 && amb.show === '（🔊雨）ほら（🔊音が止む）', 'amb loop ' + JSON.stringify(amb));
+const amb = await page.evaluate(async () => { const cur = CALL.cur; cur.speaking = true; cur.ambOf = {};
+  sfxAmbIn('《環境：グラス・ひたすら》うるさい……', 'x'); await sleep(400); const a0 = SFX.amb && { nm: SFX.amb.nm, lv: SFX.amb.lv, owner: SFX.amb.owner }; const n0 = LOG.length; await sleep(3500); const n1 = LOG.length;
+  sfxAmbIn('《環境：グラス・小さく》', 'x'); await sleep(100); const lv2 = SFX.amb && SFX.amb.lv;
+  sfxAmbIn('わたしの番', 'y'); const other = !SFX.amb; // ほかの子が話し始めたら止まる
+  sfxAmbIn('また話すね', 'x'); await sleep(300); const back = !!SFX.amb && SFX.amb.owner === 'x'; // その子がまた話すと鳴る
+  cur.speaking = false; await sleep(900); const userTurn = !SFX.amb; // あなたの番（話していない）では止まる
+  cur.speaking = true; sfxAmbIn('《環境：止める》', 'x'); const gone = !SFX.amb && !cur.ambOf.x; const n2 = LOG.length; await sleep(1500); cur.speaking = false;
+  return { a0, grew: n1 - n0, lv2, other, back, userTurn, gone, after: LOG.length - n2, show: sfxShow('《環境：雨・大きく》ほら') + sfxShow('《環境：止める》') }; });
+ok(amb.a0 && amb.a0.nm === 'グラス' && amb.a0.lv === 1 && amb.grew >= 1 && amb.lv2 < 0.3 && amb.other && amb.back && amb.userTurn && amb.gone && amb.after === 0 && amb.show === '（🔊雨）ほら（🔊音が止む）', 'amb loop ' + JSON.stringify(amb));
 await page.click('#gcPickBox [data-sx="x"]');
 await page.$eval('#cvSfxBtn', (e) => e.click()); await page.waitForTimeout(800);
 ok(await page.evaluate(() => CALL.cur.sfx === false && /OFF/.test($('cvSfxBtn').textContent)), 'toggle off');

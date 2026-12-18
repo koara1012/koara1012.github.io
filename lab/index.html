@@ -1230,7 +1230,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第118版（2026-12-18 12:20:00 更新・🔊 ずっと流れる効果音（雨・工事など、話している間も鳴り続ける）・長い選ぶ画面をスクロールできるように）' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第119版（2026-12-18 12:45:00 更新・🔈 効果音：長い録音が丸ごと流れないように・入れるときに使い方を選べる）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -4024,7 +4024,8 @@ function sfxSlice(b) { // 音の大きさの山を見て、1回ずつ（ひと�
     const on = i < n && env[i] > th;
     if (on) { if (st < 0) st = i; quiet = 0; } else if (st >= 0 && ++quiet >= 8 || (st >= 0 && i === n)) { const en = i - quiet + 1; if (en - st >= 5) segs.push([Math.max(0, (st - 2) * fl / sr), Math.min(b.duration, (en + 4) * fl / sr)]); st = -1; quiet = 0; }
   }
-  return segs.length >= 2 && segs.length <= 200 ? segs : [];
+  const short = segs.filter((g) => g[1] - g[0] <= 2.5); // 第119版：長すぎる山（2.5秒より長い）は「1回」として使わない
+  return short.length >= 2 && short.length <= 200 ? short : [];
 }
 const sfxRnd = (a, b) => a + Math.random() * (b - a);
 function sfxCharTune(id) { let h = 7; for (const ch of String(id || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return { semi: ((h % 1000) / 1000 - 0.5) * 1.6, tempo: 0.88 + ((h >>> 10) % 1000) / 1000 * 0.24 }; }
@@ -4067,7 +4068,8 @@ async function sfxPlay(desc, charId) {
     for (let i = 0; i < n; i++) {
       let pick; for (let k = 0; k < 4; k++) { pick = pool[Math.floor(Math.random() * pool.length)]; if (pick.k !== SFX.last[p.cat] || pool.length < 2) break; }
       SFX.last[p.cat] = pick.k;
-      const jit = sfxRnd(-0.012, 0.012), a = Math.max(0, pick.a + jit), dur = Math.max(0.04, pick.e - pick.a - jit * 0.5);
+      const jit = sfxRnd(-0.012, 0.012), a = Math.max(0, pick.a + jit), dur = Math.min(2.5, Math.max(0.04, pick.e - pick.a - jit * 0.5));
+      if (t - t0 > 8) break; // 第119版：1回の合図は8秒まで
       const rate = Math.pow(2, (sfxRnd(-1.1, 1.1) + tune.semi) / 12); hits.push(t);
       const real = one(pick.b, a, dur, rate, sfxRnd(0.72, 1.05), sfxRnd(2600, 12000) * (p.loud < 1 ? 0.6 : 1));
       t += real + sfxRnd(0.08, 0.38) * p.speed * tune.tempo * (i === n - 1 ? 0 : 1);
@@ -4093,14 +4095,14 @@ function sfxCfgHtml(nm) { // 第116版：名前ごとの作り方（録音・声
   const cf = (SFX.cfg || {})[nm] || {}, md = cf.mode || 'rec', rec = (SFX.list || []).some((x) => x.cat === nm), b = (m, lb) => `<button data-sx="mode:${esc(nm)}|${m}" style="width:auto;flex:1;padding:4px 6px;font-size:12px;background:${md === m ? '#3a7bd5' : '#ddd'};color:${md === m ? '#fff' : '#333'}">${lb}</button>`;
   const who = cf.who || [], chip = (id, lb, on) => `<button data-sx="who:${esc(nm)}|${esc(id)}" style="width:auto;padding:2px 9px;margin:2px 3px 0 0;font-size:11.5px;border-radius:12px;background:${on ? '#2e9d5b' : '#e6e6e6'};color:${on ? '#fff' : '#333'}">${esc(lb)}</button>`;
   const whoHtml = `<div style="font-size:11.5px;color:#666;margin-top:2px">使うキャラ：${chip('', '👥 全キャラ共通', !who.length)}${S.chars.map((x) => chip(x.id, x.uraName || x.name, who.includes(x.id))).join('')}</div>`; // 第117版
-  return `<div data-sxc="${esc(nm)}" style="margin-top:4px">${whoHtml}<div style="display:flex;gap:4px;margin-top:4px">${rec ? b('rec', '🎙 録音') : ''}${b('voice', '🗣 声')}${rec ? b('mix', '🎙＋🗣 まぜる') : ''}${rec ? b('amb', '🔊 ずっと流れる') : ''}</div>
+  return `<div data-sxc="${esc(nm)}" style="margin-top:4px">${whoHtml}<div style="font-size:11.5px;color:#666;margin-top:4px">使い方（あとからいつでも変えられます）：</div><div style="display:flex;gap:4px;margin-top:2px">${rec ? b('rec', '🎙 録音') : ''}${b('voice', '🗣 声')}${rec ? b('mix', '🎙＋🗣 まぜる') : ''}${rec ? b('amb', '🔊 ずっと流れる') : ''}</div>
     ${md === 'amb' ? '<div style="font-size:11.5px;color:#666">雨・工事のような、その場でずっと鳴っている音として使います。キャラが流し始めたら、止めるまで話している間も鳴り続けます（毎回ちがう位置を切り出して、つなぎ目なく重ねます）</div>' : ''}${md === 'rec' || md === 'amb' ? '' : `<input class="stIn sxT" maxlength="60" placeholder="声で出す音（例：ずずっ……ちゅる）" value="${esc(cf.text || '')}" style="width:100%;box-sizing:border-box;margin-top:4px"><input class="stIn sxC" maxlength="200" placeholder="話し方（例：口元の湿った音を、息まじりに小さく）" value="${esc(cf.cap || '')}" style="width:100%;box-sizing:border-box;margin-top:4px">
     <div style="display:flex;gap:4px;margin-top:4px"><button data-sx="vtry:${esc(nm)}" style="width:auto;flex:1;padding:4px;background:#7a4fb5;color:#fff;font-size:12px">▶ 声を試す</button><button data-sx="save:${esc(nm)}" style="width:auto;flex:1;padding:4px;background:#3a7bd5;color:#fff;font-size:12px">保存</button>${rec ? '' : `<button data-sx="vdel:${esc(nm)}" style="width:auto;padding:4px 10px;background:#a33;color:#fff;font-size:12px">✕</button>`}</div>
     ${md === 'mix' ? '<div style="font-size:11.5px;color:#666">録音の合間か終わりぎわに、この声を毎回ちがう位置で重ねます</div>' : ''}${!cf.text ? '<div style="font-size:11.5px;color:#a33">声で出す音を書いて保存すると使えます</div>' : ''}`}</div>`;
 }
-async function sfxForSet(nm, fr) { // 新しい名前のときだけ、選んだキャラを「使うキャラ」にする（第117版）
-  const cf = SFX.cfg[nm]; if (!fr || (cf && cf.who && cf.who.length) || (cf && cf.mode !== 'rec')) return;
-  try { SFX.cfg = (await api('POST', '/sfx/cfg', { name: nm, mode: (cf && cf.mode) || 'rec', text: (cf && cf.text) || '', cap: (cf && cf.cap) || '', who: [fr] })).cfg; } catch (er) { toast(er.message); }
+async function sfxForSet(nm, fr, md) { // 新しい名前のときだけ、選んだキャラ・使い方にする（第117・119版）。あとから名前ごとのボタンで変えられる
+  if (!fr && (!md || md === 'rec')) return;
+  try { SFX.cfg = (await api('POST', '/sfx/cfg', { name: nm, mode: md || 'rec', text: '', cap: '', who: fr ? [fr] : [] })).cfg; if (md === 'mix') toast(`「${nm}」：重ねる声（声で出す音・話し方）を書いて［保存］してください`, 4000); } catch (er) { toast(er.message); }
 }
 // ================================================================ 第118版：🔊 ずっと流れる音（環境音）。《環境：雨・大きく》で流し始め、《環境：止める》まで会話の後ろで鳴り続ける
 // 同じ録音のくり返しに聞こえないように：毎回ちがう位置・長さ（3〜7秒）で切り出し、0.8秒ずつ重ねてつなぐ。高さ・こもり具合・大きさも、ひと切れごとにゆっくり変える
@@ -4153,7 +4155,8 @@ function sfxSheet() { // 効果音の一覧・追加・名前の変更・試聴�
       <div style="font-size:12.5px;color:#666">音の名前を自由に付けて、録音（m4a・mp3・wav など・10MBまで。画面収録などの動画は、音だけ取り出して入れます）を入れてください。同じ名前に何個か入れると、毎回その中から選びます。<b>1回ずつの音が何回か入った録音</b>だと、アプリが1回ずつに切り分けて使います。裏（Grok）の通話で、キャラがこの名前で合図を出します。</div>
       ${cats.map((c) => `<div style="margin-top:10px;display:flex;align-items:center;gap:6px"><b style="flex:1">${esc(c)}</b><button data-sx="ren:${esc(c)}" style="width:auto;padding:3px 10px;background:#888;color:#fff;font-size:12px">✎ 名前</button></div>` + sfxCfgHtml(c) + l.filter((x) => x.cat === c).map((x) => `<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span style="flex:1;font-size:13px">${esc(x.name)}（${Math.round(x.size / 1024)}KB）</span><button data-sx="play:${esc(x.id)}" style="width:auto;padding:4px 12px;background:#3a7bd5;color:#fff">▶</button><button data-sx="del:${esc(x.id)}" style="width:auto;padding:4px 10px;background:#a33">✕</button></div>`).join('')).join('') || '<div style="margin-top:8px;color:#888">まだありません</div>'}
       ${S.chars.some((x) => x.voice) ? `<div style="margin-top:10px;font-size:12.5px">▶ 声を試すキャラ：<select id="sxWho" class="stIn" style="width:auto">${S.chars.filter((x) => x.voice).map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></div>` : ''}
-      <div style="margin-top:12px;font-size:12.5px">新しく入れる音を使うキャラ：<select id="sxFor" class="stIn" style="width:auto"><option value="">👥 全キャラ共通</option>${S.chars.map((x) => `<option value="${esc(x.id)}">${esc(x.uraName || x.name)}だけ</option>`).join('')}</select></div>
+      <div style="margin-top:12px;font-size:12.5px">新しく入れる音の使い方：<select id="sxMode" class="stIn" style="width:auto"><option value="rec">🎙 録音（合図で何回か鳴らす）</option><option value="amb">🔊 ずっと流れる（雨・工事など）</option><option value="mix">🎙＋🗣 まぜる</option></select></div>
+      <div style="margin-top:6px;font-size:12.5px">新しく入れる音を使うキャラ：<select id="sxFor" class="stIn" style="width:auto"><option value="">👥 全キャラ共通</option>${S.chars.map((x) => `<option value="${esc(x.id)}">${esc(x.uraName || x.name)}だけ</option>`).join('')}</select></div>
       <div style="margin-top:6px"><input id="sxCat" class="stIn" list="sxCatL" maxlength="16" placeholder="音の名前（例：ため息）" style="width:100%;box-sizing:border-box"><datalist id="sxCatL">${[...new Set([...cats, ...SFX_SUGGEST_APP])].map((c) => `<option value="${esc(c)}">`).join('')}</datalist><button data-sx="add" style="margin-top:6px;background:#3a7bd5;color:#fff">＋ この名前で録音を入れる</button></div>
       <button data-sx="vadd" style="margin-top:6px;background:#7a4fb5;color:#fff">🗣 この名前で「キャラの声で作る音」を足す（録音なし）</button>
       <input type="file" id="sxIn" multiple hidden>
@@ -4166,7 +4169,7 @@ function sfxSheet() { // 効果音の一覧・追加・名前の変更・試聴�
     if (!b) { if (e.target.id === 'gcPick') $('gcPick').classList.remove('on'); return; }
     const k = b.dataset.sx.split(':')[0], id = b.dataset.sx.slice(k.length + 1);
     if (k === 'x') { $('gcPick').classList.remove('on'); return; }
-    if (k === 'add') { const nm = sfxName($('sxCat').value); if (!nm) { toast('先に音の名前を入れてください'); $('sxCat').focus(); return; } const inp = $('sxIn'); const fr = $('sxFor') ? $('sxFor').value : ''; inp.onchange = () => sfxAdd([...inp.files], nm).then(() => sfxForSet(nm, fr)).then(draw); inp.click(); return; }
+    if (k === 'add') { const nm = sfxName($('sxCat').value); if (!nm) { toast('先に音の名前を入れてください'); $('sxCat').focus(); return; } const inp = $('sxIn'); const fr = $('sxFor') ? $('sxFor').value : '', md = $('sxMode') ? $('sxMode').value : 'rec', isNew = !sfxCats().includes(nm); inp.onchange = () => sfxAdd([...inp.files], nm).then(() => isNew && sfxForSet(nm, fr, md)).then(draw); inp.click(); return; }
     if (k === 'vadd') { const nm = sfxName($('sxCat').value); if (!nm) { toast('先に音の名前を入れてください'); $('sxCat').focus(); return; } try { const fr = $('sxFor') ? $('sxFor').value : ''; SFX.cfg = (await api('POST', '/sfx/cfg', { name: nm, mode: 'voice', text: '', cap: '', who: fr ? [fr] : [] })).cfg; draw(); toast(`「${nm}」：声で出す音と話し方を書いて［保存］してください`); } catch (er) { toast(er.message); } return; }
     if (k === 'mode' || k === 'save') { const nm = id.split('|')[0], md = k === 'mode' ? id.split('|')[1] : sfxMode(nm), box = b.closest('[data-sxc]'); const tx = box && box.querySelector('.sxT'), cp = box && box.querySelector('.sxC');
       try { SFX.cfg = (await api('POST', '/sfx/cfg', { name: nm, mode: md, text: tx ? tx.value : ((SFX.cfg[nm] || {}).text || ''), cap: cp ? cp.value : ((SFX.cfg[nm] || {}).cap || ''), who: (SFX.cfg[nm] || {}).who || [] })).cfg; SFX.vp = {}; SFX.vwarm = null; draw(); if (k === 'save') toast('保存しました'); } catch (er) { toast(er.message); } return; }

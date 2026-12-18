@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第118版（2026-12-18 12:20:00 更新・🔊 ずっと流れる効果音（雨・工事など、話している間も鳴り続ける）';
+const VERSION = '第119版（2026-12-18 12:45:00 更新・🔈 効果音：長い録音が丸ごと流れないように・入れるときに使い方を選べる）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備

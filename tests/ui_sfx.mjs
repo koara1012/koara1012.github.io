@@ -142,6 +142,19 @@ await page.$eval(`#gcPickBox [data-sx="who:グラス|${wid}"]`, (e) => e.click()
 ok(await page.evaluate((w) => JSON.stringify(SFX.cfg['グラス'].who) === JSON.stringify([w]) && SFX.cfg['グラス'].mode === 'rec', wid), 'who chip');
 await page.$eval('#gcPickBox [data-sx="who:グラス|"]', (e) => e.click()); await page.waitForTimeout(700);
 ok(await page.evaluate(() => !(SFX.cfg['グラス'].who || []).length), 'back to common');
+// 第119版：30秒の録音が丸ごと流れない・入れるときに使い方を選ぶ
+function longWav(sec) { const sr = 8000, n = sr * sec, b = Buffer.alloc(44 + n * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVE', 8); b.write('fmt ', 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40); for (let i = 0; i < n; i++) { const t = i / sr, env = (t % 12) < 11 ? 1 : 0.001; b.writeInt16LE(Math.round(9000 * env * Math.sin(i / 2.3) * (0.6 + 0.4 * Math.sin(t))), 44 + i * 2); } return b; }
+await page.fill('#sxCat', '長い'); await page.selectOption('#sxMode', 'rec');
+const [fc3] = await Promise.all([page.waitForEvent('filechooser'), page.$eval('#gcPickBox [data-sx="add"]', (e) => e.click())]);
+await fc3.setFiles({ name: 'long.wav', mimeType: 'audio/wav', buffer: longWav(30) }); await page.waitForTimeout(1500);
+const lg = await page.evaluate(async () => { const c = ac(), t = performance.now(); await sfxPlay('長い', 'x'); return (performance.now() - t) / 1000; });
+ok(lg < 9.5, 'long recording capped ' + lg.toFixed(1) + 's');
+await page.fill('#sxCat', '雨音'); await page.selectOption('#sxMode', 'amb');
+const [fc4] = await Promise.all([page.waitForEvent('filechooser'), page.$eval('#gcPickBox [data-sx="add"]', (e) => e.click())]);
+await fc4.setFiles({ name: 'rain.wav', mimeType: 'audio/wav', buffer: longWav(5) }); await page.waitForTimeout(1500);
+ok(await page.evaluate(() => SFX.cfg['雨音'] && SFX.cfg['雨音'].mode === 'amb' && /使い方（あとからいつでも変えられます）/.test($('gcPickBox').textContent)), 'mode chosen at add');
+await page.$eval('#gcPickBox [data-sx="mode:雨音|rec"]', (e) => e.click()); await page.waitForTimeout(700);
+ok(await page.evaluate(() => SFX.cfg['雨音'].mode === 'rec'), 'mode changed later');
 // 第118版：ずっと流れる音
 await page.$eval('#gcPickBox [data-sx="mode:グラス|amb"]', (e) => e.click()); await page.waitForTimeout(700);
 ok(await page.evaluate(() => SFX.cfg['グラス'].mode === 'amb' && /ずっと鳴っている音/.test($('gcPickBox').textContent)), 'amb mode in sheet');

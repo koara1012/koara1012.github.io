@@ -1229,7 +1229,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第117版（2026-12-18 03:40:00 更新・🔈 効果音：10MBまで・動画からも音だけ取り出す・全キャラ共通／キャラごと・wav が選べないのを直した）' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第118版（2026-12-18 12:20:00 更新・🔊 ずっと流れる効果音（雨・工事など、話している間も鳴り続ける））' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -3997,7 +3997,7 @@ async function sfxVoiceGet(name, charId, wait) { // 作ってあれば すぐ・
 }
 function sfxVoiceWarm(cur) { if (!cur || SFX.vwarm === cur.id) return; SFX.vwarm = cur.id; const ids = vIds(cur).slice(0, 6); let n = 0; for (const nm of Object.keys(SFX.cfg || {})) if (sfxVoiced(nm)) for (const id of ids) if (n++ < 12) sfxVoiceFill(nm, id, 1); }
 function sfxSend(cur) { api('POST', cur.group ? '/gcall/say' : '/call/say', { id: cur.id, sfx: !!cur.sfx }).catch((e) => logDiag('効果音の切り替え: ' + e.message)); }
-function sfxShow(t) { return String(t || '').replace(/《音[：:]([^》・,、]*)[^》]*》/g, (_, c) => `（🔈${c.trim()}）`); }
+function sfxShow(t) { return String(t || '').replace(/《環境[：:]([^》]*)》/g, (_, c) => /^(止める|止め|止|なし|消す)/.test(c.trim()) ? '（🔊音が止む）' : `（🔊${c.trim().split(/[・,、\s]/)[0]}）`).replace(/《音[：:]([^》・,、]*)[^》]*》/g, (_, c) => `（🔈${c.trim()}）`); }
 function sfxTags(t) { // セリフの頭にある合図は「前」、それ以外は「後」
   const s = String(t || ''), pre = [], post = [];
   for (const m of s.matchAll(/《音[：:]([^》]*)》/g)) { const before = speakText(s.slice(0, m.index)); (before ? post : pre).push(m[1]); }
@@ -4092,14 +4092,58 @@ function sfxCfgHtml(nm) { // 第116版：名前ごとの作り方（録音・声
   const cf = (SFX.cfg || {})[nm] || {}, md = cf.mode || 'rec', rec = (SFX.list || []).some((x) => x.cat === nm), b = (m, lb) => `<button data-sx="mode:${esc(nm)}|${m}" style="width:auto;flex:1;padding:4px 6px;font-size:12px;background:${md === m ? '#3a7bd5' : '#ddd'};color:${md === m ? '#fff' : '#333'}">${lb}</button>`;
   const who = cf.who || [], chip = (id, lb, on) => `<button data-sx="who:${esc(nm)}|${esc(id)}" style="width:auto;padding:2px 9px;margin:2px 3px 0 0;font-size:11.5px;border-radius:12px;background:${on ? '#2e9d5b' : '#e6e6e6'};color:${on ? '#fff' : '#333'}">${esc(lb)}</button>`;
   const whoHtml = `<div style="font-size:11.5px;color:#666;margin-top:2px">使うキャラ：${chip('', '👥 全キャラ共通', !who.length)}${S.chars.map((x) => chip(x.id, x.uraName || x.name, who.includes(x.id))).join('')}</div>`; // 第117版
-  return `<div data-sxc="${esc(nm)}" style="margin-top:4px">${whoHtml}<div style="display:flex;gap:4px;margin-top:4px">${rec ? b('rec', '🎙 録音') : ''}${b('voice', '🗣 声')}${rec ? b('mix', '🎙＋🗣 まぜる') : ''}</div>
-    ${md === 'rec' ? '' : `<input class="stIn sxT" maxlength="60" placeholder="声で出す音（例：ずずっ……ちゅる）" value="${esc(cf.text || '')}" style="width:100%;box-sizing:border-box;margin-top:4px"><input class="stIn sxC" maxlength="200" placeholder="話し方（例：口元の湿った音を、息まじりに小さく）" value="${esc(cf.cap || '')}" style="width:100%;box-sizing:border-box;margin-top:4px">
+  return `<div data-sxc="${esc(nm)}" style="margin-top:4px">${whoHtml}<div style="display:flex;gap:4px;margin-top:4px">${rec ? b('rec', '🎙 録音') : ''}${b('voice', '🗣 声')}${rec ? b('mix', '🎙＋🗣 まぜる') : ''}${rec ? b('amb', '🔊 ずっと流れる') : ''}</div>
+    ${md === 'amb' ? '<div style="font-size:11.5px;color:#666">雨・工事のような、その場でずっと鳴っている音として使います。キャラが流し始めたら、止めるまで話している間も鳴り続けます（毎回ちがう位置を切り出して、つなぎ目なく重ねます）</div>' : ''}${md === 'rec' || md === 'amb' ? '' : `<input class="stIn sxT" maxlength="60" placeholder="声で出す音（例：ずずっ……ちゅる）" value="${esc(cf.text || '')}" style="width:100%;box-sizing:border-box;margin-top:4px"><input class="stIn sxC" maxlength="200" placeholder="話し方（例：口元の湿った音を、息まじりに小さく）" value="${esc(cf.cap || '')}" style="width:100%;box-sizing:border-box;margin-top:4px">
     <div style="display:flex;gap:4px;margin-top:4px"><button data-sx="vtry:${esc(nm)}" style="width:auto;flex:1;padding:4px;background:#7a4fb5;color:#fff;font-size:12px">▶ 声を試す</button><button data-sx="save:${esc(nm)}" style="width:auto;flex:1;padding:4px;background:#3a7bd5;color:#fff;font-size:12px">保存</button>${rec ? '' : `<button data-sx="vdel:${esc(nm)}" style="width:auto;padding:4px 10px;background:#a33;color:#fff;font-size:12px">✕</button>`}</div>
     ${md === 'mix' ? '<div style="font-size:11.5px;color:#666">録音の合間か終わりぎわに、この声を毎回ちがう位置で重ねます</div>' : ''}${!cf.text ? '<div style="font-size:11.5px;color:#a33">声で出す音を書いて保存すると使えます</div>' : ''}`}</div>`;
 }
 async function sfxForSet(nm, fr) { // 新しい名前のときだけ、選んだキャラを「使うキャラ」にする（第117版）
   const cf = SFX.cfg[nm]; if (!fr || (cf && cf.who && cf.who.length) || (cf && cf.mode !== 'rec')) return;
   try { SFX.cfg = (await api('POST', '/sfx/cfg', { name: nm, mode: (cf && cf.mode) || 'rec', text: (cf && cf.text) || '', cap: (cf && cf.cap) || '', who: [fr] })).cfg; } catch (er) { toast(er.message); }
+}
+// ================================================================ 第118版：🔊 ずっと流れる音（環境音）。《環境：雨・大きく》で流し始め、《環境：止める》まで会話の後ろで鳴り続ける
+// 同じ録音のくり返しに聞こえないように：毎回ちがう位置・長さ（3〜7秒）で切り出し、0.8秒ずつ重ねてつなぐ。高さ・こもり具合・大きさも、ひと切れごとにゆっくり変える
+const AMB_LV = { 小さく: 0.22, ふつう: 0.42, 大きく: 0.7, ひたすら: 1.0 };
+function ambLevel(d) { const s = String(d || ''); return /ひたすら|鳴り響|激しく|ものすごく|轟/.test(s) ? AMB_LV.ひたすら : /大きく|強く|うるさく/.test(s) ? AMB_LV.大きく : /小さく|かすかに|遠く|静かに|弱く/.test(s) ? AMB_LV.小さく : AMB_LV.ふつう; }
+function sfxAmbIn(text, charId) {
+  const ms = [...String(text || '').matchAll(/《環境[：:]([^》]*)》/g)]; if (!ms.length || !CALL.cur || !CALL.cur.sfx) return;
+  const d = ms[ms.length - 1][1].trim();
+  if (/^(止める|止め|止|なし|消す)/.test(d) || /・(止める|止め|消す)/.test(d)) { sfxAmbStop(); return; }
+  const nm = sfxCats().filter((c) => d.startsWith(c)).sort((a, b) => b.length - a.length)[0] || d.split(/[・,、\s]/)[0];
+  sfxAmbStart(nm, ambLevel(d)).catch((e) => logDiag('環境音: ' + e.message));
+}
+async function sfxAmbStart(nm, lv) {
+  const a = SFX.amb;
+  if (a && a.nm === nm && a.callId === (CALL.cur && CALL.cur.id)) { const c = ac(); a.g.gain.cancelScheduledValues(c.currentTime); a.g.gain.setValueAtTime(a.g.gain.value, c.currentTime); a.g.gain.linearRampToValueAtTime(lv, c.currentTime + 2.5); a.lv = lv; return; } // 強さだけ変える
+  const items = (SFX.list || []).filter((x) => x.cat === nm); if (!items.length) return;
+  const bufs = []; for (const it of items) { try { bufs.push(await sfxBuf(it.h)); } catch (e) { logDiag('環境音: ' + e.message); } }
+  const c = ac(), out = vGain(); if (!bufs.length || !c || !out || !CALL.cur || !CALL.cur.sfx) return;
+  sfxAmbStop(1.2); // 前の音は1.2秒で消えていく（入れ替わり）
+  const g = c.createGain(); g.gain.setValueAtTime(0, c.currentTime); g.gain.linearRampToValueAtTime(lv, c.currentTime + 1.5); g.connect(out);
+  const me = { nm, lv, g, callId: CALL.cur.id, next: c.currentTime + 0.05, timer: 0, srcs: new Set() };
+  SFX.amb = me;
+  const ov = 0.8;
+  const pump = () => { // 3秒先までの切れ端を予約していく
+    if (SFX.amb !== me) return;
+    if (!CALL.cur || CALL.cur.id !== me.callId || !CALL.cur.sfx) { sfxAmbStop(); return; }
+    while (me.next < c.currentTime + 3) {
+      const b = bufs[Math.floor(Math.random() * bufs.length)], short = b.duration < 2.5;
+      const len = short ? b.duration : Math.min(b.duration, sfxRnd(3, 7)), off = short ? 0 : sfxRnd(0, b.duration - len), rate = Math.pow(2, sfxRnd(-0.35, 0.35) / 12), real = len / rate;
+      const s = c.createBufferSource(); s.buffer = b; s.playbackRate.value = rate;
+      const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = sfxRnd(7000, 16000); f.Q.value = 0.4;
+      const eg = c.createGain(), pk = sfxRnd(0.82, 1.08), fd = short ? Math.min(0.25, real / 4) : ov, t = me.next;
+      eg.gain.setValueAtTime(0, t); eg.gain.linearRampToValueAtTime(pk, t + fd); eg.gain.setValueAtTime(pk, t + real - fd); eg.gain.linearRampToValueAtTime(0, t + real);
+      s.connect(f); f.connect(eg); eg.connect(g); s.start(t, off, len); s.stop(t + real + 0.05);
+      me.srcs.add(s); s.onended = () => me.srcs.delete(s);
+      me.next = t + real - fd;
+    }
+    me.timer = setTimeout(pump, 700);
+  };
+  pump();
+}
+function sfxAmbStop(fade = 2) {
+  const a = SFX.amb; if (!a) return; SFX.amb = null; clearTimeout(a.timer);
+  try { const c = ac(), t = c.currentTime; a.g.gain.cancelScheduledValues(t); a.g.gain.setValueAtTime(a.g.gain.value, t); a.g.gain.linearRampToValueAtTime(0, t + fade); setTimeout(() => { for (const s of a.srcs) { try { s.stop(); } catch (_) {} } try { a.g.disconnect(); } catch (_) {} }, fade * 1000 + 100); } catch (_) {}
 }
 function sfxSheet() { // 効果音の一覧・追加・名前の変更・試聴・削除（第115版：名前は自由）
   const draw = () => {
@@ -4183,6 +4227,7 @@ async function speakLines0(cur, lines, faces) {
     setStat('通話中');
     const buf = await jobs[i];
     if (!CALL.cur || CALL.cur.speakTok !== tok) return;
+    sfxAmbIn(lines[i], cur.charId); // 第118版：🔊 ずっと流れる音
     const fx = sfxTags(lines[i]); // 第114版：🔈 効果音（セリフの前・後）
     for (const t of fx.pre) { await sfxPlay(t, cur.charId); if (!CALL.cur || CALL.cur.speakTok !== tok) return; }
     vTalk(cur.charId);
@@ -4292,6 +4337,7 @@ async function callAfterSay(cur, d) { // 話した・状況を書いたあとの
     hfSoon(500);
 }
 async function endCall(by) {
+  sfxAmbStop(1); // 第118版：ずっと流れる音を止める
   if (CALL.cur && CALL.cur.group) return endGroupCall(by);
   const cur = CALL.cur; if (!cur || cur.ending) return;
   cur.ending = true;
@@ -5254,7 +5300,7 @@ function applyMode(cur, m) {
   cur.gameInfo = info || cur.gameInfo || '';
   renderCvMode();
 }
-$('cvSfxBtn').onclick = () => { const cur = CALL.cur; if (!(cur && cur.id)) return; cur.sfx = !cur.sfx; renderCamBtn(); sfxSend(cur); subLine('scene', cur.sfx ? '🔈 効果音をオンにしました（キャラが場面に合うときだけ鳴らします）' : '🔈 効果音をオフにしました'); };
+$('cvSfxBtn').onclick = () => { const cur = CALL.cur; if (!(cur && cur.id)) return; cur.sfx = !cur.sfx; if (!cur.sfx) sfxAmbStop(0.8); renderCamBtn(); sfxSend(cur); subLine('scene', cur.sfx ? '🔈 効果音をオンにしました（キャラが場面に合うときだけ鳴らします）' : '🔈 効果音をオフにしました'); };
 $('cvIllBtn').onclick = async () => { // 第105版：挿絵モードのオン・オフ（返事は作らない）
   const cur = CALL.cur; if (!(cur && cur.answeredAt && !cur.ending && cur.ura)) return;
   try { const d = await api('POST', cur.group ? '/gcall/say' : '/call/say', { id: cur.id, illust: !cur.illust }); if (d.mode) applyMode(cur, d.mode); renderCamBtn(); subLine('scene', cur.illust ? '🎨 挿絵モードにしました（［🖼 挿絵を送る］でイラストを送ってください）' : '🎨 挿絵モードを終えました'); }
@@ -5659,6 +5705,7 @@ async function gcPlay0(lines, wait) {
     if (lines[i].face) vFace(lines[i].id, lines[i].face); // ビデオ通話の立ち絵の表情（第83版）
     gcSub(lines[i].id, lines[i].text); gcTalking(lines[i].id); setStat('通話中');
     if (rmbIds(cur).length) rambleStart(cur, lines[i].id); // ほかの子が話しているあいだは、しゃべり続ける子たちが後ろで話す（本人があなたに返事をするあいだは、その子だけ止める）
+    sfxAmbIn(lines[i].text, lines[i].id); // 第118版：🔊 ずっと流れる音
     const fx = sfxTags(lines[i].text); // 第114版：🔈 効果音
     for (const t of fx.pre) { await sfxPlay(t, lines[i].id); if (!CALL.cur || CALL.cur.speakTok !== tok) return; }
     if (buf) await playBuf(buf, lines[i].id); else if (speakText(lines[i].text)) await sleep(Math.min(6000, 600 + lines[i].text.length * 110));
@@ -5785,6 +5832,7 @@ function sayInGroupCall(text) {
   gcAsk(text);
 }
 async function endGroupCall(by) {
+  sfxAmbStop(1); // 第118版：ずっと流れる音を止める
   const cur = CALL.cur; if (!cur || cur.ending) return;
   cur.ending = true; clearTimeout(cur.contTimer);
   const now = Date.now();

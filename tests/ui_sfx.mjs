@@ -140,8 +140,13 @@ await page.$eval(`#gcPickBox [data-sx="who:グラス|${wid}"]`, (e) => e.click()
 ok(await page.evaluate((w) => JSON.stringify(SFX.cfg['グラス'].who) === JSON.stringify([w]) && SFX.cfg['グラス'].mode === 'rec', wid), 'who chip');
 await page.$eval('#gcPickBox [data-sx="who:グラス|"]', (e) => e.click()); await page.waitForTimeout(700);
 ok(await page.evaluate(() => !(SFX.cfg['グラス'].who || []).length), 'back to common');
+// 第118版：ずっと流れる音
+await page.$eval('#gcPickBox [data-sx="mode:グラス|amb"]', (e) => e.click()); await page.waitForTimeout(700);
+ok(await page.evaluate(() => SFX.cfg['グラス'].mode === 'amb' && /ずっと鳴っている音/.test($('gcPickBox').textContent)), 'amb mode in sheet');
+const amb = await page.evaluate(async () => { sfxAmbIn('《環境：グラス・ひたすら》うるさい……', 'x'); await sleep(400); const a0 = SFX.amb && { nm: SFX.amb.nm, lv: SFX.amb.lv }; const n0 = LOG.length; await sleep(3500); const n1 = LOG.length; sfxAmbIn('《環境：グラス・小さく》', 'x'); await sleep(100); const lv2 = SFX.amb.lv; sfxAmbIn('《環境：止める》', 'x'); const gone = !SFX.amb; const n2 = LOG.length; await sleep(1500); return { a0, grew: n1 - n0, lv2, gone, after: LOG.length - n2, show: sfxShow('《環境：雨・大きく》ほら') + sfxShow('《環境：止める》') }; });
+ok(amb.a0 && amb.a0.nm === 'グラス' && amb.a0.lv === 1 && amb.grew >= 1 && amb.lv2 < 0.3 && amb.gone && amb.after === 0 && amb.show === '（🔊雨）ほら（🔊音が止む）', 'amb loop ' + JSON.stringify(amb));
 await page.click('#gcPickBox [data-sx="x"]');
-await page.click('#cvSfxBtn'); await page.waitForTimeout(800);
+await page.$eval('#cvSfxBtn', (e) => e.click()); await page.waitForTimeout(800);
 ok(await page.evaluate(() => CALL.cur.sfx === false && /OFF/.test($('cvSfxBtn').textContent)), 'toggle off');
 await page.screenshot({ path: (process.env.SHOT_DIR || '/tmp') + '/sfx_call.png' });
 await browser.close();

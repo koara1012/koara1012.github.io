@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第117版（2026-12-18 03:40:00 更新・🔈 効果音：10MBまで・動画からも音だけ取り出す・全キャラ共通／キャラごと）';
+const VERSION = '第118版（2026-12-18 12:20:00 更新・🔊 ずっと流れる効果音（雨・工事など、話している間も鳴り続ける）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -806,7 +806,7 @@ async function route(key, url, body, env, ctx, req) {
     case 'POST /sfx/rename': { const from = String(body.from || ''), to = sfxName(body.to); if (!to) throw new HttpError(400, '新しい名前を入れてください'); const l = await loadSfx(env); for (const x of l) if (x.cat === from) x.cat = to; await kvSet(env, 'sfx', l); const cfg = await loadSfxCfg(env); if (cfg[from]) { cfg[to] = cfg[from]; delete cfg[from]; await kvSet(env, 'sfxcfg', cfg); } return json({ sfx: l, cfg }); } // 第115版：名前を変える
     case 'POST /sfx/cfg': { // 第116版：名前ごとの作り方（録音・声・まぜる）。mode が空なら設定を消す
       const name = sfxName(body.name); if (!name) throw new HttpError(400, '音の名前を入れてください');
-      const cfg = await loadSfxCfg(env), mode = ['rec', 'voice', 'mix'].includes(body.mode) ? body.mode : '';
+      const cfg = await loadSfxCfg(env), mode = ['rec', 'voice', 'mix', 'amb'].includes(body.mode) ? body.mode : '';
       if (!mode) delete cfg[name];
       else { if (!cfg[name] && Object.keys(cfg).length >= SFX_NAMES) throw new HttpError(400, `音の名前は${SFX_NAMES}種類までです`); cfg[name] = { mode, text: String(body.text || '').slice(0, 60), cap: String(body.cap || '').slice(0, 200), ...(Array.isArray(body.who) && body.who.length ? { who: [...new Set(body.who.map((x) => sfxBase(x).slice(0, 60)))].slice(0, 30) } : {}) }; }
       await kvSet(env, 'sfxcfg', cfg); return json({ cfg });
@@ -3457,16 +3457,40 @@ async function sfxNames(env) { // 使える名前：録音がある名前（声�
 }
 const sfxBase = (id) => String(id || '').replace(/#ura$/, '');
 async function sfxAttach(env, cl) { // 裏（Grok）の通話だけ。第117版：名前ごとに「全キャラ共通」か「使うキャラ」を決められる
-  let cats = [];
+  let cats = [], amb = [];
   if (cl.sfx && cl.ura) {
     const cfg = await loadSfxCfg(env), ids = (cl.group ? cl.members || [] : [cl.charId]).map(sfxBase), chars = cl.group ? await loadChars(env) : [];
     for (const nm of (await sfxNames(env)).filter(Boolean)) {
+      if ((cfg[nm] || {}).mode === 'amb') { amb.push(nm); continue; } // 第118版：ずっと流れる音（環境音）はキャラを問わない
       const who = ((cfg[nm] || {}).who || []).filter((id) => ids.includes(id));
       if ((cfg[nm] || {}).who && cfg[nm].who.length && !who.length) continue; // この通話にいない子だけの音
       cats.push(cl.group && who.length ? `${nm}」（${who.map((id) => { const c = chars.find((x) => x.id === id); return c ? c.uraName || c.name : '？'; }).join('・')}だけ）「` : nm);
     }
   }
   Object.defineProperty(cl, '_sfx', { value: cats, enumerable: false, configurable: true, writable: true });
+  Object.defineProperty(cl, '_amb', { value: amb, enumerable: false, configurable: true, writable: true });
+}
+// 第118版：いま流れている環境音（会話の中の最後の《環境：…》から読む。止めたら空）
+function ambNow(cl) {
+  const tr = cl.transcript || [];
+  for (let i = tr.length - 1; i >= 0; i--) {
+    const ms = [...String((tr[i] && tr[i].text) || '').matchAll(/《環境[：:]([^》]*)》/g)]; if (!ms.length) continue;
+    const d = ms[ms.length - 1][1].trim(); if (/^(止める|止め|止|なし|消す)/.test(d) || /・(止める|止め|消す)/.test(d)) return '';
+    return d;
+  }
+  return '';
+}
+function ambRule(cl, group) {
+  const amb = cl._amb || []; if (!amb.length) return '';
+  const now = ambNow(cl), nm = now.split(/[・,、\s]/)[0];
+  return `
+# 🔊 ずっと流れる音（環境音・使ってよい）
+- 雨や工事のような、その場にずっと鳴っている音を流せる。言葉（1つのセリフ）の**頭**に《環境：名前・強さ》と書くと、止めるまで会話の後ろで鳴り続ける（話している間も）。アプリが本物の音で流す（読み上げない）。
+- 使える名前：${amb.map((c) => `「${c}」`).join('')}（このとおりに書く）。強さ：小さく・ふつう・大きく・ひたすら（話し声がかき消されそうなほど鳴り響く）。
+- 止めるときは《環境：止める》。別の名前を書くと入れ替わる。同じ名前で強さだけ書き直すと、強さが変わる（雨が強くなった、など）。
+- いま流れている音：${now && amb.includes(nm) ? `「${now}」（止めるまで続いている。毎回書き直さない）` : 'なし'}
+- 場面の始まりや、場面・天気・場所が変わったときだけ書く。${group ? '誰が書いてもよいが、同じ場面で何人も書かない。' : ''}音が鳴っていることは、必要なら言葉にも少しにじませてよい（「……雨、強くなってきましたね」など）。
+`;
 }
 function sfxRule(cl, group) {
   const cats = cl._sfx || []; if (!cats.length) return '';
@@ -3497,7 +3521,7 @@ function rivalsOf(v) { return String(v || '').replace(/\r/g, '').split('\n').map
 function modeRuleBase(cl, group) {
   const rv = cl.love === 'hiiki' ? `\n## 下げる相手（ユーザーが書いたメモ）\n${(cl.rivals || []).length ? cl.rivals.map((x) => `- ${x.name}${x.about ? '：' + x.about : ''}`).join('\n') : '（まだ書かれていない。ユーザー以外の男性全般を下げて、ユーザーを立てる）'}` : '';
   const lv = cl.love && LOVE_MODES[cl.love] ? `\n# 今は💕 ${LOVE_MODES[cl.love].name}（ユーザーが選んだ。通話のあいだ続く）\n- ${LOVE_MODES[cl.love].rule}${rv}${group ? '\n- グループなので、みんなで（それぞれの性格らしく）。' : ''}\n- ユーザーが「ふつうに戻して」と言ったり、ほかの遊びを始めたりしたら、自然に合わせる。` : '';
-  return modeRuleCore(cl, group) + lv + sfxRule(cl, group);
+  return modeRuleCore(cl, group) + lv + sfxRule(cl, group) + ambRule(cl, group);
 }
 function modeRuleCore(cl, group) {
   let t = '\n- ユーザーに遊び（しりとり・なぞなぞ・クイズ・「どっちが好き？」・20の質問・ウミガメのスープ・物語リレー・2つの本当と1つの嘘・読み聞かせなど）に誘われたら、性格らしく乗って、ルールを守って遊んでよい。';

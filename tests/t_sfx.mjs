@@ -31,7 +31,7 @@ globalThis.fetch = async (u, i) => {
   else if (sch.includes('leave_voicemail')) out = { leave_voicemail: false, voicemail: '', send_line: false, line: '' };
   else if (sch.includes('"after"')) out = { answer: true, reason: '', after: 'none', line: '' };
   else if (sch.includes('"texts"') && !sch.includes('"hangup"')) out = { texts: ['おはよ。昨日、先に寝ちゃったね', '寝息、聞こえてて安心した'] };
-  else if (sch.includes('"hangup"')) out = { messages: Array.from({ length: N.n }, (_, i) => `言葉${i + 1}。`), hangup: false, ...gx(sch), ...(sch.includes('photo_desc') ? { photo_desc: '夕焼けの海' } : {}), ...(sch.includes('ask_photo') ? { ask_photo: false } : {}), ...(sch.includes('"wake"') ? { wake: '' } : {}), ...(sch.includes('reminders') ? { reminders: [] } : {}) };
+  else if (sch.includes('"hangup"')) out = { messages: N.m || Array.from({ length: N.n }, (_, i) => `言葉${i + 1}。`), hangup: false, ...gx(sch), ...(sch.includes('photo_desc') ? { photo_desc: '夕焼けの海' } : {}), ...(sch.includes('ask_photo') ? { ask_photo: false } : {}), ...(sch.includes('"wake"') ? { wake: '' } : {}), ...(sch.includes('reminders') ? { reminders: [] } : {}) };
   else if (sch.includes('"summary"')) out = { summary: '雨宿りしながら話した。' };
   else out = { messages: ['うん'] };
   return new Response(JSON.stringify(grok ? { choices: [{ message: { content: JSON.stringify(out) } }] } : { candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] }));
@@ -109,6 +109,19 @@ r = await call('POST', '/gcall/start', { groupId: ug.id, test: true }); r = awai
 await call('POST', '/gcall/say', { id: r.call.id, sfx: true }); await call('POST', '/gcall/say', { id: r.call.id, text: 'みんな' });
 ok(grp().sys.includes('「すする」（ウラだけ）') && grp().sys.includes('その子しか立てない'), 'group: only-char note');
 await call('POST', '/gcall/end', { id: r.call.id });
+// 第118版：ずっと流れる音
+await call('POST', '/sfx/cfg', { name: 'ドア', mode: 'amb' });
+r = await call('POST', '/call/start', { charId: a.id, ura: true }); r = await call('POST', '/call/connect', { id: r.call.id });
+await call('POST', '/call/say', { id: r.call.id, sfx: true }); await call('POST', '/call/say', { id: r.call.id, text: 'ねえ' });
+ok(hang().sys.includes('🔊 ずっと流れる音') && hang().sys.includes('使える名前：「ドア」') && hang().sys.includes('いま流れている音：なし') && !hang().sys.includes('使える音の名前：「飲む」「ため息」「ドア」'), 'amb rule');
+N.m = ['《環境：ドア・大きく》うるさいね']; await call('POST', '/call/say', { id: r.call.id, text: 'ほんとに' }); N.m = null;
+await call('POST', '/call/say', { id: r.call.id, text: 'え？' });
+ok(hang().sys.includes('いま流れている音：「ドア・大きく」'), 'amb now');
+N.m = ['《環境：止める》静かになった']; await call('POST', '/call/say', { id: r.call.id, text: 'うん' }); N.m = null;
+await call('POST', '/call/say', { id: r.call.id, text: 'そっか' });
+ok(hang().sys.includes('いま流れている音：なし'), 'amb stopped');
+await call('POST', '/call/end', { id: r.call.id });
+await call('POST', '/sfx/cfg', { name: 'ドア', mode: 'mix', text: 'ふぅ', cap: '' });
 l = await call('POST', '/sfx/rename', { from: 'ドア', to: '扉' });
 ok(l.cfg['扉'] && l.cfg['扉'].mode === 'mix' && !l.cfg['ドア'], 'rename moves cfg');
 cf = await call('POST', '/sfx/cfg', { name: 'すする', mode: '' });

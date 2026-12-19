@@ -1231,7 +1231,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第123版（2026-12-19 02:40:00 更新・🎧 膝枕に何人か並べる（右・左の太もも））' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第124版（2026-12-20 03:30:00 更新・通話の遊びに8つ追加（もしもトーク・数字当て・3つの単語で物語・人生の分岐点・小さな幸せ・反対言葉・人生の年表・博物館の音声ガイド））' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -5381,7 +5381,8 @@ async function sendScene(v) {
 }
 // ---- 第91版：［🎲 遊ぶ］（通話中に始める・しりとり／なぞなぞ／どっちが好き？／クイズ）と勉強会の表示。押すと始める・やめる。話しかけて始めても遊べる
 const GAMES = { shiritori: '🔤 しりとり', riddle: '❓ なぞなぞ', which: '⚖️ どっちが好き？', quiz: '🧠 クイズ',
-  twenty: '❔ 20の質問', umigame: '🐢 ウミガメのスープ', relay: '📚 物語リレー', truthlie: '🤥 2つの本当と1つの嘘', ngword: '🚫 NGワードゲーム', werewolf: '🐺 人狼（かんたん版）', story: '🌙 読み聞かせ' }; // 第99版：下の7つを足した
+  twenty: '❔ 20の質問', umigame: '🐢 ウミガメのスープ', relay: '📚 物語リレー', truthlie: '🤥 2つの本当と1つの嘘', ngword: '🚫 NGワードゲーム', werewolf: '🐺 人狼（かんたん版）', story: '🌙 読み聞かせ',
+  moshimo: '💭 もしもトーク', kazuate: '🔢 数字当て', sanwords: '🧩 3つの単語で物語', bunki: '🔀 人生の分岐点トーク', shiawase: '🌼 最近の小さな幸せ発表', hantai: '🙃 反対言葉トーク', nenpyo: '📜 人生の年表', museum: '🖼 博物館の音声ガイド' }; // 第99版：7つ・第124版：8つ足した
 const GAMES_GROUP = ['ngword', 'werewolf']; // グループ通話だけ
 function renderCvMode() {
   const cur = CALL.cur, el = $('cvMode');

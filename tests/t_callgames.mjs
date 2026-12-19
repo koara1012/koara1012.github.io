@@ -71,6 +71,13 @@ ok(d.mode && d.mode.game === '' && !hang().sys.includes('今は遊んでいる')
 N.n = 12;
 d = await call('POST', '/call/say', { id: id1, game: 'story' });
 ok(d.lines.length === 10 && hang().sys.includes('ふだんより長く話してよい'), 'story: up to 10 lines');
+// 第124版：8つの遊び
+for (const [g, w] of [['moshimo', 'もしもトーク'], ['sanwords', '3つの単語'], ['bunki', '人生の分岐点'], ['shiawase', '小さな幸せ'], ['hantai', '反対言葉'], ['nenpyo', '人生の年表'], ['museum', '音声ガイド']]) {
+  d = await call('POST', '/call/say', { id: id1, game: g });
+  ok(d.mode.game === g && hang().sys.includes(w) && !hang().sch.includes('game_secret'), 'new game ' + g);
+}
+d = await call('POST', '/call/say', { id: id1, game: 'kazuate' });
+ok(d.mode.game === 'kazuate' && hang().sys.includes('もっと上') && hang().sch.includes('game_secret'), 'kazuate keeps secret');
 d = await call('POST', '/call/say', { id: id1, game: '' });
 ok(d.lines.length === 3, 'normal: back to 3 lines');
 N.n = 1;

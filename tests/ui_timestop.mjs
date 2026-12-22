@@ -105,9 +105,15 @@ ok(await page.evaluate(() => actx.state === 'suspended'), 'tap does not resume')
 const s0 = SAYS.length;
 await page.evaluate(() => sayInCall('ドアをそっと開ける')); await page.waitForTimeout(2500);
 const sub = await page.evaluate(() => $('cvSub').textContent);
-ok(/ドアをそっと開ける/.test(sub) && /（🔈ドア）/.test(sub) && SAYS.length === s0, 'action -> sound only, nothing sent ' + (SAYS.length - s0));
+ok(/ドアをそっと開ける/.test(sub) && /（🔈ドア・くり返し）/.test(sub) && SAYS.length === s0, 'action -> sound only, nothing sent ' + (SAYS.length - s0));
 ok(await page.evaluate(() => TS.ctx && TS.ctx.state === 'running'), 'separate sound context');
+const lp = await page.evaluate(async () => { window.TSN = 0; const o = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function () { if (this.context === TS.ctx) TSN++; return o.apply(this, arguments); }; const a = TSN; await sleep(4000); const b = TSN; return { grew: b - a, lg: !!TS.lg }; });
+ok(lp.grew >= 2 && lp.lg, 'loops until next ' + JSON.stringify(lp));
+const nx = await page.evaluate(async () => { const t0 = TS.loopTok; sayInCall('ドアを閉める'); await sleep(2500); return { tok: TS.loopTok > t0, lg: !!TS.lg }; });
+ok(nx.tok && nx.lg, 'next text restarts loop ' + JSON.stringify(nx));
 await page.$eval('#cvTsBtn', (e) => e.click()); await page.waitForTimeout(1500);
+const after = await page.evaluate(async () => { const a = TSN; await sleep(2500); return { n: TSN - a, lg: !!TS.lg }; });
+ok(after.n === 0 && !after.lg, 'loop stops on resume ' + JSON.stringify(after));
 const r = await page.evaluate(() => ({ on: TS.on, st: actx.state, gray: $('callView').classList.contains('ts') }));
 ok(!r.on && r.st === 'running' && !r.gray, 'resumed ' + JSON.stringify(r));
 await page.waitForTimeout(4000);

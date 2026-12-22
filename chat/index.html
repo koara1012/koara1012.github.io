@@ -1201,7 +1201,7 @@ body.ura #list.tlMode{background:#efe9f0}
 </section>
 
 <!-- 電話（第47版） -->
-<section id="callView" aria-label="電話"><div id="cvTsLbl" hidden>⏸ 時が止まっています（あなたが話したり、行動を書いたりすると、合う効果音が鳴ります）</div>
+<section id="callView" aria-label="電話"><div id="cvTsLbl" hidden>⏸ 時が止まっています（あなたが話したり、行動を書いたりすると、合う効果音が次の言葉まで鳴り続けます）</div>
   <button id="cvSubToggle">字幕 ON</button>
   <button id="cvFxToggle">☎ 電話の音 OFF</button>
   <div class="cvName" id="cvName"></div>
@@ -1233,7 +1233,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第125版（2026-12-23 06:30:00 更新・⏸ 時止め（裏の通話：止まっている間は、あなたの言葉や行動に合う効果音だけが鳴る））' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第126版（2026-12-23 06:40:00 更新・⏸ 時止め中の効果音は、次の言葉か時を動かすまで鳴り続ける）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -4318,7 +4318,7 @@ function spSheet() { // 🎧 席を決める（グループごと・この iPhon
 // 止まっている間は誰も話さない。あなたの言葉や行動（文字でも声でも）に合う録音の効果音を Grok が1つ選び（/sfx/pick）、止めていない別の音の場（tsAc）で鳴らす。
 // ［▶ 時を動かす］で、止まった瞬間の続きから動き出す。止まっていた間のことはサーバーに送らないので、会話の記録に残らず、キャラは気づかない。
 function tsAc() { if (!TS.ctx || TS.ctx.state === 'closed') { const A = window.AudioContext || window.webkitAudioContext; TS.ctx = new A(); TS.out = TS.ctx.createGain(); TS.out.gain.value = 1; TS.out.connect(TS.ctx.destination); } if (TS.ctx.state !== 'running') TS.ctx.resume().catch(() => {}); return TS.ctx; }
-const tsOut = () => (tsAc(), TS.out);
+const tsOut = () => (tsAc(), TS.lg || TS.out); // 第126版：くり返し中は、その音だけの通り道（止めるときにすぐ消せるように）
 function tsTone(stop) { // 「キーン」（止める）／「ヒュン」（動かす）
   const c = tsAc(), t = c.currentTime + 0.02, g = c.createGain(); g.connect(TS.out);
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.32, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0008, t + (stop ? 2.2 : 0.7));
@@ -4337,7 +4337,7 @@ function tsOn() {
   if (!SFX.list) sfxLoad().catch(() => {});
 }
 function tsOff(quiet) {
-  if (!TS.on) return; TS.on = false;
+  if (!TS.on) return; TS.on = false; tsLoopStop();
   $('callView').classList.remove('ts'); $('cvTsLbl').hidden = true;
   if (!quiet) tsTone(false);
   const cur = CALL.cur; if (cur && cur.speaking) hfStop();
@@ -4345,13 +4345,27 @@ function tsOff(quiet) {
   if (cur) { cur.lastUser = Date.now(); if (cur.group && !cur.busy && cur.batchDone && gcAuto && gcAuto()) gcNext(2500); }
   renderCamBtn();
 }
+// 第126版：時止め中に鳴らした効果音は、次の言葉を送るか、時を動かすまで、くり返し鳴り続ける（毎回ちがう鳴らし方で）
+function tsLoopStop() {
+  TS.loopTok = (TS.loopTok || 0) + 1; const g = TS.lg; TS.lg = null; if (!g) return;
+  try { const c = tsAc(), t = c.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.15); setTimeout(() => { try { g.disconnect(); } catch (_) {} }, 250); } catch (_) {}
+}
+async function tsLoop(desc) {
+  tsLoopStop(); const tok = TS.loopTok, c = tsAc(), g = c.createGain(); g.gain.value = 1; g.connect(TS.out); TS.lg = g;
+  while (TS.on && TS.loopTok === tok && CALL.cur) {
+    const t0 = Date.now(); await sfxPlay(desc, null, true);
+    if (Date.now() - t0 < 120) await sleep(400); // 鳴らせなかったときに空回りしない
+    if (!(TS.on && TS.loopTok === tok)) break;
+    await sleep(150 + Math.random() * 650);
+  }
+}
 async function tsSay(text) {
   const cur = CALL.cur; text = String(text || '').trim(); if (!cur || !text) return;
-  hfStop(); subLine('me', text);
+  hfStop(); tsLoopStop(); subLine('me', text);
   try {
     if (!SFX.list) await sfxLoad();
     const d = await api('POST', '/sfx/pick', { text });
-    if (d.name && TS.on) { subLine('char', `（🔈${d.name}）`); await sfxPlay(d.name + (d.how ? '・' + d.how : ''), null, true); }
+    if (d.name && TS.on) { subLine('char', `（🔈${d.name}・くり返し）`); tsLoop(d.name + (d.how ? '・' + d.how : '')); }
     else if (!d.name) toast('鳴らせる録音の効果音がありません（設定 →［🔈 効果音を入れる・見る］）', 3500);
   } catch (e) { toast(e.message); }
   if (TS.on && hfOn(cur)) hfSoon(500);

@@ -111,6 +111,8 @@ const lp = await page.evaluate(async () => { window.TSN = 0; const o = AudioBuff
 ok(lp.grew >= 2 && lp.lg, 'loops until next ' + JSON.stringify(lp));
 const nx = await page.evaluate(async () => { const t0 = TS.loopTok; sayInCall('ドアを閉める'); await sleep(2500); return { tok: TS.loopTok > t0, lg: !!TS.lg }; });
 ok(nx.tok && nx.lg, 'next text restarts loop ' + JSON.stringify(nx));
+ok(await page.evaluate(() => !$('cvTsNoteBox').hidden), 'note box shown');
+await page.fill('#cvTsNote', 'アカリはなんとなく肩が軽い気がして首をかしげる'); await page.screenshot({ path: (process.env.SHOT_DIR || '/tmp') + '/timestop_note.png' });
 await page.$eval('#cvTsBtn', (e) => e.click()); await page.waitForTimeout(1500);
 const after = await page.evaluate(async () => { const a = TSN; await sleep(2500); return { n: TSN - a, lg: !!TS.lg }; });
 ok(after.n === 0 && !after.lg, 'loop stops on resume ' + JSON.stringify(after));
@@ -118,6 +120,10 @@ const r = await page.evaluate(() => ({ on: TS.on, st: actx.state, gray: $('callV
 ok(!r.on && r.st === 'running' && !r.gray, 'resumed ' + JSON.stringify(r));
 await page.waitForTimeout(4000);
 ok(await page.evaluate((n) => $('cvSub').children.length > n, n2), 'talk continues');
+await page.waitForTimeout(6000);
+ok(SAYS.some((x) => x.includes('tsNote') && x.includes('肩が軽い')), 'reaction sent after resume');
+ok(SYS.some((x) => x.includes('⏱ たった今')), 'server got reaction rule');
+ok(await page.evaluate(() => $('cvTsNoteBox').hidden && !$('cvTsNote').value), 'note box cleared');
 await page.screenshot({ path: (process.env.SHOT_DIR || '/tmp') + '/timestop.png' });
 await browser.close();
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');

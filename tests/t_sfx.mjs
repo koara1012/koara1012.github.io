@@ -67,6 +67,7 @@ r = await call('POST', '/call/start', { charId: a.id, ura: true });
 r = await call('POST', '/call/connect', { id: r.call.id });
 const id = r.call.id;
 await call('POST', '/call/say', { id, text: 'のど乾いた' });
+{ await call('POST', '/call/say', { id, text: '', tsNote: 'なんだか肩が軽い気がして首をかしげる' }); ok(hang().sys.includes('⏱ たった今') && hang().sys.includes('肩が軽い'), 'tsNote rule (第127版)'); await call('POST', '/call/say', { id, text: 'どうしたの' }); ok(!hang().sys.includes('⏱ たった今'), 'tsNote only once'); }
 { const d3 = await call('POST', '/call/say', { id, spatial: true }); await call('POST', '/call/say', { id, text: '膝、いい？' }); ok(d3.spatial === true && hang().sys.includes('🎧 立ち位置') && hang().sys.includes('膝枕'), '1:1 spatial (第122版)'); await call('POST', '/call/say', { id, spatial: false }); }
 ok(!hang().sys.includes('効果音'), 'off by default');
 const n0 = ai.length;

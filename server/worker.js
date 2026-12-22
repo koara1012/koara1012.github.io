@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第126版（2026-12-23 06:40:00 更新・⏸ 時止め中の効果音は、次の言葉か時を動かすまで鳴り続ける）';
+const VERSION = '第127版（2026-12-23 07:00:00 更新・⏸ 時止め中に「時が動いたあとの反応」を書ける（キャラが小さな変化に気づく））';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -617,6 +617,7 @@ async function route(key, url, body, env, ctx, req) {
       callVideoIn(cl, body); // ビデオ通話（第83版）
       if (callIllustIn(cl, body)) { await putCall(env, cl); return json({ lines: [], mode: gamePublic(cl) }); } // 第105版：挿絵モード
       if (body.sfx !== undefined && !body.text && !body.photo && body.love === undefined && body.game === undefined) { cl.sfx = !!body.sfx || undefined; await putCall(env, cl); return json({ lines: [], sfx: !!cl.sfx }); } // 第114版：🔈 効果音のオン・オフ（返事は作らない）
+      if (body.tsNote) Object.defineProperty(cl, '_tsNote', { value: String(body.tsNote).slice(0, 600), enumerable: false, configurable: true }); // 第127版：⏸ 時止めのあとの反応（この返事だけ・保存しない）
       if (body.spatial !== undefined && !body.text && !body.photo && body.sfx === undefined) { cl.spatial = !!body.spatial || undefined; await putCall(env, cl); return json({ lines: [], spatial: !!cl.spatial }); } // 第121版：🎧 立体音響（返事は作らない）
       const sc = callModeIn(cl, body) || await callStudyGo(env, cl, body) || callSceneIn(cl, body); // ［📝状況］（第81版）・［🎲 遊ぶ］・勉強会（第91版）・教材の章（第103版）
       if (!sc && body.rivals !== undefined && !body.text && !body.photo) { await putCall(env, cl); return json({ lines: [], mode: gamePublic(cl) }); } // 第113版：下げる相手を消しただけ（新しい相手なし）なら返事は作らない
@@ -968,6 +969,7 @@ async function route(key, url, body, env, ctx, req) {
       callVideoIn(cl, body); // ビデオ通話（第83版・表だけ）
       if (callIllustIn(cl, body)) { await putCall(env, cl); return json({ lines: [], mode: gamePublic(cl) }); } // 第105版：挿絵モード
       if (body.sfx !== undefined && !body.text && !body.photo && body.love === undefined && body.game === undefined) { cl.sfx = !!body.sfx || undefined; await putCall(env, cl); return json({ lines: [], sfx: !!cl.sfx }); } // 第114版：🔈 効果音のオン・オフ（返事は作らない）
+      if (body.tsNote) Object.defineProperty(cl, '_tsNote', { value: String(body.tsNote).slice(0, 600), enumerable: false, configurable: true }); // 第127版：⏸ 時止めのあとの反応（この返事だけ・保存しない）
       if (body.spatial !== undefined && !body.text && !body.photo && body.sfx === undefined) { cl.spatial = !!body.spatial || undefined; await putCall(env, cl); return json({ lines: [], spatial: !!cl.spatial }); } // 第121版：🎧 立体音響（返事は作らない）
       if (directsIn(cl, body)) { await putCall(env, cl); return json({ lines: [], directs: cl.directs || null }); } // 第110版：🎬 指示（返事は作らない）
       const sc = callModeIn(cl, body) || await callStudyGo(env, cl, body) || callSceneIn(cl, body); // ［📝状況］（第81版）・［🎲 遊ぶ］・勉強会（第91版）・教材の章（第103版）
@@ -3496,6 +3498,17 @@ async function sfxAttach(env, cl) { // 裏（Grok）の通話だけ。第117版�
   Object.defineProperty(cl, '_ambG', { value: nowG, enumerable: false, configurable: true, writable: true });
 }
 // 第121版：🎧 立体音響（グループ通話・表も裏も）。ユーザーはイヤホンで、キャラの声を席の位置から聞いている。動くときだけ《位置：…》
+// 第127版：⏸ 時止めのあと。ユーザーだけが時間を止めていた。キャラは止まったことは知らないが、ユーザーが書いた「時が動いたあとの反応」のとおり、ちょっとした変化に気づく（この1回の返事だけ）
+function tsRule(cl, group) {
+  const n = cl._tsNote; if (!n) return '';
+  return `
+# ⏱ たった今（この返事だけ）
+- じつは、ついさっき、ユーザーだけが時間を止めていた。${group ? 'キャラクターたち' : 'あなた'}は時間が止まったことを知らないし、それには気づかない。
+- 時が動き出した今、ユーザーが決めた次のような反応・ちょっとした変化への気づきを、自然に演じる：
+${n}
+- 「あれ……？」「……なんだか」のように、ふしぎに思う程度で。時間が止まったことを言い当てたり、ユーザーを疑ったりはしない（ユーザーの決めた反応にそう書いてあれば、そのとおりに）。反応したあとは、ふつうに会話を続ける。
+`;
+}
 const SP_PLACES = ['左前', '前', '右前', '左', '右', '左後ろ', '後ろ', '右後ろ', '耳元', '近く', '遠く', '膝枕', '左の肩', '右の肩', '元の席'];
 function spatialRule(cl, group) {
   if (!cl.spatial) return ''; // 第122版：1対1も
@@ -3558,7 +3571,7 @@ function rivalsOf(v) { return String(v || '').replace(/\r/g, '').split('\n').map
 function modeRuleBase(cl, group) {
   const rv = cl.love === 'hiiki' ? `\n## 下げる相手（ユーザーが書いたメモ）\n${(cl.rivals || []).length ? cl.rivals.map((x) => `- ${x.name}${x.about ? '：' + x.about : ''}`).join('\n') : '（まだ書かれていない。ユーザー以外の男性全般を下げて、ユーザーを立てる）'}` : '';
   const lv = cl.love && LOVE_MODES[cl.love] ? `\n# 今は💕 ${LOVE_MODES[cl.love].name}（ユーザーが選んだ。通話のあいだ続く）\n- ${LOVE_MODES[cl.love].rule}${rv}${group ? '\n- グループなので、みんなで（それぞれの性格らしく）。' : ''}\n- ユーザーが「ふつうに戻して」と言ったり、ほかの遊びを始めたりしたら、自然に合わせる。` : '';
-  return modeRuleCore(cl, group) + lv + sfxRule(cl, group) + ambRule(cl, group) + spatialRule(cl, group);
+  return modeRuleCore(cl, group) + lv + sfxRule(cl, group) + ambRule(cl, group) + spatialRule(cl, group) + tsRule(cl, group);
 }
 function modeRuleCore(cl, group) {
   let t = '\n- ユーザーに遊び（しりとり・なぞなぞ・クイズ・「どっちが好き？」・20の質問・ウミガメのスープ・物語リレー・2つの本当と1つの嘘・読み聞かせなど）に誘われたら、性格らしく乗って、ルールを守って遊んでよい。';

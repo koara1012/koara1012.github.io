@@ -317,7 +317,8 @@ body.ura #list.tlMode{background:#efe9f0}
 
 /* 電話（第47版）：縦の通話画面 */
 #callView.ts{filter:grayscale(1) brightness(.82)} /* 第125版：時止め */
-#cvTsLbl{position:fixed;top:calc(env(safe-area-inset-top) + 54px);left:50%;transform:translateX(-50%);z-index:60;background:rgba(0,0,0,.65);color:#fff;padding:6px 14px;border-radius:14px;font-size:13px;pointer-events:none}
+#cvTsNoteBox{width:calc(100% - 32px);max-width:480px;margin:6px auto 0;background:rgba(255,255,255,.92);border-radius:12px;padding:8px 10px;box-sizing:border-box}#cvTsNoteBox .h{font-size:12.5px;color:#333;font-weight:bold;margin-bottom:4px}#cvTsNote{width:100%;box-sizing:border-box;border:1px solid #bbb;border-radius:8px;padding:6px;font-size:14px;resize:vertical} /* 第127版 */
+#cvTsLbl{width:calc(100% - 32px);max-width:480px;margin:34px auto 0;box-sizing:border-box;background:rgba(0,0,0,.65);color:#fff;padding:6px 12px;border-radius:12px;font-size:12.5px;text-align:center;flex-shrink:0}#cvTsNoteBox{flex-shrink:0}
 #callView{position:fixed;inset:0;z-index:45;display:none;flex-direction:column;align-items:center;background:linear-gradient(180deg,#3672c7 0%,#6aa3e3 42%,#dcebfa 70%,#fff 100%);color:#fff;padding:calc(env(safe-area-inset-top) + 34px) 18px calc(env(safe-area-inset-bottom) + 20px);overflow:hidden}
 #callView.on{display:flex}
 #cvSubToggle{position:absolute;top:calc(env(safe-area-inset-top) + 10px);right:12px;border:0;border-radius:14px;background:rgba(255,255,255,.22);color:#fff;font-size:12px;padding:5px 10px}
@@ -1201,7 +1202,7 @@ body.ura #list.tlMode{background:#efe9f0}
 </section>
 
 <!-- 電話（第47版） -->
-<section id="callView" aria-label="電話"><div id="cvTsLbl" hidden>⏸ 時が止まっています（あなたが話したり、行動を書いたりすると、合う効果音が次の言葉まで鳴り続けます）</div>
+<section id="callView" aria-label="電話"><div id="cvTsLbl" hidden>⏸ 時が止まっています（あなたが話したり、行動を書いたりすると、合う効果音が次の言葉まで鳴り続けます）</div><div id="cvTsNoteBox" hidden><div class="h">⏱ 時が動いたあと、キャラはどう反応する？（空でもOK・この通話だけ）</div><textarea id="cvTsNote" rows="2" placeholder="例：アカリはなんとなく肩が軽い気がして首をかしげる／ウラは机の上の物が動いている気がする"></textarea></div>
   <button id="cvSubToggle">字幕 ON</button>
   <button id="cvFxToggle">☎ 電話の音 OFF</button>
   <div class="cvName" id="cvName"></div>
@@ -1233,7 +1234,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第126版（2026-12-23 06:40:00 更新・⏸ 時止め中の効果音は、次の言葉か時を動かすまで鳴り続ける）' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第127版（2026-12-23 07:00:00 更新・⏸ 時止め中に「時が動いたあとの反応」を書ける（キャラが小さな変化に気づく））' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -4332,13 +4333,15 @@ function tsOn() {
   const cur = CALL.cur; if (!cur || !cur.ura || TS.on || CALL.screenMode !== 'active') return;
   TS.on = true; tsTone(true);
   try { if (actx && actx.state === 'running') actx.suspend(); } catch (_) {}
-  $('callView').classList.add('ts'); $('cvTsLbl').hidden = false; renderCamBtn();
+  $('callView').classList.add('ts'); $('cvTsLbl').hidden = false; $('cvTsNoteBox').hidden = false; renderCamBtn();
   hfStop(); if (hfOn(cur)) hfSoon(900);
   if (!SFX.list) sfxLoad().catch(() => {});
 }
 function tsOff(quiet) {
   if (!TS.on) return; TS.on = false; tsLoopStop();
-  $('callView').classList.remove('ts'); $('cvTsLbl').hidden = true;
+  $('callView').classList.remove('ts'); $('cvTsLbl').hidden = true; $('cvTsNoteBox').hidden = true;
+  const note = $('cvTsNote').value.trim(); $('cvTsNote').value = ''; // 第127版：時が動いたあとの反応
+  if (note && !quiet && CALL.cur) tsReact(CALL.cur, note);
   if (!quiet) tsTone(false);
   const cur = CALL.cur; if (cur && cur.speaking) hfStop();
   setTimeout(() => { try { if (actx && actx.state !== 'running') actx.resume(); } catch (_) {} }, quiet ? 0 : 450);
@@ -4358,6 +4361,16 @@ async function tsLoop(desc) {
     if (!(TS.on && TS.loopTok === tok)) break;
     await sleep(150 + Math.random() * 650);
   }
+}
+async function tsReact(cur, note) { // 第127版：止まる前の言葉を言い終えてから、書いた反応（小さな変化への気づき）を返事にしてもらう。会話の記録には、キャラの反応だけが残る
+  cur.tsPending = true;
+  const t0 = Date.now(); await sleep(600);
+  while (CALL.cur === cur && !cur.ending && (cur.speaking || cur.busy || TS.on) && Date.now() - t0 < 90000) await sleep(300);
+  if (CALL.cur !== cur || cur.ending || TS.on) { cur.tsPending = false; return; }
+  try {
+    if (cur.group) { cur.tsPending = false; await gcAsk('', null, null, null, { tsNote: note }); }
+    else { cur.busy = true; setStat('…'); const d = await api('POST', '/call/say', { id: cur.id, text: '', tsNote: note, video: !!cur.video }); cur.tsPending = false; await callAfterSay(cur, d); }
+  } catch (e) { cur.busy = false; cur.tsPending = false; setStat('通話中'); toast(e.message); }
 }
 async function tsSay(text) {
   const cur = CALL.cur; text = String(text || '').trim(); if (!cur || !text) return;
@@ -5959,7 +5972,7 @@ function gcNext(ms) {
   clearTimeout(cur.contTimer);
   cur.contTimer = setTimeout(() => {
     if (CALL.cur !== cur || cur.busy || rec || !gcAuto() || cur.sleepStage) return;
-    if (TS.on) { gcNext(3000); return; } // 第125版：時止め中は勝手に話さない
+    if (TS.on || cur.tsPending) { gcNext(3000); return; } // 第125版：時止め中は勝手に話さない（第127版：反応を待っているあいだも）
     if (cur.sleepDue) { sleepCheckRun('ask'); return; }
     if (document.visibilityState !== 'visible' || $('cvText').value.trim()) { gcNext(5000); return; }
     gcAsk('');

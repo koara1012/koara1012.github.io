@@ -31,7 +31,7 @@ globalThis.fetch = async (u, i) => {
   else if (sch.includes('leave_voicemail')) out = { leave_voicemail: false, voicemail: '', send_line: false, line: '' };
   else if (sch.includes('"after"')) out = { answer: true, reason: '', after: 'none', line: '' };
   else if (sch.includes('"texts"') && !sch.includes('"hangup"')) out = { texts: ['おはよ。昨日、先に寝ちゃったね', '寝息、聞こえてて安心した'] };
-  else if (sch.includes('"manner"')) out = { name: N.ts !== undefined ? N.ts : 'ドア', manner: 'ゆっくり2回' };
+  else if (sch.includes('"manner"')) out = { name: N.ts !== undefined ? N.ts : 'ドア', manner: 'ゆっくり2回', blocked: !!N.blk };
   else if (sch.includes('"hangup"')) out = { messages: N.m || Array.from({ length: N.n }, (_, i) => `言葉${i + 1}。`), hangup: false, ...gx(sch), ...(sch.includes('photo_desc') ? { photo_desc: '夕焼けの海' } : {}), ...(sch.includes('ask_photo') ? { ask_photo: false } : {}), ...(sch.includes('"wake"') ? { wake: '' } : {}), ...(sch.includes('reminders') ? { reminders: [] } : {}) };
   else if (sch.includes('"summary"')) out = { summary: '雨宿りしながら話した。' };
   else out = { messages: ['うん'] };
@@ -86,7 +86,8 @@ ok(l.sfx.some((y) => y.cat === '深いため息') && !l.sfx.some((y) => y.cat ==
   e = await call('POST', '/call/say', { id, text: 'まわりを見回す' }); ok(e.tstopped && !e.lines.length && ai.filter((x) => x.sch.includes('"hangup"')).length === n0, 'frozen: nobody talks');
   e = await call('POST', '/tstop/sfx', { id, text: 'そっとドアを開ける' }); ok(e.sfx === 'ドア・ゆっくり2回' && ai.at(-1).sys.includes('時が止まっている') && ai.at(-1).sys.includes('必ず1つ'), 'tstop sfx ' + e.sfx);
   N.ts = 'なにこれ'; e = await call('POST', '/tstop/sfx', { id, text: 'うーん' }); ok(e.sfx && !e.sfx.startsWith('なにこれ'), 'bad name -> still one'); N.ts = '';
-  e = await call('POST', '/tstop/sfx', { id, text: 'x' }); ok(e.sfx === '', 'empty name -> no sound'); N.ts = undefined;
+  e = await call('POST', '/tstop/sfx', { id, text: 'x' }); ok(e.sfx && e.why === 'fallback', 'empty name -> still one (第126版)'); N.ts = undefined;
+  N.blk = true; e = await call('POST', '/tstop/sfx', { id, text: 'y' }); ok(e.sfx === '' && e.why === 'blocked', 'blocked only by flag'); N.blk = false;
   e = await call('POST', '/call/say', { id, tstop: false }); ok(e.tstop === false, 'tstop off');
   e = await call('POST', '/call/say', { id, text: 'ねえ' }); ok(e.lines.length > 0, 'talks again'); }
 await call('POST', '/call/end', { id });

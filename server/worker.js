@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第125版（2026-12-23 05:50:00 更新・⏸ 時止めモード（裏の通話・あなた以外の全員が止まり、言葉や行動に合う効果音が1つ鳴る））';
+const VERSION = '第126版（2026-12-23 06:00:00 更新・⏸ 時止め：ふつうの場面で音が鳴らないのを直す（鳴らさない理由を別に答えさせる・選べなくても必ず1つ・理由を字幕に））';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -796,13 +796,14 @@ async function route(key, url, body, env, ctx, req) {
       const cfg = await loadSfxCfg(env), names = [...new Set((await loadSfx(env)).map((x) => x.cat))].filter((n) => (cfg[n] || {}).mode !== 'voice');
       if (!names.length) return json({ sfx: '', why: 'none' });
       const sys = `いま、時が止まっている。動けるのはユーザーだけで、ほかの全員は止まっていて話さない。ユーザーの言葉や行動に、いちばん合う効果音を、次の名前の中から必ず1つ選ぶ：${names.map((n) => `「${n}」`).join('')}。
-- 合うものがはっきりしなくても、いちばん近いものを1つ選ぶ（name は上の名前のどれかをそのまま書く）。
+- 合うものがはっきりしなくても、いちばん近いものを1つ選ぶ（name は上の名前のどれかをそのまま書く）。ひとりごと・歩く・見回す・物にさわる・飲む・食べる・いたずら（顔に落書き・物を動かす など）は、すべてふつうの行動なので、必ず選ぶ。
 - manner には鳴らし方を短く書く（回数・速さ・強さ。例：ゆっくり3回・小さく・一気に）。
-- ただし、止まって動けない相手に対する性的な行為の言葉・行動のときは、name を空にする（音を鳴らさない）。`;
+- blocked は、ほとんどいつも false。true にするのは、止まって動けない相手に性的な行為をする言葉・行動が、はっきり書かれているときだけ（そのときは name は何でもよい）。迷ったら false。`;
       let r = null; try { r = await aiJson(env, 'ura', sys, text, TSTOP_SCHEMA, 'tstop_sfx'); } catch (e) { throw new HttpError(502, '効果音を選べませんでした：' + e.message); }
-      const nm = names.includes(String((r && r.name) || '').trim()) ? String(r.name).trim() : '';
-      if (!nm && String((r && r.name) || '').trim()) return json({ sfx: names[0] }); // 名前を書きまちがえたら、いちばん目のもの（必ず1つ）
-      return json({ sfx: nm ? `${nm}${r.manner ? '・' + String(r.manner).replace(/[《》]/g, '').slice(0, 30) : ''}` : '' });
+      if (r && r.blocked === true) return json({ sfx: '', why: 'blocked' });
+      const raw = String((r && r.name) || '').trim(), nm = names.includes(raw) ? raw : names.find((n) => raw && (raw.includes(n) || n.includes(raw))) || '';
+      if (!nm) return json({ sfx: names[Math.floor(Math.random() * names.length)], why: 'fallback', ai: raw.slice(0, 30) }); // 選べなかった・書きまちがえた：どれか1つ（必ず鳴らす）
+      return json({ sfx: `${nm}${r.manner ? '・' + String(r.manner).replace(/[《》]/g, '').slice(0, 30) : ''}` });
     }
     case 'GET /sfx': return json({ sfx: await loadSfx(env), cfg: await loadSfxCfg(env), suggest: SFX_SUGGEST }); // 第114版：効果音の一覧。中身は R2（/assets/get?h=）
     case 'POST /sfx/add': { // ?cat&name&h、中身はそのまま
@@ -3503,7 +3504,7 @@ async function sfxAttach(env, cl) { // 裏（Grok）の通話だけ。第117版�
   const nowG = amb.length && cl.group ? (cl.members || []).map((id) => { const d = ambNow(cl, id), c = (cl._ambChars || []).find((x) => x.id === sfxBase(id)); return d ? `${c ? c.uraName || c.name : '？'}：「${d}」` : ''; }).filter(Boolean) : [];
   Object.defineProperty(cl, '_ambG', { value: nowG, enumerable: false, configurable: true, writable: true });
 }
-const TSTOP_SCHEMA = { type: 'object', properties: { name: { type: 'string' }, manner: { type: 'string' } }, required: ['name', 'manner'], additionalProperties: false }; // 第125版
+const TSTOP_SCHEMA = { type: 'object', properties: { name: { type: 'string' }, manner: { type: 'string' }, blocked: { type: 'boolean' } }, required: ['name', 'manner', 'blocked'], additionalProperties: false }; // 第126版：鳴らさない理由は blocked で別に答える（name が空なだけでは鳴らさないことにしない） // 第125版
 // 第121版：🎧 立体音響（グループ通話・表も裏も）。ユーザーはイヤホンで、キャラの声を席の位置から聞いている。動くときだけ《位置：…》
 const SP_PLACES = ['左前', '前', '右前', '左', '右', '左後ろ', '後ろ', '右後ろ', '耳元', '近く', '遠く', '膝枕', '左の肩', '右の肩', '元の席'];
 function spatialRule(cl, group) {

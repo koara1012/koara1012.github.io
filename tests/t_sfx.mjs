@@ -68,6 +68,16 @@ r = await call('POST', '/call/connect', { id: r.call.id });
 const id = r.call.id;
 await call('POST', '/call/say', { id, text: 'のど乾いた' });
 { await call('POST', '/call/say', { id, text: '', tsNote: 'なんだか肩が軽い気がして首をかしげる' }); ok(hang().sys.includes('⏱ たった今') && hang().sys.includes('肩が軽い'), 'tsNote rule (第127版)'); await call('POST', '/call/say', { id, text: 'どうしたの' }); ok(!hang().sys.includes('⏱ たった今'), 'tsNote only once'); }
+// 第128版：時止めでぶつ切り（heard）・用意した反応の作り直し（tsRedo）
+{ await call('POST', '/call/say', { id, text: 'ねえ話して' });
+  const lastN = hang(); // 返事は「言葉1。言葉2。…」
+  await call('POST', '/call/say', { id, text: '', tsNote: '首をかしげる', heard: 1 });
+  const all = hang().raw + hang().sys;
+  ok(all.includes('言葉1。……（ここで言葉が途切れた）') && hang().sys.includes('首をかしげる'), 'cut at heard (1:1)');
+  await call('POST', '/call/say', { id, text: '', tsNote: 'あくびをする', tsRedo: true });
+  const r2 = hang().raw; const cnt = (r2.match(/ここで言葉が途切れた/g) || []).length;
+  ok(cnt === 1 && hang().sys.includes('あくびをする'), 'redo removes prepared reply ' + cnt);
+}
 { const d3 = await call('POST', '/call/say', { id, spatial: true }); await call('POST', '/call/say', { id, text: '膝、いい？' }); ok(d3.spatial === true && hang().sys.includes('🎧 立ち位置') && hang().sys.includes('膝枕'), '1:1 spatial (第122版)'); await call('POST', '/call/say', { id, spatial: false }); }
 ok(!hang().sys.includes('効果音'), 'off by default');
 const n0 = ai.length;

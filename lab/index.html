@@ -1202,7 +1202,7 @@ body.ura #list.tlMode{background:#efe9f0}
 </section>
 
 <!-- 電話（第47版） -->
-<section id="callView" aria-label="電話"><div id="cvTsLbl" hidden>⏸ 時が止まっています（あなたが話したり、行動を書いたりすると、合う効果音が次の言葉まで鳴り続けます）</div><div id="cvTsNoteBox" hidden><div class="h">⏱ 時が動いたあと、キャラはどう反応する？（空でもOK・この通話だけ）</div><textarea id="cvTsNote" rows="2" placeholder="例：アカリはなんとなく肩が軽い気がして首をかしげる／ウラは机の上の物が動いている気がする"></textarea></div>
+<section id="callView" aria-label="電話"><div id="cvTsLbl" hidden>⏸ 時が止まっています（あなたが話したり、行動を書いたりすると、合う効果音が次の言葉まで鳴り続けます）</div><div id="cvTsNoteBox" hidden><div class="h">⏱ 時が動いたあと、キャラはどう反応する？（空でもOK・この通話だけ）</div><textarea id="cvTsNote" rows="2" placeholder="例：アカリはなんとなく肩が軽い気がして首をかしげる／ウラは机の上の物が動いている気がする"></textarea><div style="display:flex;gap:6px;align-items:center;margin-top:4px"><button id="cvTsPrep" style="width:auto;padding:6px 12px;border:none;border-radius:10px;background:#555;color:#fff;font-size:13px">⏱ 反応を用意する</button><span id="cvTsSt" style="font-size:12px;color:#333;flex:1"></span></div></div>
   <button id="cvSubToggle">字幕 ON</button>
   <button id="cvFxToggle">☎ 電話の音 OFF</button>
   <div class="cvName" id="cvName"></div>
@@ -1234,7 +1234,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第127版（2026-12-23 07:00:00 更新・⏸ 時止め中に「時が動いたあとの反応」を書ける（キャラが小さな変化に気づく））' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第128版（2026-12-23 07:20:00 更新・⏸ 時止め：反応を止めている間に用意し、時を動かすとぶつ切りにしてすぐ流す）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -3628,7 +3628,9 @@ function phoneIdb(op, key, val) {
 // --- 声（Irodori-TTS）
 function speakText(t) { return String(t || '').replace(/《[^》]*》/g, '').replace(/[（(][^）)]*[）)]/g, '').replace(/^[＊*]+/, '').trim(); }
 const vmCache = {};
+const TTSPRE = new Map(); // 第128版：先に作っておいた声（時止め中に用意した反応）
 async function ttsBuf(voice, text, opt) { // opt（第116版）：{ caption, seed }＝効果音を声で作るとき
+  if (!opt) { const k = voice + '\n' + text, pre = TTSPRE.get(k); if (pre) { TTSPRE.delete(k); const b = await pre; if (b) return b; } }
   const cfg = ttsCfg();
   if (!cfg.url) throw new Error('ノベル画面の「読み上げ」で声のサーバーを設定してください');
   const r = await fetch(cfg.url + '/v1/audio/speech', { method: 'POST', signal: AbortSignal.timeout(140000),
@@ -3651,7 +3653,9 @@ function setCharVol(id, v) {
   const P = RMB.p[id]; if (P && P.src) P.src.cg.gain.value = v; // しゃべり続ける子（第81版）
 }
 async function playBuf(buf, charId, again) {
-  if (actx && actx.state !== 'running' && !(await audEnsure('話す前'))) { if (!again) audMiss(buf, charId); } // 鳴らせないまま流れた言葉は、音が戻ったらもう一度
+  const tk = CALL.cur && CALL.cur.speakTok;
+  if (actx && actx.state !== 'running' && !(await audEnsure('話す前'))) { if (!again) audMiss(buf, charId); }
+  if (TS.prepTok && CALL.cur && CALL.cur.speakTok !== tk) return; // 第128版：時止めでぶつ切りにした言葉の続きは流さない // 鳴らせないまま流れた言葉は、音が戻ったらもう一度
   return new Promise((res) => {
     const c = ac(), g = vGain(); if (!c || !g) return res();
     const s = c.createBufferSource(); s.buffer = buf;
@@ -4333,6 +4337,7 @@ function tsOn() {
   const cur = CALL.cur; if (!cur || !cur.ura || TS.on || CALL.screenMode !== 'active') return;
   TS.on = true; tsTone(true);
   try { if (actx && actx.state === 'running') actx.suspend(); } catch (_) {}
+  TS.prep = null; $('cvTsSt').textContent = '';
   $('callView').classList.add('ts'); $('cvTsLbl').hidden = false; $('cvTsNoteBox').hidden = false; renderCamBtn();
   hfStop(); if (hfOn(cur)) hfSoon(900);
   if (!SFX.list) sfxLoad().catch(() => {});
@@ -4340,8 +4345,10 @@ function tsOn() {
 function tsOff(quiet) {
   if (!TS.on) return; TS.on = false; tsLoopStop();
   $('callView').classList.remove('ts'); $('cvTsLbl').hidden = true; $('cvTsNoteBox').hidden = true;
-  const note = $('cvTsNote').value.trim(); $('cvTsNote').value = ''; // 第127版：時が動いたあとの反応
-  if (note && !quiet && CALL.cur) tsReact(CALL.cur, note);
+  const note = $('cvTsNote').value.trim(); $('cvTsNote').value = ''; $('cvTsSt').textContent = ''; // 第127版：時が動いたあとの反応
+  let P = TS.prep; TS.prep = null;
+  if (!quiet && CALL.cur && note && (!P || P.note !== note)) { TS.prep = P; P = tsPrep(note); TS.prep = null; } // 書いたのに用意していない・書き直した：いま用意する（できるまで待つ）
+  if (!quiet && CALL.cur && P) { tsGo(CALL.cur, P); renderCamBtn(); return; }
   if (!quiet) tsTone(false);
   const cur = CALL.cur; if (cur && cur.speaking) hfStop();
   setTimeout(() => { try { if (actx && actx.state !== 'running') actx.resume(); } catch (_) {} }, quiet ? 0 : 450);
@@ -4362,15 +4369,46 @@ async function tsLoop(desc) {
     await sleep(150 + Math.random() * 650);
   }
 }
-async function tsReact(cur, note) { // 第127版：止まる前の言葉を言い終えてから、書いた反応（小さな変化への気づき）を返事にしてもらう。会話の記録には、キャラの反応だけが残る
+// 第128版：反応は止めている間に用意する（［⏱ 反応を用意する］）。サーバーに「言いかけはここまで」（heard）と反応を送って返事を考えてもらい、声も先に作っておく。
+// 時を動かすと、言いかけの言葉はその場でぶつ切り・残りの言葉は捨て、用意した反応をすぐ流す（できていなければ、できるまで少し待つ）。欄が空なら、今までどおり続きを話す。
+// 作り直し：もう一度押すと、前に用意した反応をサーバーの記録から消して（tsRedo／グループは heard:0）、考え直す。
+function tsPrep(noteArg) {
+  const cur = CALL.cur, note = String(noteArg != null ? noteArg : $('cvTsNote').value).trim(); if (!cur || (!TS.on && noteArg == null)) return null;
+  if (!note) { toast('先に、時が動いたあとの反応を書いてください'); return null; }
+  const redo = !!TS.prep, tok = (TS.prepTok = (TS.prepTok || 0) + 1);
+  const before = TS.prep; // 作り直すときは、前の用意が終わってから（記録を消す順番を守る）
+  $('cvTsSt').textContent = '⏱ 用意しています…';
+  const P = { note, tok, done: false, d: null };
+  P.p = (async () => {
+    if (before) { try { await before.p; } catch (_) {} }
+    let d;
+    if (cur.group) {
+      const heard = redo ? 0 : cur.batchDone ? null : cur.started;
+      d = await api('POST', '/gcall/say', { id: cur.id, text: '', heard, tsNote: note, auto: false, video: !!cur.video });
+      for (const x of d.lines || []) { const c = charById(x.id), t = speakText(x.text); if (c && c.voice && t) { const k = c.voice + '\n' + t; if (!TTSPRE.has(k)) TTSPRE.set(k, ttsBuf(c.voice, t).catch(() => null)); } }
+    } else {
+      d = await api('POST', '/call/say', { id: cur.id, text: '', tsNote: note, video: !!cur.video, ...(redo ? { tsRedo: true } : { heard: cur.speaking ? cur.heardN || 0 : null }) });
+      const v = (charById(cur.charId) || {}).voice;
+      for (const t0 of d.lines || []) { const t = speakText(t0); if (v && t) { const k = v + '\n' + t; if (!TTSPRE.has(k)) TTSPRE.set(k, ttsBuf(v, t).catch(() => null)); } }
+    }
+    await Promise.all([...TTSPRE.values()]);
+    P.d = d; P.done = true;
+    if (TS.prepTok === tok && TS.on) $('cvTsSt').textContent = '⏱ 用意できました（時を動かすと、すぐ流れます）';
+    return d;
+  })();
+  P.p.catch((e) => { if (TS.prepTok === tok) { $('cvTsSt').textContent = '用意できませんでした：' + e.message; TS.prep = null; } });
+  TS.prep = P; return P;
+}
+async function tsGo(cur, P) { // 時を動かした：言いかけをぶつ切りにして、用意した反応を流す
   cur.tsPending = true;
-  const t0 = Date.now(); await sleep(600);
-  while (CALL.cur === cur && !cur.ending && (cur.speaking || cur.busy || TS.on) && Date.now() - t0 < 90000) await sleep(300);
-  if (CALL.cur !== cur || cur.ending || TS.on) { cur.tsPending = false; return; }
-  try {
-    if (cur.group) { cur.tsPending = false; await gcAsk('', null, null, null, { tsNote: note }); }
-    else { cur.busy = true; setStat('…'); const d = await api('POST', '/call/say', { id: cur.id, text: '', tsNote: note, video: !!cur.video }); cur.tsPending = false; await callAfterSay(cur, d); }
-  } catch (e) { cur.busy = false; cur.tsPending = false; setStat('通話中'); toast(e.message); }
+  stopVoice(); if (cur.group) { gcTalking(''); cur.batchDone = true; cur.pending = null; } sfxAmbStop(0.1);
+  try { if (actx && actx.state !== 'running') actx.resume(); } catch (_) {}
+  if (!P.done) setStat('…');
+  let d; try { d = await P.p; } catch (e) { cur.tsPending = false; setStat('通話中'); toast(e.message); return; }
+  cur.tsPending = false;
+  if (CALL.cur !== cur || cur.ending || TS.on) return;
+  if (cur.group) { if (d.mode) applyMode(cur, d.mode); setStat('通話中'); gcPlay(d.lines || [], d.wait); }
+  else { cur.busy = false; await callAfterSay(cur, d); }
 }
 async function tsSay(text) {
   const cur = CALL.cur; text = String(text || '').trim(); if (!cur || !text) return;
@@ -4390,12 +4428,13 @@ async function speakLines(lines, faces) { // faces：言葉ごとの表情（ビ
   try { await speakLines0(cur, lines, faces); } finally { cur.speaking = false; sfxAmbStop(0.6); vTalk(''); hfSoon(700); } // 第120版：あなたの番では環境音を止める
 }
 async function speakLines0(cur, lines, faces) {
-  const tok = cur.speakTok = (cur.speakTok || 0) + 1;
+  const tok = cur.speakTok = (cur.speakTok || 0) + 1; cur.heardN = 0; // heardN（第128版）：言い始めた言葉の数
   const voice = (charById(cur.charId) || {}).voice;
   const jobs = lines.map((t) => { const s = speakText(t); return s ? ttsBuf(voice, s).catch((e) => { logDiag('電話の声: ' + e.message); return null; }) : Promise.resolve(null); });
   for (let i = 0; i < lines.length; i++) {
     if (!CALL.cur || CALL.cur.speakTok !== tok) return;
     if (faces && faces[i]) vFace(cur.charId, faces[i]);
+    cur.heardN = i + 1;
     subLine('them', lines[i]);
     setStat('通話中');
     const buf = await jobs[i];
@@ -5482,6 +5521,7 @@ function applyMode(cur, m) {
 }
 $('cvSpBtn').onclick = () => spSheet(); // 第121版
 $('cvTsBtn').onclick = () => { if (TS.on) tsOff(); else tsOn(); }; // 第125版
+$('cvTsPrep').onclick = () => { tsPrep(); }; // 第128版（作り直すときも、もう一度押す）
 $('cvSfxBtn').onclick = () => { const cur = CALL.cur; if (!(cur && cur.id)) return; cur.sfx = !cur.sfx; if (!cur.sfx) sfxAmbStop(0.8); renderCamBtn(); sfxSend(cur); subLine('scene', cur.sfx ? '🔈 効果音をオンにしました（キャラが場面に合うときだけ鳴らします）' : '🔈 効果音をオフにしました'); };
 $('cvIllBtn').onclick = async () => { // 第105版：挿絵モードのオン・オフ（返事は作らない）
   const cur = CALL.cur; if (!(cur && cur.answeredAt && !cur.ending && cur.ura)) return;

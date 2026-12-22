@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第127版（2026-12-23 07:00:00 更新・⏸ 時止め中に「時が動いたあとの反応」を書ける（キャラが小さな変化に気づく））';
+const VERSION = '第128版（2026-12-23 07:20:00 更新・⏸ 時止め：反応を止めている間に用意し、時を動かすとぶつ切りにしてすぐ流す）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -617,6 +617,8 @@ async function route(key, url, body, env, ctx, req) {
       callVideoIn(cl, body); // ビデオ通話（第83版）
       if (callIllustIn(cl, body)) { await putCall(env, cl); return json({ lines: [], mode: gamePublic(cl) }); } // 第105版：挿絵モード
       if (body.sfx !== undefined && !body.text && !body.photo && body.love === undefined && body.game === undefined) { cl.sfx = !!body.sfx || undefined; await putCall(env, cl); return json({ lines: [], sfx: !!cl.sfx }); } // 第114版：🔈 効果音のオン・オフ（返事は作らない）
+      if (body.tsRedo) while (cl.transcript.length && cl.transcript[cl.transcript.length - 1].tsr) cl.transcript.pop(); // 第128版：用意した反応を作り直す
+      if (body.heard != null) callCut(cl, body.heard); // 第128版：時止めでぶつ切りにした（聞いたところまで）
       if (body.tsNote) Object.defineProperty(cl, '_tsNote', { value: String(body.tsNote).slice(0, 600), enumerable: false, configurable: true }); // 第127版：⏸ 時止めのあとの反応（この返事だけ・保存しない）
       if (body.spatial !== undefined && !body.text && !body.photo && body.sfx === undefined) { cl.spatial = !!body.spatial || undefined; await putCall(env, cl); return json({ lines: [], spatial: !!cl.spatial }); } // 第121版：🎧 立体音響（返事は作らない）
       const sc = callModeIn(cl, body) || await callStudyGo(env, cl, body) || callSceneIn(cl, body); // ［📝状況］（第81版）・［🎲 遊ぶ］・勉強会（第91版）・教材の章（第103版）
@@ -639,7 +641,7 @@ async function route(key, url, body, env, ctx, req) {
         if (!now2) return { ended: true };
         if (ph) { photoDescIn(now2, r.photoDesc); if (!r.photoDesc) await log(env, `ビデオ通話の写真（${c.name}・${PHOTO_KB(ph)}KB）：AI が写真の中身を書きませんでした（暗い・ぼやけた写真かもしれません）`); }
         gameApply(now2, r.game); // 第99版：ゲームの答え・画面の情報
-        now2.transcript.push(...r.lines.map((t) => ({ who: 'char', text: t, at: Date.now(), ...(ph && ph.illust ? { illust: true } : {}) })));
+        now2.transcript.push(...r.lines.map((t) => ({ who: 'char', text: t, at: Date.now(), ...(ph && ph.illust ? { illust: true } : {}), ...(body.tsNote ? { tsr: 1 } : {}) }))); now2.lastN = r.lines.length; // lastN：最後の返事の言葉の数（第128版）・tsr：時止め中に用意した反応（作り直すときに消す・第128版）
         if (ph && ph.pid) now2.photoAns = { pid: ph.pid, lines: r.lines, ...(r.faces ? { faces: r.faces } : {}), ...(r.askPhoto ? { askPhoto: true } : {}) };
         now2.lastAt = Date.now();
         await putCall(env, now2);
@@ -965,7 +967,7 @@ async function route(key, url, body, env, ctx, req) {
       if (!cl.group) throw new HttpError(400, 'グループ通話ではありません');
       if (cl.status !== 'active') throw new HttpError(409, 'この通話はもう切れています');
       const g = await getCallGroup(env, cl.group);
-      gcallCut(cl, body.heard);
+      gcallCut(cl, body.heard, !!body.tsNote);
       callVideoIn(cl, body); // ビデオ通話（第83版・表だけ）
       if (callIllustIn(cl, body)) { await putCall(env, cl); return json({ lines: [], mode: gamePublic(cl) }); } // 第105版：挿絵モード
       if (body.sfx !== undefined && !body.text && !body.photo && body.love === undefined && body.game === undefined) { cl.sfx = !!body.sfx || undefined; await putCall(env, cl); return json({ lines: [], sfx: !!cl.sfx }); } // 第114版：🔈 効果音のオン・オフ（返事は作らない）
@@ -1030,7 +1032,7 @@ async function route(key, url, body, env, ctx, req) {
       const cl = await kvGet(env, 'call:' + String(body.id || ''), null);
       if (!cl || !cl.group) return json({ message: null });
       if (cl.status === 'dialing') { await delCall(env, cl.id); return json({ message: null }); }
-      gcallCut(cl, body.heard);
+      gcallCut(cl, body.heard, !!body.tsNote);
       const m = await keep(ctx, finishGroupCall(env, cl, { by: body.by === 'sleep' && cl.sleep ? 'sleep' : body.by === 'idle' ? 'idle' : 'me', est: body.est || null }));
       return json({ message: m });
     }
@@ -4209,7 +4211,15 @@ ${parts.join('\n\n')}
   return out;
 }
 // さえぎられた：直前の返事のうち、聞いていないセリフは「言わなかった」ことにして、最後に聞いたセリフに印を付ける
-function gcallCut(cl, heard) {
+function callCut(cl, heard) { // 第128版：1対1。最後の返事（終わりに続くキャラの言葉）のうち、言い始めたところまで残し、最後の言葉は途中で途切れたことにする
+  if (heard == null || !Number.isFinite(Number(heard))) return;
+  const tr = cl.transcript; let s = tr.length; while (s > 0 && tr.length - s < (cl.lastN || 99) && tr[s - 1].who === 'char' && !tr[s - 1].tsr && !tr[s - 1].cut) s--;
+  const run = tr.length - s, h = Math.max(0, Math.floor(Number(heard))); if (!run) return;
+  if (h >= run) { const m = tr[tr.length - 1]; if (m && !m.cut) { m.cut = true; m.text += '……（ここで言葉が途切れた）'; } return; }
+  tr.splice(s + h);
+  const m = tr[tr.length - 1]; if (h > 0 && m && m.who === 'char') { m.cut = true; m.text += '……（ここで言葉が途切れた）'; }
+}
+function gcallCut(cl, heard, ts) { // ts（第128版）：時止めでぶつ切り（ユーザーにさえぎられたのではない）
   if (heard == null || !Number.isFinite(Number(heard))) return;
   const b = cl.batch || 0;
   const idx = cl.transcript.map((m, i) => (m.b === b && m.who !== 'me' ? i : -1)).filter((i) => i >= 0);
@@ -4218,7 +4228,7 @@ function gcallCut(cl, heard) {
   const drop = new Set(idx.slice(h));
   cl.transcript = cl.transcript.filter((_, i) => !drop.has(i));
   const last = cl.transcript.length ? cl.transcript[cl.transcript.length - 1] : null;
-  if (last && last.who !== 'me') last.cut = true;
+  if (last && last.who !== 'me') last.cut = ts ? 'ts' : true;
   cl.batch = b + 0.5; // 同じ返事を二度切らない
 }
 function buildGroupCallSystem(g, ms, info, gmem, cl, now, cont) {
@@ -4324,7 +4334,7 @@ ${activityText(state, now, c.id)}${mem ? `\n### ${c.name}が覚えているユ�
   const turns = [];
   for (const m of cl.transcript.slice(-80)) {
     const role = m.who === 'me' ? 'user' : 'model';
-    const line = m.who === 'me' ? m.text + (m.photo && m.seen ? `（この写真を見たのは、そのとき通話にいた${m.seen.map(nameOf).join('・')}だけ。ほかの子は見ていない）` : '') : `${nameOf(m.who)}: ${m.text}${m.cut ? '（ここで、ユーザーにさえぎられた）' : ''}`;
+    const line = m.who === 'me' ? m.text + (m.photo && m.seen ? `（この写真を見たのは、そのとき通話にいた${m.seen.map(nameOf).join('・')}だけ。ほかの子は見ていない）` : '') : `${nameOf(m.who)}: ${m.text}${m.cut ? (m.cut === 'ts' ? '……（ここで言葉が途切れた）' : '（ここで、ユーザーにさえぎられた）') : ''}`;
     const t = turns[turns.length - 1];
     if (t && t.role === role) t.parts[0].text += '\n' + line; else turns.push({ role, parts: [{ text: line }] });
   }

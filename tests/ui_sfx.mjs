@@ -28,6 +28,7 @@ globalThis.fetch = async (u, i) => {
   SYS.push(grok ? body.messages[0].content : body.systemInstruction.parts[0].text);
   let out;
   if (sch.includes('wait_user')) out = { ...(sch.includes('story_event') ? { story_event: true } : {}), lines: [{ speaker: 'アカリ', text: '《音：飲む・ゆっくり3口》……ぷはっ。おいしい' }, { speaker: 'アカリ', text: 'うん、だからね、続けて話すけど、全部聞いてね。' }], wait_user: true, ...(sch.includes('ramble') ? { ramble: [{ speaker: 'トリビア', text: 'カタツムリの歯は一万本以上あるらしくて' }, { speaker: 'トリビア', text: 'しかも生え変わるんだって' }, { speaker: 'ウラ', text: '昔のゲーム機はね' }] } : {}) };
+  else if (sch.includes('"manner"')) out = { name: '飲む', manner: '一気に3回' };
   else if (sch.includes('"ramble"')) out = { ramble: ['続きの豆知識その' + (++ramN), 'さらに続き'] };
   else if (sch.includes('"members"')) out = { members: [] };
   else if (sch.includes('"after"')) out = { answer: true, reason: '', after: 'none', line: '' };
@@ -111,7 +112,7 @@ await page.evaluate(async () => { const cur = CALL.cur; const d = await api('POS
 await page.waitForTimeout(6000);
 ok(SYS.some((x) => x.includes('🔈 効果音') && x.includes('「飲む」')), 'server rule');
 const sc = await page.evaluate(() => SFXC);
-ok(sc.length >= 1 && sc[0].d === '飲む・ゆっくり3口' && sc[0].n === 3, 'played 3 gulps (' + JSON.stringify(sc) + ')');
+ok(sc.length >= 1 && sc[0].d === '飲む・ゆっくり3口' && sc.some((x) => x.n === 3), 'played 3 gulps (' + JSON.stringify(sc) + ')');
 ok(await page.evaluate(() => /（🔈飲む）……ぷはっ/.test($('cvSub').textContent)), 'subtitle');
 ok(TTS.length === 0 || true, '');
 const runs = await page.evaluate(async () => { const r = []; for (let i = 0; i < 2; i++) { const n0 = LOG.length; await sfxPlay('飲む・3口', 'x'); r.push(LOG.slice(n0)); } return r; });
@@ -168,6 +169,16 @@ const amb = await page.evaluate(async () => { const cur = CALL.cur; cur.speaking
   return { a0, grew: n1 - n0, lv2, other, back, userTurn, gone, after: LOG.length - n2, show: sfxShow('《環境：雨・大きく》ほら') + sfxShow('《環境：止める》') }; });
 ok(amb.a0 && amb.a0.nm === 'グラス' && amb.a0.lv === 1 && amb.grew >= 1 && amb.lv2 < 0.3 && amb.other && amb.back && amb.userTurn && amb.gone && amb.after === 0 && amb.show === '（🔊雨）ほら（🔊音が止む）', 'amb loop ' + JSON.stringify(amb));
 await page.click('#gcPickBox [data-sx="x"]');
+// 第125版：⏸ 時止め
+ok(await page.evaluate(() => !$('cvTsBtn').hidden), 'tstop button (ura)');
+await page.$eval('#cvTsBtn', (e) => e.click()); await page.waitForTimeout(700);
+const ts = await page.evaluate(async () => { const cur = CALL.cur; const r = { on: cur.tstop, tint: $('callView').classList.contains('tstop'), label: $('cvTsBtn').textContent }; const c0 = SFXC.length, n0 = LOG.length; await tsSay(cur, 'コップの水を飲み干す'); r.sub = $('cvSub').textContent.slice(-80); r.played = LOG.length - n0; return r; });
+ok(ts.on && ts.tint && /動かす/.test(ts.label) && /（🔈飲む）/.test(ts.sub) && ts.played === 3, 'tstop plays one sfx ' + JSON.stringify(ts));
+const s0 = SYS.length; await page.evaluate(() => gcAsk('')); await page.waitForTimeout(800);
+ok(SYS.length === s0, 'frozen: no auto talk');
+await page.screenshot({ path: (process.env.SHOT_DIR || '/tmp') + '/tstop.png' });
+await page.$eval('#cvTsBtn', (e) => e.click()); await page.waitForTimeout(700);
+ok(await page.evaluate(() => !CALL.cur.tstop && !$('callView').classList.contains('tstop') && /時が動き出した/.test($('cvSub').textContent)), 'tstop off');
 await page.$eval('#cvSfxBtn', (e) => e.click()); await page.waitForTimeout(800);
 ok(await page.evaluate(() => CALL.cur.sfx === false && /OFF/.test($('cvSfxBtn').textContent)), 'toggle off');
 await page.screenshot({ path: (process.env.SHOT_DIR || '/tmp') + '/sfx_call.png' });

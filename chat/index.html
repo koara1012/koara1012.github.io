@@ -439,7 +439,8 @@ body.ura #list.tlMode{background:#efe9f0}
 #gcPick{position:fixed;inset:0;z-index:47;display:none;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.45)}
 #gcPick.on{display:flex}
 #gcPick .box{width:100%;max-width:480px;background:var(--bg);border-radius:18px 18px 0 0;padding:16px 16px calc(env(safe-area-inset-bottom) + 14px);display:flex;flex-direction:column;gap:10px;max-height:88vh;max-height:88dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
-#gcPick .box>*{flex-shrink:0} /* 第118版：長い選ぶ画面（効果音など）を上までスクロールできるように */
+#gcPick .box>*{flex-shrink:0}
+#callView.tstop{filter:grayscale(.85) brightness(.9)} #callView.tstop #cvTsBtn{filter:none;background:#7a4fb5;color:#fff} /* 第125版：⏸ 時止め */ /* 第118版：長い選ぶ画面（効果音など）を上までスクロールできるように */
 #gcPick .t{font-weight:700;text-align:center;font-size:15px;margin-bottom:2px}
 #gcPick button{border:0;border-radius:12px;padding:14px;font-size:16px;font-weight:700;color:#fff}
 #gcPick small{display:block;font-size:12px;font-weight:400;opacity:.9;margin-top:3px}
@@ -1214,7 +1215,7 @@ body.ura #list.tlMode{background:#efe9f0}
   <div id="cvMode" hidden title="押すと、やめられます"></div>
   <div id="cvSub"></div>
   <div id="cvInput" hidden>
-    <div class="cvModes"><button id="cvModeText">⌨ 文字</button><button id="cvModeMic">🎤 声</button><button id="cvHfBtn">🎧 オート OFF</button><button id="cvSceneBtn">📝 状況</button><button id="cvGameBtn">🎲 遊ぶ</button><button id="cvLoveBtn">💕 甘い時間</button><button id="cvRmbBtn" hidden>🗣 しゃべり続ける</button><button id="cvAlbumBtn" hidden>🖼 写真</button><button id="cvIllBtn" hidden>🎨 挿絵 OFF</button><button id="cvSfxBtn" hidden>🔈 効果音 OFF</button><button id="cvSpBtn" hidden>🎧 立体 OFF</button><input type="file" id="cvAlbumIn" accept="image/*" hidden><button id="cvCamBtn" hidden>📹 カメラ OFF</button><button id="cvAuto" hidden>💬 勝手に話す</button><button id="cvDirBtn" hidden>🎬 指示</button></div>
+    <div class="cvModes"><button id="cvModeText">⌨ 文字</button><button id="cvModeMic">🎤 声</button><button id="cvHfBtn">🎧 オート OFF</button><button id="cvSceneBtn">📝 状況</button><button id="cvGameBtn">🎲 遊ぶ</button><button id="cvLoveBtn">💕 甘い時間</button><button id="cvRmbBtn" hidden>🗣 しゃべり続ける</button><button id="cvAlbumBtn" hidden>🖼 写真</button><button id="cvIllBtn" hidden>🎨 挿絵 OFF</button><button id="cvSfxBtn" hidden>🔈 効果音 OFF</button><button id="cvSpBtn" hidden>🎧 立体 OFF</button><button id="cvTsBtn" hidden>⏸ 時止め</button><input type="file" id="cvAlbumIn" accept="image/*" hidden><button id="cvCamBtn" hidden>📹 カメラ OFF</button><button id="cvAuto" hidden>💬 勝手に話す</button><button id="cvDirBtn" hidden>🎬 指示</button></div>
     <div id="cvSceneRow" hidden><textarea id="cvSceneText" maxlength="400" placeholder="今の状況（例：急に雨が降ってきた／二人とも布団の中）。通話が終わるまでずっと効きます"></textarea><div class="cvSceneBtns"><button id="cvSceneX">閉じる</button><button id="cvSceneClear">消す</button><button id="cvSceneSend">決める</button></div></div>
     <div id="cvTextRow"><input type="text" id="cvText" placeholder="話しかける" autocomplete="off"><button id="cvSend">送る</button></div>
     <div id="cvMicRow" hidden><button id="cvMic">🎤 話す</button><button id="cvMicX" class="off">✕ やめる</button><div id="cvHeard"></div></div>
@@ -1231,7 +1232,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第124版（2026-12-20 03:30:00 更新・通話の遊びに8つ追加（もしもトーク・数字当て・3つの単語で物語・人生の分岐点・小さな幸せ・反対言葉・人生の年表・博物館の音声ガイド））' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第125版（2026-12-23 05:50:00 更新・⏸ 時止めモード（裏の通話・あなた以外の全員が止まり、言葉や行動に合う効果音が1つ鳴る））' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -4039,10 +4040,10 @@ function sfxParse(desc) {
   return { cat, cnt: Math.max(0, Math.min(12, cnt || 0)), speed, loud };
 }
 const SFX_DEF = { 飲む: [2, 3], 食べる: [3, 5], 足音: [4, 6], 食器: [1, 2] };
-async function sfxPlay(desc, charId) {
+async function sfxPlay(desc, charId, opt) { // opt.force（第125版・時止め）：効果音オフでも鳴らす
   { const w = ((SFX.cfg || {})[sfxParse(desc).cat] || {}).who; if (w && w.length && charId && !w.includes(baseId(charId))) return; } // 第117版：その子だけの音
   const p = sfxParse(desc), mode = sfxMode(p.cat), items = mode === 'voice' ? [] : (SFX.list || []).filter((x) => x.cat === p.cat);
-  const voiced = sfxVoiced(p.cat) && !!charId; if ((!items.length && !voiced) || !CALL.cur || !CALL.cur.sfx) return;
+  const voiced = sfxVoiced(p.cat) && !!charId; if ((!items.length && !voiced) || !CALL.cur || !(CALL.cur.sfx || (opt && opt.force))) return;
   const c = ac(), out = vGain(); if (!c || !out) return;
   const bufs = []; for (const it of items) { try { bufs.push({ b: await sfxBuf(it.h), h: it.h }); } catch (e) { logDiag('効果音: ' + e.message); } }
   if (!CALL.cur) return;
@@ -4412,8 +4413,10 @@ function beginActive(call, lines, hangup) {
 }
 async function sayInCall(text) {
   if (CALL.cur && CALL.cur.group) return sayInGroupCall(text);
-  const cur = CALL.cur; if (!cur || !cur.answeredAt || cur.busy) return;
+  const cur = CALL.cur; if (!cur || !cur.answeredAt) return;
   text = String(text || '').trim(); if (!text) return;
+  if (cur.tstop) return tsSay(cur, text); // 第125版：時が止まっている
+  if (cur.busy) return;
   sleepUser(cur); hfStop();
   stopVoice(); // 話している途中なら止めて、あなたの言葉を優先
   subLine('me', text); cur.busy = true; setStat('…');
@@ -4437,6 +4440,7 @@ async function callAfterSay(cur, d) { // 話した・状況を書いたあとの
 }
 async function endCall(by) {
   sfxAmbStop(1); // 第118版：ずっと流れる音を止める
+  $('callView').classList.remove('tstop'); // 第125版
   if (CALL.cur && CALL.cur.group) return endGroupCall(by);
   const cur = CALL.cur; if (!cur || cur.ending) return;
   cur.ending = true;
@@ -5188,6 +5192,7 @@ function renderCamBtn() {
     const has = !!(SFX.list && (SFX.list.length || Object.keys(SFX.cfg || {}).some(sfxVoiced)));
     const ura = !!(cur && cur.ura); // 第115版：効果音は裏（Grok）の通話だけ
     if (act && has && ura && cur.id && cur.sfx === undefined) { cur.sfx = !!store.get('sfx.on', false); if (cur.sfx) sfxSend(cur); }
+    $('cvTsBtn').hidden = !(act && cur.ura); $('cvTsBtn').textContent = cur && cur.tstop ? '▶ 時を動かす' : '⏸ 時止め'; // 第125版
     { const gc = act; $('cvSpBtn').hidden = !gc; $('cvSpBtn').textContent = spOn() ? '🎧 立体 ON' : '🎧 立体 OFF'; $('cvSpBtn').classList.toggle('on', spOn()); if (gc && cur.id && cur.spSent === undefined) { cur.spSent = spOn(); if (spOn()) spSend(cur); } } // 第121版
     $('cvSfxBtn').hidden = !(act && has && ura); $('cvSfxBtn').textContent = cur && cur.sfx ? '🔈 効果音 ON' : '🔈 効果音 OFF'; $('cvSfxBtn').classList.toggle('on', !!(cur && cur.sfx));
     if (act && has && ura && cur.sfx) { sfxWarm(); sfxVoiceWarm(cur); } }
@@ -5403,6 +5408,37 @@ function applyMode(cur, m) {
   renderCvMode();
 }
 $('cvSpBtn').onclick = () => spSheet(); // 第121版
+// ================================================================ 第125版：⏸ 時止め（裏の通話・1対1もグループも）
+// あなた以外の全員が止まる（誰も話さない・ずっと流れる音も止む）。止まっている間のあなたの言葉や行動には、入れておいた録音の効果音から、いちばん合うものが必ず1つ鳴る（AIが選ぶ）。
+// 止まっている間のことは会話の記録に残さない（動き出したキャラは気づかない）。
+$('cvTsBtn').onclick = async () => {
+  const cur = CALL.cur; if (!cur || !cur.id || !cur.ura) return;
+  const on = !cur.tstop;
+  try { await api('POST', cur.group ? '/gcall/say' : '/call/say', { id: cur.id, tstop: on }); } catch (e) { toast(e.message); return; }
+  cur.tstop = on; $('callView').classList.toggle('tstop', on); renderCamBtn();
+  const c = ac();
+  if (on) {
+    stopVoice(); if (cur.group) gcTalking(''); clearTimeout(cur.contTimer); sfxAmbStop(0.3);
+    if (c) { const t = c.currentTime + 0.02; softTone(880, t, 0.5, 0.12); softTone(440, t + 0.12, 0.9, 0.1); }
+    subLine('scene', '⏸ 時が止まった……（あなた以外の全員が止まっています。話したり、したいことを書いたりすると、合う効果音が鳴ります）');
+    if (!SFX.list) await sfxLoad().catch(() => {}); if (!(SFX.list || []).length) toast('効果音が入っていないので、音は鳴りません（設定の［🔈 効果音を入れる・見る］）', 4000);
+    else sfxWarm();
+  } else {
+    if (c) { const t = c.currentTime + 0.02; softTone(440, t, 0.5, 0.1); softTone(880, t + 0.12, 0.9, 0.12); }
+    subLine('scene', '▶ 時が動き出した');
+    if (cur.group && gcAuto()) gcNext(1500); else hfSoon(600);
+  }
+};
+async function tsSay(cur, text) {
+  subLine('me', text); hfStop();
+  try {
+    const d = await api('POST', '/tstop/sfx', { id: cur.id, text });
+    if (!d.sfx) { subLine('scene', d.why === 'none' ? '（🔇 効果音が入っていません）' : '（🔇）'); return; }
+    subLine('scene', `（🔈${d.sfx.split('・')[0]}）`);
+    await sfxPlay(d.sfx, null, { force: true });
+  } catch (e) { toast(e.message); }
+  finally { hfSoon(500); }
+}
 $('cvSfxBtn').onclick = () => { const cur = CALL.cur; if (!(cur && cur.id)) return; cur.sfx = !cur.sfx; if (!cur.sfx) sfxAmbStop(0.8); renderCamBtn(); sfxSend(cur); subLine('scene', cur.sfx ? '🔈 効果音をオンにしました（キャラが場面に合うときだけ鳴らします）' : '🔈 効果音をオフにしました'); };
 $('cvIllBtn').onclick = async () => { // 第105版：挿絵モードのオン・オフ（返事は作らない）
   const cur = CALL.cur; if (!(cur && cur.answeredAt && !cur.ending && cur.ura)) return;
@@ -5902,7 +5938,8 @@ function groupResume() { // 🎤をやめた（何も言わなかった）：待
   if (cur.pending) { const p = cur.pending; cur.pending = null; gcPlay(p.lines, p.wait); }
   else if (!cur.busy && gcAuto()) gcNext(1500); // ［勝手に話す］オン：続きを頼む（途中で止めていたら、聞いたところまで）
 }
-async function gcAsk(text, scene, photo, pid, mode) { // mode：［🎲 遊ぶ］・勉強会の切り替え（第91版）{ game } / { study } // scene：［📝状況］を書いた（第81版。'' は消した）・photo：写真を見せた（第83版）
+async function gcAsk(text, scene, photo, pid, mode) {
+  if (CALL.cur && CALL.cur.tstop && !mode) return; // 第125版：時が止まっている間は、誰も話さない // mode：［🎲 遊ぶ］・勉強会の切り替え（第91版）{ game } / { study } // scene：［📝状況］を書いた（第81版。'' は消した）・photo：写真を見せた（第83版）
   const cur = CALL.cur; if (!cur || cur.ending) return;
   clearTimeout(cur.contTimer);
   const heard = cur.pending ? 0 : cur.batchDone ? null : cur.started; // さえぎったら、聞いたところまで
@@ -5931,12 +5968,14 @@ function sayInGroupCall(text) {
   text = String(text || '').trim(); if (!text) return;
   sleepUser(cur); hfStop();
   stopVoice(); gcTalking(''); // 話している途中なら止めて、あなたの言葉を優先
+  if (cur.tstop) return tsSay(cur, text); // 第125版：時が止まっている
   gcSub('me', text);
   if (cur.busy) { cur.queued.push(text); return; }
   gcAsk(text);
 }
 async function endGroupCall(by) {
   sfxAmbStop(1); // 第118版：ずっと流れる音を止める
+  $('callView').classList.remove('tstop'); // 第125版
   const cur = CALL.cur; if (!cur || cur.ending) return;
   cur.ending = true; clearTimeout(cur.contTimer);
   const now = Date.now();

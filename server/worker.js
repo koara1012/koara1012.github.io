@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第124版（2026-12-20 03:30:00 更新・通話の遊びに8つ追加（もしもトーク・数字当て・3つの単語で物語・人生の分岐点・小さな幸せ・反対言葉・人生の年表・博物館の音声ガイド））';
+const VERSION = '第125版（2026-12-23 05:50:00 更新・⏸ 時止めモード（裏の通話・あなた以外の全員が止まり、言葉や行動に合う効果音が1つ鳴る））';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -616,6 +616,8 @@ async function route(key, url, body, env, ctx, req) {
       if (cl.status !== 'active') throw new HttpError(409, 'この電話はもう切れています');
       callVideoIn(cl, body); // ビデオ通話（第83版）
       if (callIllustIn(cl, body)) { await putCall(env, cl); return json({ lines: [], mode: gamePublic(cl) }); } // 第105版：挿絵モード
+      if (body.tstop !== undefined && !body.text) { if (!cl.ura) throw new HttpError(400, '時止めは裏の通話だけです'); cl.tstop = !!body.tstop || undefined; await putCall(env, cl); return json({ lines: [], tstop: !!cl.tstop }); } // 第125版：⏸ 時止め（返事は作らない）
+      if (cl.tstop) return json({ lines: [], tstopped: true, ...(false ? { paused: true } : {}) }); // 時が止まっている間は、誰も話さない（勝手に話す・黙っているときの声かけも）
       if (body.sfx !== undefined && !body.text && !body.photo && body.love === undefined && body.game === undefined) { cl.sfx = !!body.sfx || undefined; await putCall(env, cl); return json({ lines: [], sfx: !!cl.sfx }); } // 第114版：🔈 効果音のオン・オフ（返事は作らない）
       if (body.spatial !== undefined && !body.text && !body.photo && body.sfx === undefined) { cl.spatial = !!body.spatial || undefined; await putCall(env, cl); return json({ lines: [], spatial: !!cl.spatial }); } // 第121版：🎧 立体音響（返事は作らない）
       const sc = callModeIn(cl, body) || await callStudyGo(env, cl, body) || callSceneIn(cl, body); // ［📝状況］（第81版）・［🎲 遊ぶ］・勉強会（第91版）・教材の章（第103版）
@@ -788,6 +790,20 @@ async function route(key, url, body, env, ctx, req) {
       await kvSet(env, 'gmem:' + g.id, list);
       return json({ memory: list });
     }
+    case 'POST /tstop/sfx': { // 第125版：⏸ 時止め中のあなたの言葉・行動に、いちばん合う録音の効果音を1つ選ぶ（キャラは話さない・会話の記録にも残さない）
+      const cl = await getCall(env, String(body.id || '')); if (!cl || !cl.ura || !cl.tstop) throw new HttpError(400, '時が止まっていません');
+      const text = String(body.text || '').trim().slice(0, 500); if (!text) throw new HttpError(400, '言葉が空です');
+      const cfg = await loadSfxCfg(env), names = [...new Set((await loadSfx(env)).map((x) => x.cat))].filter((n) => (cfg[n] || {}).mode !== 'voice');
+      if (!names.length) return json({ sfx: '', why: 'none' });
+      const sys = `いま、時が止まっている。動けるのはユーザーだけで、ほかの全員は止まっていて話さない。ユーザーの言葉や行動に、いちばん合う効果音を、次の名前の中から必ず1つ選ぶ：${names.map((n) => `「${n}」`).join('')}。
+- 合うものがはっきりしなくても、いちばん近いものを1つ選ぶ（name は上の名前のどれかをそのまま書く）。
+- manner には鳴らし方を短く書く（回数・速さ・強さ。例：ゆっくり3回・小さく・一気に）。
+- ただし、止まって動けない相手に対する性的な行為の言葉・行動のときは、name を空にする（音を鳴らさない）。`;
+      let r = null; try { r = await aiJson(env, 'ura', sys, text, TSTOP_SCHEMA, 'tstop_sfx'); } catch (e) { throw new HttpError(502, '効果音を選べませんでした：' + e.message); }
+      const nm = names.includes(String((r && r.name) || '').trim()) ? String(r.name).trim() : '';
+      if (!nm && String((r && r.name) || '').trim()) return json({ sfx: names[0] }); // 名前を書きまちがえたら、いちばん目のもの（必ず1つ）
+      return json({ sfx: nm ? `${nm}${r.manner ? '・' + String(r.manner).replace(/[《》]/g, '').slice(0, 30) : ''}` : '' });
+    }
     case 'GET /sfx': return json({ sfx: await loadSfx(env), cfg: await loadSfxCfg(env), suggest: SFX_SUGGEST }); // 第114版：効果音の一覧。中身は R2（/assets/get?h=）
     case 'POST /sfx/add': { // ?cat&name&h、中身はそのまま
       needR2(env);
@@ -957,6 +973,8 @@ async function route(key, url, body, env, ctx, req) {
       gcallCut(cl, body.heard);
       callVideoIn(cl, body); // ビデオ通話（第83版・表だけ）
       if (callIllustIn(cl, body)) { await putCall(env, cl); return json({ lines: [], mode: gamePublic(cl) }); } // 第105版：挿絵モード
+      if (body.tstop !== undefined && !body.text) { if (!cl.ura) throw new HttpError(400, '時止めは裏の通話だけです'); cl.tstop = !!body.tstop || undefined; await putCall(env, cl); return json({ lines: [], tstop: !!cl.tstop }); } // 第125版：⏸ 時止め（返事は作らない）
+      if (cl.tstop) return json({ lines: [], tstopped: true, ...(true ? { paused: true } : {}) }); // 時が止まっている間は、誰も話さない（勝手に話す・黙っているときの声かけも）
       if (body.sfx !== undefined && !body.text && !body.photo && body.love === undefined && body.game === undefined) { cl.sfx = !!body.sfx || undefined; await putCall(env, cl); return json({ lines: [], sfx: !!cl.sfx }); } // 第114版：🔈 効果音のオン・オフ（返事は作らない）
       if (body.spatial !== undefined && !body.text && !body.photo && body.sfx === undefined) { cl.spatial = !!body.spatial || undefined; await putCall(env, cl); return json({ lines: [], spatial: !!cl.spatial }); } // 第121版：🎧 立体音響（返事は作らない）
       if (directsIn(cl, body)) { await putCall(env, cl); return json({ lines: [], directs: cl.directs || null }); } // 第110版：🎬 指示（返事は作らない）
@@ -3485,6 +3503,7 @@ async function sfxAttach(env, cl) { // 裏（Grok）の通話だけ。第117版�
   const nowG = amb.length && cl.group ? (cl.members || []).map((id) => { const d = ambNow(cl, id), c = (cl._ambChars || []).find((x) => x.id === sfxBase(id)); return d ? `${c ? c.uraName || c.name : '？'}：「${d}」` : ''; }).filter(Boolean) : [];
   Object.defineProperty(cl, '_ambG', { value: nowG, enumerable: false, configurable: true, writable: true });
 }
+const TSTOP_SCHEMA = { type: 'object', properties: { name: { type: 'string' }, manner: { type: 'string' } }, required: ['name', 'manner'], additionalProperties: false }; // 第125版
 // 第121版：🎧 立体音響（グループ通話・表も裏も）。ユーザーはイヤホンで、キャラの声を席の位置から聞いている。動くときだけ《位置：…》
 const SP_PLACES = ['左前', '前', '右前', '左', '右', '左後ろ', '後ろ', '右後ろ', '耳元', '近く', '遠く', '膝枕', '左の肩', '右の肩', '元の席'];
 function spatialRule(cl, group) {

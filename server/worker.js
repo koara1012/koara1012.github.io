@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第128版（2026-12-23 07:20:00 更新・⏸ 時止め：反応を止めている間に用意し、時を動かすとぶつ切りにしてすぐ流す）';
+const VERSION = '第129版（2026-12-23 07:40:00 更新・⏸ 時止め中の通話画面を上下にスクロールできるように）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備

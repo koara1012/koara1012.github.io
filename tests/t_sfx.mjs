@@ -136,6 +136,8 @@ l = await call('POST', '/sfx/rename', { from: 'ドア', to: '扉' });
 ok(l.cfg['扉'] && l.cfg['扉'].mode === 'mix' && !l.cfg['ドア'], 'rename moves cfg');
 cf = await call('POST', '/sfx/cfg', { name: 'すする', mode: '' });
 ok(!cf.cfg['すする'], 'cfg removed');
+// 第125版：時止めの効果音選び
+{ const n0 = ai.length; const pk = await call('POST', '/sfx/pick', { text: 'ドアをそっと開ける' }); ok(typeof pk.name === 'string' && pk.name.length > 0 && (await call('GET', '/sfx')).sfx.some((y) => y.cat === pk.name), 'pick returns a recorded name ' + JSON.stringify(pk)); ok(ai.length === n0 + 1 && ai[ai.length - 1].grok !== false, 'pick asked AI once'); }
 await call('DELETE', '/sfx?id=' + x.d.item.id);
 l = await call('GET', '/sfx');
 ok(l.sfx.length === 2 && !l.sfx.some((y) => y.cat === '飲む') && l.cfg['扉'], 'delete');

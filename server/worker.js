@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第124版（2026-12-20 03:30:00 更新・通話の遊びに8つ追加（もしもトーク・数字当て・3つの単語で物語・人生の分岐点・小さな幸せ・反対言葉・人生の年表・博物館の音声ガイド））';
+const VERSION = '第125版（2026-12-23 06:30:00 更新・⏸ 時止め（裏の通話：止まっている間は、あなたの言葉や行動に合う効果音だけが鳴る））';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -805,6 +805,16 @@ async function route(key, url, body, env, ctx, req) {
       return json({ item: it });
     }
     case 'POST /sfx/rename': { const from = String(body.from || ''), to = sfxName(body.to); if (!to) throw new HttpError(400, '新しい名前を入れてください'); const l = await loadSfx(env); for (const x of l) if (x.cat === from) x.cat = to; await kvSet(env, 'sfx', l); const cfg = await loadSfxCfg(env); if (cfg[from]) { cfg[to] = cfg[from]; delete cfg[from]; await kvSet(env, 'sfxcfg', cfg); } return json({ sfx: l, cfg }); } // 第115版：名前を変える
+    case 'POST /sfx/pick': { // 第125版：⏸ 時止め中、ユーザーの言葉・行動に合う録音の効果音を Grok が1つ選ぶ（何も記録しない）
+      const names = [...new Set((await loadSfx(env)).map((x) => x.cat))].filter(Boolean);
+      const text = String(body.text || '').slice(0, 400);
+      if (!names.length || !text) return json({ name: '', how: '' });
+      let r = null;
+      try { r = await aiJson(env, 'ura', `あなたは効果音係です。時間が止まった世界で、ユーザーだけが動いています。ユーザーの言葉や行動に、いちばん合う効果音を、次の名前の中から必ず1つ選びます：${names.map((n) => `「${n}」`).join('')}。ぴったりのものがなくても、いちばん近いものを選ぶ（空にしない）。how には、鳴らし方（回数・速さ・強さ。例：「ゆっくり2回」「小さく」）を短く書く（なければ空）。`, `ユーザー：${text}`, { type: 'object', properties: { name: { type: 'string' }, how: { type: 'string' } }, required: ['name', 'how'], additionalProperties: false }, 'sfx_pick'); } catch (e) { r = null; }
+      let name = String((r && r.name) || '').replace(/[「」]/g, '').trim();
+      if (!names.includes(name)) name = names.find((n) => name && (name.includes(n) || n.includes(name))) || names.find((n) => text.includes(n)) || names[Math.floor(Math.random() * names.length)];
+      return json({ name, how: String((r && r.how) || '').replace(/[《》]/g, '').slice(0, 30) });
+    }
     case 'POST /sfx/cfg': { // 第116版：名前ごとの作り方（録音・声・まぜる）。mode が空なら設定を消す
       const name = sfxName(body.name); if (!name) throw new HttpError(400, '音の名前を入れてください');
       const cfg = await loadSfxCfg(env), mode = ['rec', 'voice', 'mix', 'amb'].includes(body.mode) ? body.mode : '';

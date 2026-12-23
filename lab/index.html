@@ -1236,7 +1236,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第132版（2026-12-23 16:30:00 更新・⏸ 時止めを立ち絵の画面（ノベル）にも：裏トークの部屋と Grok の部屋）' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第133版（2026-12-23 16:50:00 更新・⏸ 時止めのあと：最初は必ず書いた反応だけ、疑問に思うのはその次から）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

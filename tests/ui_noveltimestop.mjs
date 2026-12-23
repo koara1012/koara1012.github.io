@@ -112,7 +112,7 @@ await page.waitForFunction(() => /用意できました/.test($('#tsSt').textCon
 let ms = await msgsOf(); ms = ms.slice(ms.findIndex((m) => m.text === 'ねえ、話して'));
 const cutLine = ms.find((m) => m.text.endsWith('……') && m.text.startsWith('ねえ、今日は'));
 ok(cutLine && !ms.some((m) => m.text === 'それでね、続きなんだけど') && ms.some((m) => m.text === '……あれ？なんだか肩が軽い'), 'cut on server + reaction stored ' + JSON.stringify(ms.map((m) => m.text).slice(-4)));
-ok(REP.at(-1).includes('⏱ たった今') && REP.at(-1).includes('肩が軽い') && REP.at(-1).includes('はっきり疑問'), 'reaction rule sent');
+ok(REP.at(-1).includes('⏱ たった今') && REP.at(-1).includes('肩が軽い') && REP.at(-1).includes('この返事は、この反応だけ'), 'reaction rule sent');
 { const sf = await page.evaluate(() => [TS.on, actx ? actx.state : 'none', state, textEl.textContent]); ok(sf[0] && sf[1] !== 'running' && sf[2] === 'typing', 'still frozen while preparing ' + JSON.stringify(sf)); }
 // 作り直し
 await page.fill('#tsNote', 'アカリはあくびをする'); await page.click('#tsPrepB');
@@ -125,6 +125,11 @@ await page.evaluate(() => { S.speed = 40; });
 ok(!r.on && !r.gray && /ふぁ/.test(r.text) && r.notes.length === 1 && r.ask && !r.lg && r.st === 'running', 'resumed with prepared reaction ' + JSON.stringify(r));
 const hist = await page.evaluate(() => HIST.slice(-3).map((h) => h.role === 'chars' ? h.lines.map((l) => l.text).join('|') : h.text));
 ok(hist.some((x) => /^ねえ、今日は.*……$/.test(x)) && !hist.some((x) => x.includes('それでね')), 'local mirror cut ' + JSON.stringify(hist));
+// 第34回：反応の次の返事で疑問に思う
+ok(await page.evaluate(() => ROOM.tsJust === 'アカリはあくびをする'), 'tsJust set');
+await page.waitForFunction(() => state === 'idle', null, { timeout: 25000 }).catch(() => {});
+await page.evaluate(() => send('いまのは？')); await page.waitForTimeout(2500);
+ok(REP.at(-1).includes('ついさっきのこと') && REP.at(-1).includes('この返事で') && await page.evaluate(() => !ROOM.tsJust), 'next turn wonders, then cleared');
 // 蒸し返す
 await page.click('#mTsAsk'); await page.waitForTimeout(300);
 ok(await page.evaluate(() => ROOM.tsAsk === true && /ON/.test($('#mTsAsk').textContent)), 'revisit on');

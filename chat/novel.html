@@ -381,13 +381,16 @@ body.rotmode #rotwrap{transform:var(--RT)}
 <script>
 'use strict';
 /* ====== 版 ====== */
-const VERSION = { no: 33, at: '2026-12-23 16:30:00' };
+const VERSION = { no: 34, at: '2026-12-23 16:50:00' };
 const VERSION_TEXT = `${/\/lab\//.test(location.pathname) ? '試作・' : ''}統合 第${VERSION.no}回（${VERSION.at} 更新・akari.html 第6回がもと）`;
 
 /* ====== 改善ログ（他のAIへの引き継ぎ用）======
    改善のたびに「## 第〜回」を先頭側へ追記し、概要も最新に保つ */
 const DEV_LOG = `# 朱里ノベル 統合の試作（lab/novel.html） 改善ログ
 ※ 本番 akari.html 第6回をもとにした試作。保存先は本番と分けている（localStorage lab.settings / lab.logs、IndexedDB akariLab）。
+## 統合 第34回（2026-12-23 16:50:00・LINE風 第133版）
+- ユーザーの指示：時が動いたら、最初は必ず時止め中に書いた反応だけ（疑問を口にしたり問いただしたりはしない）。疑問に思うのは、その次の返事から。
+- 反応の指示（tsSys・サーバーの tsMsgs）から「はっきり疑問に思う」を外し「この返事は、この反応だけ」に。反応を流したら room.tsJust（書いた反応）を覚え、次の返事で「ついさっき、こう反応した。この返事で、はっきり疑問に思う・問いただしてよい」（裏は /reply {tsJust}）。返事が来たら room.tsJust を空に。蒸し返す（ボタン）はそのまま。
 ## 統合 第33回（2026-12-23 16:30:00・LINE風 第132版）
 - ユーザーの依頼：LINE風アプリの通話の「⏸ 時止め」（第125〜131版）を、立ち絵の画面にも同じ内容・演出・効果音・内部設定で。使えるのは裏トークの部屋と Grok を使う部屋（ユーザーの指示）。
 - 右上の［⏸ 時止め］：「キーン」・画面（背景・立ち絵・文字の窓）が灰色・声と文字送りとBGMがその瞬間で止まる（音の場 actx を suspend・文字送りは TS.on のあいだ待つ・タップ／オート／ずっと話すも進まない）。
@@ -1422,7 +1425,7 @@ async function send(text, opt = {}){
     if (looksRefused(lines)) throw refusedErr();
     if (!lines.length) throw new Error('返事に台詞が入っていませんでした');
     HIST.push({ role:'chars', lines, t:Date.now() }); await saveHist();
-    const l = lines[lines.length-1]; room.last = { who:l.who, text:l.text }; room.updated = Date.now(); await saveRooms();
+    room.tsJust = ''; const l = lines[lines.length-1]; room.last = { who:l.who, text:l.text }; room.updated = Date.now(); await saveRooms();
     clearInterval(thinkTimer); await showLines(lines);
   }catch(e){
     if (isRefused(e)){ showRefused(room, e); return; }   // AIが断った：黙らず、はっきり知らせる
@@ -1529,7 +1532,7 @@ async function sendUra(text, cont){
   try{
     const out = text || (cont ? null : room._pending);
     if (out){ room._pending = out; await srv('POST', '/send', { charId:room.target, text:out }); room._pending = null; }
-    const r = await srv('POST', '/reply', { charId:room.target, ...(cont && !out ? { cont:true } : {}), ...(room.study ? { study:room.study } : {}), ...(room.tsAsk && room.tsNotes && room.tsNotes.length ? { tsAsk:room.tsNotes } : {}) });   // 第33回：⏱ 蒸し返す   // ずっと話す：サーバー（第44版）に「続けて」と頼む（メッセージは増やさない）
+    const r = await srv('POST', '/reply', { charId:room.target, ...(cont && !out ? { cont:true } : {}), ...(room.study ? { study:room.study } : {}), ...(room.tsAsk && room.tsNotes && room.tsNotes.length ? { tsAsk:room.tsNotes } : {}), ...(room.tsJust ? { tsJust:room.tsJust } : {}) });   // 第33回：⏱ 蒸し返す・第34回：反応の次の返事で疑問に思う   // ずっと話す：サーバー（第44版）に「続けて」と頼む（メッセージは増やさない）
     if (room !== ROOM) return;
     if (r.paused){ stopCont(true); clearInterval(thinkTimer); state = 'idle'; showName(''); textEl.textContent = '（裏は今お休み中です。LINE風アプリの設定で再開できます）'; showHint('end'); return; }
     const msgs = r.messages || [];
@@ -1538,7 +1541,7 @@ async function sendUra(text, cont){
     if (room !== ROOM) return;
     await pickFaces(lines);
     HIST.push({ role:'chars', lines, t:Date.now() });
-    const l = lines[lines.length-1]; room.last = { who:l.who, text:l.text }; room.updated = Date.now(); await saveRooms();
+    room.tsJust = ''; const l = lines[lines.length-1]; room.last = { who:l.who, text:l.text }; room.updated = Date.now(); await saveRooms();
     clearInterval(thinkTimer); await showLines(lines);
   }catch(e){
     if (isRefused(e)){ showRefused(room, e); return; }   // AIが断った：黙らず、はっきり知らせる
@@ -1590,7 +1593,7 @@ async function sendMeet(text, cont){
     const lines = meetToHist(r.lines || [], room).flatMap(h => h.lines || []);
     if (!lines.length) throw new Error('返事がありませんでした');
     HIST.push({ role:'chars', lines, t:Date.now() });
-    const l = lines[lines.length-1]; room.last = { who:l.who, text:l.text }; room.updated = Date.now(); await saveRooms();
+    room.tsJust = ''; const l = lines[lines.length-1]; room.last = { who:l.who, text:l.text }; room.updated = Date.now(); await saveRooms();
     clearInterval(thinkTimer); await showLines(lines);
   }catch(e){
     if (isRefused(e)){ showRefused(room, e); return; }   // AIが断った：黙らず、はっきり知らせる
@@ -1929,7 +1932,8 @@ $('#inputOv').addEventListener('click', e => { if (e.target.id === 'inputOv') cl
 function tsAvail(){ return !!(ROOM && (ROOM.kind === 'ura' || (ROOM.kind !== 'omote' && provOf(ROOM) === 'grok'))); }
 function tsSys(group){
   const who = group ? 'キャラクターたち' : 'あなた';
-  if (TS.noteNow) return `# ⏱ たった今\n- じつは、ついさっき、ユーザーだけが時間を止めていた。${who}は時間が止まったことを知らない。\n- 時が動き出した今の反応は、ユーザーが決めた次の内容のとおりに演じる（弱めたり、ぼかしたり、付け足して変えたりしない）：\n${TS.noteNow}\n- 反応したあとは、何が起きたのかを、はっきり疑問に思う（気のせいにして流さない）。ユーザーに問いただしてもよい（上の内容とぶつからない範囲で）。`;
+  if (TS.noteNow) return `# ⏱ たった今\n- じつは、ついさっき、ユーザーだけが時間を止めていた。${who}は時間が止まったことを知らない。\n- 時が動き出した今の反応は、ユーザーが決めた次の内容のとおりに演じる（弱めたり、ぼかしたり、付け足して変えたりしない）：\n${TS.noteNow}\n- この返事は、この反応だけにする。何が起きたのか疑問を口にしたり、ユーザーを問いただしたりするのは、まだしない（次の返事から）。`;
+  if (ROOM && ROOM.tsJust) return `# ⏱ ついさっきのこと（${who}は、時間が止まっていたことは知らない）\n- ついさっき、${who}は次の反応をした：${ROOM.tsJust}\n- この返事で、何が起きたのかを、はっきり疑問に思う（気のせいにして流さない）。ユーザーに問いただしてもよい。`;   // 第34回：反応の次の返事で疑問に思う
   const ls = ROOM && ROOM.tsAsk && ROOM.tsNotes || [];
   if (ls.length) return `# ⏱ このトークで、ふしぎなことがあった（${who}は、時間が止まっていたことは知らない）\n- そのとき起きた反応・気づいた変化：\n${ls.map(x => '  - ' + String(x).replace(/\s+/g, ' ')).join('\n')}\n- このことを、はっきり疑問に思い続けている。ときどき（毎回ではなく、会話の流れが合うときに）蒸し返して、ユーザーに問いただしたり、疑ったり、思い出して気にしたりする。`;
   return '';
@@ -2115,7 +2119,7 @@ async function tsGo(P){   // 時を動かした：言いかけをぶつ切りに
   let lines; try{ lines = await P.p; }catch(e){ TS.busy = false; state = 'idle'; textEl.textContent = '（反応を用意できませんでした：' + e.message + '）'; showHint('end'); return; }
   TS.busy = false;
   const room = P.room; if (room !== ROOM) return;
-  room.tsNotes = [...(room.tsNotes || []), P.note].slice(-5);
+  room.tsNotes = [...(room.tsNotes || []), P.note].slice(-5); room.tsJust = P.note;   // 第34回：次の返事で疑問に思う
   const l = lines[lines.length - 1]; room.last = { who:l.who, text:l.text }; room.updated = Date.now(); await saveRooms(); drawModes();
   await showLines(lines);
 }

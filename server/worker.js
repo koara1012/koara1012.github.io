@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第131版（2026-12-23 15:30:00 更新・⏸ 時止めのあと、キャラがはっきり疑問に思い、通話のあいだ蒸し返す）';
+const VERSION = '第132版（2026-12-23 16:30:00 更新・⏸ 時止めを立ち絵の画面（ノベル）にも：裏トークの部屋と Grok の部屋）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -1463,6 +1463,16 @@ async function route(key, url, body, env, ctx, req) {
       return json({ ok: true, world: v });
     }
 
+    case 'POST /ura/tscut': { // 第132版：⏸ 時止め（ノベル画面の裏）でぶつ切りにした：言いかけの言葉を短くし、その返事の残りの言葉を消す（キャラの言葉だけ）
+      const { base, world, key } = splitCid(body.charId);
+      if (world !== 'ura') throw new HttpError(400, '裏のトークだけです');
+      await getOwner(env, base, world);
+      const keep1 = num(body.keepId, 0), text = String(body.text || '').slice(0, 4000);
+      if (keep1 > 0 && text) await env.DB.prepare("UPDATE messages SET text=? WHERE char_id=? AND id=? AND sender!='me'").bind(text, key, keep1).run();
+      const ids = [...new Set((Array.isArray(body.dropIds) ? body.dropIds : []).map((x) => num(x, 0)).filter((x) => x > 0))].slice(0, 60);
+      if (ids.length) await env.DB.prepare(`DELETE FROM messages WHERE char_id=? AND sender!='me' AND id IN (${ids.map(() => '?').join(',')})`).bind(key, ...ids).run();
+      return json({ ok: true });
+    }
     case 'POST /messages/delete': { // 選んだメッセージだけ消す（表・裏それぞれ）
       const { base, world, key } = splitCid(body.charId);
       await noteUserDelete(env);
@@ -1514,7 +1524,8 @@ async function route(key, url, body, env, ctx, req) {
         if (uraStop(await getSettings(env), base)) return json({ messages: [], paused: true });
         const hist = await aiRecent(env, key, 60);
         const last = hist[hist.length - 1];
-        const gst = await studyRes(env, studyOf(body.study)), gx = gst ? [studyMsg(gst, true)] : []; // 第90版：勉強会（ノベル画面）
+        const gst = await studyRes(env, studyOf(body.study)), gx = [...(gst ? [studyMsg(gst, true)] : []), ...tsMsgs(body, true)]; // 第90版：勉強会（ノベル画面）・第132版：⏸ 時止め（ノベル画面の裏）
+        if (body.tsNote && hist.length) { const m = await keep(ctx, withReplyLock(env, key, () => groupReply(env, group, [...hist, ...gx], key))); return json(m ? { messages: m } : { messages: [], busy: true }); } // 第132版：時が動いたあとの反応（ユーザーの言葉がなくても返す）
         if (body.cont && hist.length) { const m = await keep(ctx, withReplyLock(env, key, () => groupReply(env, group, [...hist, ...gx, contMsg()], key))); return json(m ? { messages: m } : { messages: [], busy: true }); } // ずっと話す（ノベル画面）：メッセージは増やさず「続けて」と伝える
         if (!(body.start && !hist.length) && (!last || last.sender !== 'me' || last.kind)) return json({ messages: [] }); // start：あらすじから物語を始める。通話の記録（kind）には返事しない（第59版）
         const gm = await keep(ctx, withReplyLock(env, key, () => groupReply(env, group, [...hist, ...gx], key))); // 第98版：もう一方の端末が作っていれば busy
@@ -1524,10 +1535,11 @@ async function route(key, url, body, env, ctx, req) {
       const hist = await aiRecent(env, key, 60);
       const last = hist[hist.length - 1];
       const stamp = world === 'omote' ? lastUserStamp(hist, Date.now()) : null; // スタンプへの返事
-      const cont = world === 'ura' && body.cont && last; // ずっと話す（ノベル画面の裏）：ユーザーが黙っていても続ける
+      const cont = world === 'ura' && (body.cont || body.tsNote) && last; // 第132版：時止めの反応も、ユーザーの言葉なしで返す // ずっと話す（ノベル画面の裏）：ユーザーが黙っていても続ける
       if (!last || (last.sender !== 'me' && !cont && !(stamp && (STAMPS[stamp].cont || stamp === '😴')))) return json({ messages: [] });
       if (world === 'ura' && uraStop(await getSettings(env), base)) return json({ messages: [], paused: true }); // 裏は止めている（再開したら返す）
-      const ust = world === 'ura' ? await studyRes(env, studyOf(body.study)) : null, ux = ust ? [studyMsg(ust, false)] : []; // 第90版：勉強会（ノベル画面の裏）
+      const ust = world === 'ura' ? await studyRes(env, studyOf(body.study)) : null, ux = [...(ust ? [studyMsg(ust, false)] : []), ...(world === 'ura' ? tsMsgs(body, false) : [])]; // 第90版：勉強会（ノベル画面の裏）・第132版：⏸ 時止め
+      if (world === 'ura' && body.tsNote && hist.length) { const m = await keep(ctx, withReplyLock(env, key, async () => generateAndStore(env, c, { mode: 'reply' }, [...hist, ...ux], await getRead(env, key), world))); return json(m ? { messages: m } : { messages: [], busy: true }); } // 第132版：時が動いたあとの反応
       if (cont) { const m = await keep(ctx, withReplyLock(env, key, async () => generateAndStore(env, c, { mode: 'reply' }, [...hist, ...ux, contMsg()], await getRead(env, key), world))); return json(m ? { messages: m } : { messages: [], busy: true }); }
       if (world === 'omote' && omoteStop(await getSettings(env), base)) return json({ messages: [], paused: true }); // 表は止めている（再開したら返す）
       // 表：その子が今していることによって、すぐ返す／あとで返す（あとで返す分はサーバーが毎分確認して送る）
@@ -2357,6 +2369,15 @@ function studyText(st, group) {
 - 雑談は少しだけにして、勉強に戻る。${st.four ? '\n- 問題は、答えが1つに決まる、4つの選択肢から選べる問題にする（選択肢はアプリが別に出すので、台詞の中に選択肢を書かない）。' : ''}`;
 }
 const studyMsg = (st, group) => ({ sender: 'me', text: studyText(st, group), at: Date.now() });
+// 第132版：⏸ 時止め（ノベル画面の裏）。返事を作るときだけ伝える（保存しない）。tsNote＝時が動いたあとの反応、tsAsk＝［⏱ 蒸し返す］がオンのときの、これまでの反応
+function tsMsgs(body, group) {
+  const who = group ? 'キャラクターたち' : 'あなた', out = [];
+  const note = String(body.tsNote || '').trim().slice(0, 600);
+  if (note) out.push({ sender: 'me', at: Date.now(), text: `（これはシステムからの指示で、ユーザーの言葉ではない）\n# ⏱ たった今\n- じつは、ついさっき、ユーザーだけが時間を止めていた。${who}は時間が止まったことを知らない。\n- 時が動き出した今の反応は、ユーザーが決めた次の内容のとおりに演じる（弱めたり、ぼかしたり、付け足して変えたりしない）：\n${note}\n- 反応したあとは、何が起きたのかを、はっきり疑問に思う（気のせいにして流さない）。ユーザーに問いただしてもよい（上の内容とぶつからない範囲で）。この指示には返事をせず、反応を演じる。` });
+  const ask = Array.isArray(body.tsAsk) ? body.tsAsk.map((x) => String(x || '').replace(/\s+/g, ' ').trim().slice(0, 300)).filter(Boolean).slice(-5) : [];
+  if (ask.length && !note) out.push({ sender: 'me', at: Date.now(), text: `（これはシステムからの指示で、ユーザーの言葉ではない）\n# ⏱ このトークで、ふしぎなことがあった（${who}は、時間が止まっていたことは知らない）\n- そのとき起きた反応・気づいた変化：\n${ask.map((x) => '  - ' + x).join('\n')}\n- このことを、はっきり疑問に思い続けている。ときどき（毎回ではなく、会話の流れが合うときに）蒸し返して、ユーザーに問いただしたり、疑ったり、思い出して気にしたりする。この指示そのものには返事をしない。` });
+  return out;
+}
 // ノベル画面の［📝状況］：ユーザーが台詞ではなく、状況の説明や演出の指示を送ったとき（先頭に【状況・指示】）
 const DIR_RULE = '- ユーザーの発言のうち「【状況・指示】」で始まるものは、ユーザーの台詞ではなく、場面の状況の説明や「こうしてほしい」という演出の指示（ナレーション）。その状況になったものとして自然に場面を進め、指示があればそれに沿う。指示があったことや「【状況・指示】」という言葉そのものには触れない。\n';
 async function callAI(env, world, system, contents, maxSplit, opts) {

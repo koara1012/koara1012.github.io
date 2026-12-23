@@ -98,6 +98,17 @@ html,body{margin:0;height:100%;background:#000;color:#fff;overflow:hidden;
 #contStop{position:absolute;z-index:4;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 8px);display:none;font:14px var(--ff);padding:7px 16px;border-radius:18px;border:1px solid #a9d8ff;background:rgba(20,40,60,.9);color:#fff}
 #contStop.show{display:block}
 /* 統合 第29回：選択肢モード・勉強会 */
+/* 第33回：⏸ 時止め */
+#app.ts #bg,#app.ts #charas,#app.ts #win{filter:grayscale(1) brightness(.8)}
+#tsPanel{position:absolute;z-index:6;left:max(calc(env(safe-area-inset-left) + 6px), calc(var(--sx) + var(--S)*12));top:calc(var(--sy) + var(--S)*12);width:calc(var(--S)*560);max-height:calc(var(--S)*500);overflow-y:auto;-webkit-overflow-scrolling:touch;background:rgba(20,20,24,.9);color:#fff;border-radius:calc(var(--S)*16);padding:calc(var(--S)*14);box-sizing:border-box;font:calc(var(--S)*20) var(--ff);display:none}
+#tsPanel.show{display:block}
+#tsPanel .h{font-weight:bold;margin:calc(var(--S)*6) 0}
+#tsPanel textarea,#tsPanel input{width:100%;box-sizing:border-box;font:calc(var(--S)*21) var(--ff);border-radius:calc(var(--S)*10);border:none;padding:calc(var(--S)*8)}
+#tsPanel .r{display:flex;gap:calc(var(--S)*8);margin-top:calc(var(--S)*6);align-items:center}
+#tsPanel button{font:calc(var(--S)*20) var(--ff);border:none;border-radius:calc(var(--S)*12);padding:calc(var(--S)*8) calc(var(--S)*14);background:#555;color:#fff;white-space:nowrap}
+#tsPanel button.p{background:#3a7bd5}
+#tsPanel .st{font-size:calc(var(--S)*18);color:#ddd}
+#tsPanel .lg{font-size:calc(var(--S)*18);color:#cfe;margin-top:calc(var(--S)*4);white-space:pre-wrap}
 #modes{position:absolute;z-index:3;top:calc(var(--sy) + var(--S)*136);right:max(calc(env(safe-area-inset-right) + 6px), calc(var(--sx) + var(--S)*12));display:flex;gap:calc(var(--S)*10);align-items:center}
 .mb{font:calc(var(--S)*21) var(--ff);padding:calc(var(--S)*8) calc(var(--S)*16);border-radius:calc(var(--S)*26);border:calc(var(--S)*2) solid #b7a9bb;background:rgba(59,47,64,.88);color:#f3c9f2;white-space:nowrap}
 .mb.on{background:#e57ee2;border-color:#fff;color:#fff}
@@ -206,9 +217,17 @@ body.rotmode #rotwrap{transform:var(--RT)}
   </div>
   <div id="ver"></div>
   <button id="contStop">■ 止める（ずっと話しています）</button>
-  <div id="modes"><button class="mb" id="mChoice" title="選択肢モード：4つの選択肢から選んで話す">選択肢</button><button class="mb" id="mStudy" title="勉強会モード">📖勉強会</button><button class="mb" id="mFour" hidden title="勉強会の問題に、4つの選択肢から答える">4択</button></div>
+  <div id="modes"><button class="mb" id="mChoice" title="選択肢モード：4つの選択肢から選んで話す">選択肢</button><button class="mb" id="mStudy" title="勉強会モード">📖勉強会</button><button class="mb" id="mTs" hidden title="時止め（裏トーク・Grok の部屋）">⏸ 時止め</button><button class="mb" id="mTsAsk" hidden title="時止めのあとの反応を、キャラが蒸し返すかどうか">⏱ 蒸し返す</button><button class="mb" id="mFour" hidden title="勉強会の問題に、4つの選択肢から答える">4択</button></div>
   <div id="studyTag"></div>
   <div id="choiceOv"></div>
+  <div id="tsPanel"><div class="h">⏸ 時が止まっています</div>
+    <div class="st">あなたの言葉・行動（送ると、合う効果音が次の言葉まで鳴り続けます）</div>
+    <div class="r"><input id="tsAct" placeholder="例：ドアをそっと開ける"><button class="p" id="tsActGo">送る</button></div>
+    <div class="lg" id="tsLog"></div>
+    <div class="h">⏱ 時が動いたあと、キャラはどう反応する？（空なら続きを話します）</div>
+    <textarea id="tsNote" rows="2" placeholder="例：アカリはなんとなく肩が軽い気がして首をかしげる"></textarea>
+    <div class="r"><button id="tsPrepB">⏱ 反応を用意する</button><span class="st" id="tsSt"></span></div>
+    <div class="r"><button class="p" id="tsGoB">▶ 時を動かす</button></div></div>
 </div>
 
 <div id="blog"><div class="bl">
@@ -362,13 +381,20 @@ body.rotmode #rotwrap{transform:var(--RT)}
 <script>
 'use strict';
 /* ====== 版 ====== */
-const VERSION = { no: 32, at: '2026-12-11 14:30:00' };
+const VERSION = { no: 33, at: '2026-12-23 16:30:00' };
 const VERSION_TEXT = `${/\/lab\//.test(location.pathname) ? '試作・' : ''}統合 第${VERSION.no}回（${VERSION.at} 更新・akari.html 第6回がもと）`;
 
 /* ====== 改善ログ（他のAIへの引き継ぎ用）======
    改善のたびに「## 第〜回」を先頭側へ追記し、概要も最新に保つ */
 const DEV_LOG = `# 朱里ノベル 統合の試作（lab/novel.html） 改善ログ
 ※ 本番 akari.html 第6回をもとにした試作。保存先は本番と分けている（localStorage lab.settings / lab.logs、IndexedDB akariLab）。
+## 統合 第33回（2026-12-23 16:30:00・LINE風 第132版）
+- ユーザーの依頼：LINE風アプリの通話の「⏸ 時止め」（第125〜131版）を、立ち絵の画面にも同じ内容・演出・効果音・内部設定で。使えるのは裏トークの部屋と Grok を使う部屋（ユーザーの指示）。
+- 右上の［⏸ 時止め］：「キーン」・画面（背景・立ち絵・文字の窓）が灰色・声と文字送りとBGMがその瞬間で止まる（音の場 actx を suspend・文字送りは TS.on のあいだ待つ・タップ／オート／ずっと話すも進まない）。
+- 時止めの窓（左上）：あなたの言葉・行動を送ると、Grok（POST /sfx/pick）が録音の効果音（LINE風アプリで入れたもの）を選び、次の言葉か時を動かすまで毎回ちがう鳴らし方でくり返す（nsPlay・別の音の場 TS.ctx）。
+- 「⏱ 時が動いたあとの反応」→［⏱ 反応を用意する］：言いかけをぶつ切り（tsCutApply：記録は言いかけまで＋「……」・その返事の残りの言葉は消す。裏は POST /ura/tscut でサーバーの記録も）→ 反応の返事を作る（裏は /reply {tsNote}、Grok の部屋は systemPrompt に「⏱ たった今」）→ 声も先に作る。もう一度押すと作り直し（前の反応を消す・裏は /messages/delete）。
+- ［▶ 時を動かす］：用意した反応をすぐ流す（間に合わなければ待つ）。欄が空なら止まったところから続き。書いたのに用意していなければ、その場で用意して待つ。
+- ［⏱ 蒸し返す］（部屋ごと・room.tsAsk、ユーザーの指示でボタン式）：オンのあいだ、これまでの反応（room.tsNotes・5つまで）を AI に伝え（裏は /reply {tsAsk}）、キャラがときどき蒸し返して問いただす。
 ## 統合 第32回（2026-12-11 14:30:00・LINE風 第104版）
 - ユーザーの依頼：①立ち絵の画面でも教材を貼れるように（［📖勉強会］の画面の［＋ 教材を貼る］→ 名前と中身 → POST /text。LINE風アプリの教材の一覧にも入る。保存したらすぐその教材で始める）②「ふつう」「LINE参照」のトークでも教材を使えるように（返事はこの画面が作るので、送る前にサーバー POST /text/block から今の章の指示をもらって TXBLK に入れ、systemPrompt の勉強会のところをそれに替える。もらえなければ今までどおり内容の名前だけ）。txRoomOk は ROOM があれば true。
 ## 統合 第31回（2026-12-11 15:00:00・LINE風 第103版）
@@ -757,9 +783,10 @@ function envHint(){ return envBad ? '。制限のある画面で開いている�
 
 /* ====== タップ音 ====== */
 let actx = null, seBuf = null;
+const TS = { on:false, ctx:null, out:null, lg:null, loopTok:0, prep:null, prepTok:0, cut:null };   // 第33回：⏸ 時止め
 function ensureCtx(){
-  if (!actx){ const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; try{ actx = new C(); }catch(e){ return null; } }
-  if (actx.state !== 'running') actx.resume().catch(()=>{});
+  if (!actx){ const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; try{ actx = new C(); if (TS.on) actx.suspend().catch(()=>{}); }catch(e){ return null; } }
+  if (actx.state !== 'running' && !TS.on) actx.resume().catch(()=>{});   // 第33回：時止め中は止めたまま
   return actx;
 }
 ['touchend','click'].forEach(ev => document.addEventListener(ev, () => {
@@ -1166,6 +1193,7 @@ async function typePage(p){
   speaker = st; textEl.textContent = ''; showHint(null); skipType = false; const chars = [...p.text];
   for (let i = 0; i < chars.length; i++){
     if (tok !== typeTok) return false;
+    while (TS.on){ await sleep(150); if (tok !== typeTok) return false; }   // 第33回：時止め中は文字送りも止まる
     if (skipType || S.speed <= 0){ textEl.textContent = p.text; break; }
     const c = chars[i]; textEl.textContent += c;
     let d = +S.speed;
@@ -1188,6 +1216,7 @@ function showLines(lines){ ttsStop(); pages = paginate(lines); pageIdx = 0; if (
 function showStatic(p){ typeTok++; speaking = false; clearTimeout(autoTimer); const st = p.who === '' ? null : (stageOf(p.who) || STAGE[0]); bringFront(st); setFace(st, p.face); showName(p.who); textEl.textContent = p.text; state = 'idle'; showHint('end'); onIdle(); }
 function jumpEnd(){ if (!pages.length || state === 'thinking' || state === 'error') return; ttsStop(); pageIdx = pages.length - 1; showStatic(pages[pageIdx]); }
 function advance(src){   // src: 'tap'（画面タップ）/'skip'（▷|）/'auto'（オート）
+  if (TS.on){ if (src === 'auto') autoTimer = setTimeout(() => advance('auto'), 1500); return; }   // 第33回：時止め中は進まない
   clearTimeout(autoTimer);
   if (logIsOpen()) return;   // バックログを見ている間は進めない
   if (previewChar && src === 'tap'){ previewChar = null; openRoom(ROOM && ROOM.id); return; }
@@ -1204,11 +1233,12 @@ function nowText(){
 }
 const faceListText = c => usableFaces(c, roomKind(ROOM)).map(n => { const f = faceObj(c, n); return `  - ${n}${f && f.desc ? '：' + f.desc : ''}`; }).join('\n');
 function systemPrompt(ms){
+  const tsx = tsSys(ms.length > 1);   // 第33回：⏸ 時止め
   const ex = ROOM && ROOM.kind === 'ref' && (ROOM.extra || '').trim();
   const extra = ex ? (ms.length > 1
     ? `\n\n# このトークの設定（全員共通。各キャラクターの設定と食い違うところは、このトークの中ではこちらを優先する。口調・一人称など食い違わないところは各キャラクターの設定のまま）\n${ex}`
     : `\n\n# このトークでの追加設定（キャラクター設定と食い違うところは、このトークの中ではこちらを優先する）\n${ex}`) : '';
-  return systemPromptBase(ms) + '\n' + DIR_RULE + extra + (ROOM && ROOM.kind === 'ref' && REF_CTX ? '\n\n' + REF_CTX : '') + (ROOM && ROOM.study ? '\n\n' + (ROOM.study.textId && TXBLK.id === ROOM.study.textId && TXBLK.text ? TXBLK.text : '# 今は勉強会\n' + studyText(ROOM.study, ms.length > 1).replace(DIR, '')) : ''); // 第32回：教材は TXBLK
+  return tsxWrap(tsx, systemPromptBase(ms) + '\n' + DIR_RULE + extra + (ROOM && ROOM.kind === 'ref' && REF_CTX ? '\n\n' + REF_CTX : '') + (ROOM && ROOM.study ? '\n\n' + (ROOM.study.textId && TXBLK.id === ROOM.study.textId && TXBLK.text ? TXBLK.text : '# 今は勉強会\n' + studyText(ROOM.study, ms.length > 1).replace(DIR, '')) : '')); // 第32回：教材は TXBLK
 }
 const promptOf = c => c.prompt || (ROOM && ROOM.kind === 'ref' && c.lineId && REF_PROMPT[c.lineId]) || '';   // LINE参照：ノベルのキャラ設定が空なら LINE風のキャラ設定を使う
 function systemPromptBase(ms){
@@ -1499,7 +1529,7 @@ async function sendUra(text, cont){
   try{
     const out = text || (cont ? null : room._pending);
     if (out){ room._pending = out; await srv('POST', '/send', { charId:room.target, text:out }); room._pending = null; }
-    const r = await srv('POST', '/reply', { charId:room.target, ...(cont && !out ? { cont:true } : {}), ...(room.study ? { study:room.study } : {}) });   // ずっと話す：サーバー（第44版）に「続けて」と頼む（メッセージは増やさない）
+    const r = await srv('POST', '/reply', { charId:room.target, ...(cont && !out ? { cont:true } : {}), ...(room.study ? { study:room.study } : {}), ...(room.tsAsk && room.tsNotes && room.tsNotes.length ? { tsAsk:room.tsNotes } : {}) });   // 第33回：⏱ 蒸し返す   // ずっと話す：サーバー（第44版）に「続けて」と頼む（メッセージは増やさない）
     if (room !== ROOM) return;
     if (r.paused){ stopCont(true); clearInterval(thinkTimer); state = 'idle'; showName(''); textEl.textContent = '（裏は今お休み中です。LINE風アプリの設定で再開できます）'; showHint('end'); return; }
     const msgs = r.messages || [];
@@ -1649,6 +1679,7 @@ async function uraRoomFor(target, lineP){
 
 /* ====== トークを開く ====== */
 async function openRoom(id){
+  if (TS.on) tsOff(true);   // 第33回：時止めのまま部屋を移らない
   previewChar = null; stopCont(true); ttsStop(); ttsForget();
   ROOM = ROOMS.find(r => r.id === id) || null; S.room = ROOM ? ROOM.id : null; saveS();
   HIST = [];
@@ -1748,6 +1779,8 @@ function drawModes(){
   $('#mChoice').classList.toggle('on', !!(ROOM && ROOM.choice));
   $('#mStudy').classList.toggle('on', !!st); $('#mStudy').textContent = st ? '📖勉強会中' : '📖勉強会';
   $('#mFour').hidden = !st; $('#mFour').classList.toggle('on', !!(st && st.four));
+  $('#mTs').hidden = !tsAvail(); $('#mTs').classList.toggle('on', TS.on); $('#mTs').textContent = TS.on ? '▶ 時を動かす' : '⏸ 時止め';   // 第33回
+  const tn = ROOM && ROOM.tsNotes && ROOM.tsNotes.length; $('#mTsAsk').hidden = !tn; $('#mTsAsk').classList.toggle('on', !!(tn && ROOM.tsAsk)); $('#mTsAsk').textContent = tn && ROOM.tsAsk ? '⏱ 蒸し返す ON' : '⏱ 蒸し返す OFF';
   const tx = st && st.textId ? TXN[st.textId] : null; // 第31回：教材
   if (st && st.textId && !tx && !drawModes.loading){ drawModes.loading = true; txLoadN().then(() => { drawModes.loading = false; if (TXN[st.textId]) drawModes(); }); }
   $('#studyTag').textContent = st ? `${st.textId ? '📚' : '📖'} ${st.subject}${tx ? `（${tx.prog.ch < tx.chapters.length ? `第${tx.prog.ch + 1}章/全${tx.chapters.length}` : tx.prog.final ? '復習' : 'まとめテスト'}）` : ''}${st.four ? '（4択）' : ''}` : ''; $('#studyTag').classList.toggle('show', !!st);
@@ -1880,12 +1913,219 @@ const CONT_TEXT = DIR + '相手（ユーザー）は何も言わずに見守っ�
 function startCont(){ if (!ROOM){ toast('先にトークを開いてください', true, 3000); return; } contMode = true; $('#contStop').classList.add('show'); log('info', 'ずっと話す：開始'); }
 function stopCont(quiet){ const was = contMode; contMode = false; contPick = false; clearTimeout(contTimer); $('#contStop').classList.remove('show'); if (was && !quiet){ toast('ずっと話すのを止めました', false, 2500); log('info', 'ずっと話す：停止'); } }
 function contSchedule(ms){ clearTimeout(contTimer); if (!contMode) return; contTimer = setTimeout(() => { if (contMode && state === 'idle' && !$('#inputOv').classList.contains('show') && !$('#menu').classList.contains('show')) contNext(); }, ms); }
-function contNext(){ if (!contMode || !ROOM || state === 'thinking') return; send(null, { cont:true }); }
+function contNext(){ if (TS.on || TS.busy){ contSchedule(3000); return; } if (!contMode || !ROOM || state === 'thinking') return; send(null, { cont:true }); }
 $('#contStop').onclick = (e) => { e.stopPropagation(); stopCont(); };
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && contMode) stopCont(true); });   // 画面を消したら止める（料金のため）
 $('#send').onclick = doSend; $('#cancel').onclick = closeInput;
 $('#msg').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing){ e.preventDefault(); doSend(); } });
 $('#inputOv').addEventListener('click', e => { if (e.target.id === 'inputOv') closeInput(); });
+
+/* ====== ⏸ 時止め（第33回・LINE風 第132版。LINE風アプリの通話の時止めと同じ内容） ======
+   裏トークの部屋と、Grok を使う部屋で使える。［⏸ 時止め］で「キーン」・画面が灰色・声と文字送りとBGMがその瞬間で止まる（音の場 actx をまるごと止める）。
+   止まっている間は誰も話さない。あなたの言葉・行動に合う録音の効果音（LINE風アプリの［🔈 効果音］と同じもの）を Grok が選び（/sfx/pick）、次の言葉か時を動かすまで、毎回ちがう鳴らし方でくり返す。
+   「⏱ 時が動いたあとの反応」を書いて［⏱ 反応を用意する］→ 止めている間に、言いかけをぶつ切りにして（記録は言いかけまで＋「……」・残りの言葉は消す）、反応の返事と声を用意する（作り直せる）。
+   ［▶ 時を動かす］→ 用意した反応をすぐ流す（間に合わなければできるまで待つ）。欄が空なら、止まったところから続きを話す。
+   ［⏱ 蒸し返す］（部屋ごと）：オンのあいだ、これまでの反応（5つまで）を AI に伝え、キャラがときどき蒸し返して問いただす。 */
+function tsAvail(){ return !!(ROOM && (ROOM.kind === 'ura' || (ROOM.kind !== 'omote' && provOf(ROOM) === 'grok'))); }
+function tsSys(group){
+  const who = group ? 'キャラクターたち' : 'あなた';
+  if (TS.noteNow) return `# ⏱ たった今\n- じつは、ついさっき、ユーザーだけが時間を止めていた。${who}は時間が止まったことを知らない。\n- 時が動き出した今の反応は、ユーザーが決めた次の内容のとおりに演じる（弱めたり、ぼかしたり、付け足して変えたりしない）：\n${TS.noteNow}\n- 反応したあとは、何が起きたのかを、はっきり疑問に思う（気のせいにして流さない）。ユーザーに問いただしてもよい（上の内容とぶつからない範囲で）。`;
+  const ls = ROOM && ROOM.tsAsk && ROOM.tsNotes || [];
+  if (ls.length) return `# ⏱ このトークで、ふしぎなことがあった（${who}は、時間が止まっていたことは知らない）\n- そのとき起きた反応・気づいた変化：\n${ls.map(x => '  - ' + String(x).replace(/\s+/g, ' ')).join('\n')}\n- このことを、はっきり疑問に思い続けている。ときどき（毎回ではなく、会話の流れが合うときに）蒸し返して、ユーザーに問いただしたり、疑ったり、思い出して気にしたりする。`;
+  return '';
+}
+function tsxWrap(tsx, base){ return tsx ? base + '\n\n' + tsx : base; }
+function tsAc(){ if (!TS.ctx || TS.ctx.state === 'closed'){ const A = window.AudioContext || window.webkitAudioContext; TS.ctx = new A(); TS.out = TS.ctx.createGain(); TS.out.connect(TS.ctx.destination); } if (TS.ctx.state !== 'running') TS.ctx.resume().catch(() => {}); return TS.ctx; }
+function tsTone(stop){
+  const c = tsAc(), t = c.currentTime + 0.02, g = c.createGain(); g.connect(TS.out);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.32, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0008, t + (stop ? 2.2 : 0.7));
+  for (const [f, v] of stop ? [[3520, 1], [5280, 0.45], [7040, 0.22], [2637, 0.3]] : [[880, 1], [1320, 0.4]]){
+    const o = c.createOscillator(), og = c.createGain(); o.type = 'sine'; og.gain.value = v;
+    if (stop){ o.frequency.setValueAtTime(f * 1.06, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.25); } else { o.frequency.setValueAtTime(f * 0.5, t); o.frequency.exponentialRampToValueAtTime(f * 1.5, t + 0.55); }
+    o.connect(og); og.connect(g); o.start(t); o.stop(t + (stop ? 2.3 : 0.75));
+  }
+}
+// 効果音（LINE風アプリの第114〜126版と同じ考え方：1回ずつに切り分け、毎回ちがう1回・高さ・こもり具合・強さ・間隔で鳴らす）
+const NS = { list:null, buf:{}, seg:{}, last:{} };
+async function nsLoad(){ const d = await srv('GET', '/sfx'); NS.list = d.sfx || []; return NS.list; }
+function nsBuf(h){
+  return NS.buf[h] || (NS.buf[h] = (async () => {
+    const r = await fetch(S.srvUrl.replace(/\/+$/,'') + '/assets/get?h=' + h, { headers:{ 'X-App-Token':S.srvToken || '' } });
+    if (!r.ok) throw new Error('効果音を取り出せませんでした（' + r.status + '）');
+    const b = await decodeAudio(tsAc(), await r.arrayBuffer()); NS.seg[h] = nsSlice(b); return b;
+  })().catch(e => { delete NS.buf[h]; throw e; }));
+}
+function nsSlice(b){
+  const d = b.getChannelData(0), sr = b.sampleRate, fl = Math.max(1, Math.round(sr * 0.01)), n = Math.floor(d.length / fl), env = new Float32Array(n);
+  let pk = 0; for (let i = 0; i < n; i++){ let a = 0; for (let j = i * fl; j < (i + 1) * fl; j++) a += d[j] * d[j]; env[i] = Math.sqrt(a / fl); if (env[i] > pk) pk = env[i]; }
+  if (!pk) return [];
+  const srt = Array.from(env).sort((a, b) => a - b), floor = srt[Math.floor(n * 0.2)] || 0, th = Math.max(pk * 0.12, floor * 3);
+  const segs = []; let st = -1, quiet = 0;
+  for (let i = 0; i <= n; i++){
+    const on = i < n && env[i] > th;
+    if (on){ if (st < 0) st = i; quiet = 0; } else if (st >= 0 && ++quiet >= 8 || (st >= 0 && i === n)){ const en = i - quiet + 1; if (en - st >= 5) segs.push([Math.max(0, (st - 2) * fl / sr), Math.min(b.duration, (en + 4) * fl / sr)]); st = -1; quiet = 0; }
+  }
+  const short = segs.filter(g => g[1] - g[0] <= 2.5);
+  return short.length >= 2 && short.length <= 200 ? short : [];
+}
+const nsRnd = (a, b) => a + Math.random() * (b - a);
+function nsParse(desc){
+  const s = String(desc || ''), cats = [...new Set((NS.list || []).map(x => x.cat))];
+  const cat = cats.filter(c => s.startsWith(c)).sort((a, b) => b.length - a.length)[0] || (s.split(/[・,、\s]/)[0] || '').trim();
+  const m = s.match(/([0-9０-９]+|[一二三四五六七八九十])\s*(口|回|歩|度|噛み|かみ)/), kn = '一二三四五六七八九十';
+  const cnt = m ? (kn.includes(m[1]) ? kn.indexOf(m[1]) + 1 : Number(m[1].replace(/[０-９]/g, c => c.charCodeAt(0) - 0xfee0))) : 0;
+  const speed = /一気|速く|早く|がぶ|せかせか|急いで/.test(s) ? 0.5 : /ゆっくり|そっと|のんびり/.test(s) ? 1.6 : 1;
+  const loud = /小さく|静かに|そっと|こっそり/.test(s) ? 0.55 : /大きく|勢いよく|強く|ばたん|バタン/.test(s) ? 1.3 : 1;
+  return { cat, cnt: Math.max(0, Math.min(12, cnt || 0)), speed, loud };
+}
+const NS_DEF = { 飲む:[2, 3], 食べる:[3, 5], 足音:[4, 6], 食器:[1, 2] };
+async function nsPlay(desc){
+  const p = nsParse(desc), items = (NS.list || []).filter(x => x.cat === p.cat); if (!items.length) return;
+  const bufs = []; for (const it of items){ try{ bufs.push({ b: await nsBuf(it.h), h: it.h }); }catch(e){ log('error', '効果音：' + e.message); } }
+  if (!bufs.length || !TS.on) return;
+  const c = tsAc(), out = TS.lg || TS.out, def = NS_DEF[p.cat] || [1, 1];
+  const pool = []; for (const x of bufs){ (NS.seg[x.h] || []).forEach((g, i) => pool.push({ b: x.b, a: g[0], e: g[1], k: x.h + i })); }
+  const cg = c.createGain(); cg.gain.value = 0.9 * p.loud; cg.connect(out);
+  const t0 = c.currentTime + 0.05; let t = t0;
+  const one = (b, a, dur, rate, gain, lp, at = t) => {
+    const s = c.createBufferSource(); s.buffer = b; s.playbackRate.value = rate;
+    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; f.Q.value = 0.5;
+    const g = c.createGain(), real = dur / rate, fd = Math.min(0.03, real / 4);
+    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(gain, at + fd); g.gain.setValueAtTime(gain, at + real - fd); g.gain.linearRampToValueAtTime(0, at + real);
+    s.connect(f); f.connect(g); g.connect(cg); s.start(at, a, dur); s.stop(at + real + 0.02);
+    return real;
+  };
+  if (pool.length){
+    const n = p.cnt || Math.round(nsRnd(def[0], def[1] + 0.49));
+    for (let i = 0; i < n; i++){
+      let pick; for (let k = 0; k < 4; k++){ pick = pool[Math.floor(Math.random() * pool.length)]; if (pick.k !== NS.last[p.cat] || pool.length < 2) break; }
+      NS.last[p.cat] = pick.k;
+      const jit = nsRnd(-0.012, 0.012), a = Math.max(0, pick.a + jit), dur = Math.min(2.5, Math.max(0.04, pick.e - pick.a - jit * 0.5));
+      if (t - t0 > 8) break;
+      const real = one(pick.b, a, dur, Math.pow(2, nsRnd(-1.1, 1.1) / 12), nsRnd(0.72, 1.05), nsRnd(2600, 12000) * (p.loud < 1 ? 0.6 : 1));
+      t += real + nsRnd(0.08, 0.38) * p.speed * (i === n - 1 ? 0 : 1);
+    }
+  } else {
+    const x = bufs[Math.floor(Math.random() * bufs.length)].b, total = Math.min(8, p.cnt ? p.cnt * 0.7 : nsRnd(1.4, 3.2));
+    let left = Math.min(total, x.duration < 0.3 ? x.duration : total);
+    if (x.duration <= 1.2) t += one(x, 0, x.duration, Math.pow(2, nsRnd(-0.9, 0.9) / 12), nsRnd(0.8, 1.05), nsRnd(4000, 14000));
+    else while (left > 0.1){
+      const len = Math.min(left + 0.06, nsRnd(0.6, 1.4), x.duration), a = nsRnd(0, Math.max(0, x.duration - len));
+      const real = one(x, a, len, Math.pow(2, nsRnd(-0.7, 0.7) / 12), nsRnd(0.75, 1), nsRnd(3500, 13000)); t += Math.max(0.05, real - 0.06); left -= real - 0.06;
+    }
+  }
+  await sleep(Math.max(0, (t - c.currentTime) * 1000) + 120);
+  try{ cg.disconnect(); }catch(e){}
+}
+function tsLoopStop(){
+  TS.loopTok++; const g = TS.lg; TS.lg = null; if (!g) return;
+  try{ const c = tsAc(), t = c.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.15); setTimeout(() => { try{ g.disconnect(); }catch(e){} }, 250); }catch(e){}
+}
+async function tsLoop(desc){
+  tsLoopStop(); const tok = TS.loopTok, c = tsAc(), g = c.createGain(); g.gain.value = 1; g.connect(TS.out); TS.lg = g;
+  while (TS.on && TS.loopTok === tok){
+    const t0 = Date.now(); await nsPlay(desc);
+    if (Date.now() - t0 < 120) await sleep(400);
+    if (!(TS.on && TS.loopTok === tok)) break;
+    await sleep(150 + Math.random() * 650);
+  }
+}
+function tsLogAdd(t){ const el = $('#tsLog'); el.textContent = (el.textContent + '\n' + t).trim().split('\n').slice(-6).join('\n'); }
+async function tsSay(text){
+  text = String(text || '').trim(); if (!text || !TS.on) return;
+  tsLoopStop(); tsLogAdd('あなた：' + text);
+  try{
+    if (!NS.list) await nsLoad();
+    const d = await srv('POST', '/sfx/pick', { text });
+    if (d.name && TS.on){ tsLogAdd(`（🔈${d.name}・くり返し）`); tsLoop(d.name + (d.how ? '・' + d.how : '')); }
+    else if (!d.name) toast('鳴らせる録音の効果音がありません（LINE風アプリの設定 →［🔈 効果音を入れる・見る］）', true, 4000);
+  }catch(e){ toast(e.message, true, 4000); }
+}
+function tsOn(){
+  if (TS.on || !tsAvail() || state === 'thinking') return;
+  TS.on = true; TS.cutDone = false; TS.prep = null; tsTone(true);
+  TS.cut = (state === 'typing' || state === 'pageDone') && pages.length ? { state, pageIdx, typed: [...textEl.textContent].length } : null;   // 言いかけの場所
+  clearTimeout(autoTimer);
+  try{ if (actx && actx.state === 'running') actx.suspend(); }catch(e){}
+  $('#app').classList.add('ts'); $('#tsPanel').classList.add('show'); $('#tsLog').textContent = ''; $('#tsSt').textContent = ''; drawModes();
+  if (!NS.list) nsLoad().catch(() => {});
+}
+async function tsCutApply(room){   // 言いかけをぶつ切り：記録は言いかけまで＋「……」、その返事の残りの言葉は消す
+  const c = TS.cut; if (!c || !pages[c.pageIdx]) return;
+  const p = pages[c.pageIdx], li = p.li, lines = [];
+  for (const x of pages) if (!lines.includes(x.line)) lines.push(x.line);
+  let off = 0; for (let k = 0; k < c.pageIdx; k++) if (pages[k].li === li) off += [...pages[k].text].length;
+  const typed = c.state === 'typing' ? c.typed : [...p.text].length, full = [...p.line.text], n = off + typed;
+  const trunc = n < full.length, drop = lines.slice(li + 1);
+  if (!trunc && !drop.length) return;
+  if (trunc) p.line.text = full.slice(0, n).join('') + '……';
+  const e = [...HIST].reverse().find(h => h.role === 'chars' && h.lines.includes(p.line));
+  if (e){ e.lines = e.lines.slice(0, e.lines.indexOf(p.line) + 1); await saveHist(); }
+  if (room.kind === 'ura') await srv('POST', '/ura/tscut', { charId:room.target, keepId: trunc ? p.line.sid || 0 : 0, text: p.line.text, dropIds: drop.map(l => l.sid).filter(Boolean) });
+}
+function tsPrep(noteArg){
+  const room = ROOM, note = String(noteArg != null ? noteArg : $('#tsNote').value).trim(); if (!room || (!TS.on && noteArg == null)) return null;
+  if (!note){ toast('先に、時が動いたあとの反応を書いてください', true, 3000); return null; }
+  const before = TS.prep, tok = ++TS.prepTok;
+  $('#tsSt').textContent = '⏱ 用意しています…';
+  const P = { note, done:false, lines:null, room };
+  P.p = (async () => {
+    if (before){ try{ await before.p; }catch(e){} }
+    if (!TS.cutDone){ TS.cutDone = true; await tsCutApply(room); }
+    if (before && before.entry){   // 作り直し：前に用意した反応を消す
+      const i = HIST.indexOf(before.entry); if (i >= 0){ HIST.splice(i, 1); await saveHist(); }
+      if (room.kind === 'ura'){ const ids = before.lines.map(l => l.sid).filter(Boolean); if (ids.length) await srv('POST', '/messages/delete', { charId:room.target, ids }); }
+    }
+    let lines;
+    if (room.kind === 'ura'){
+      const r = await srv('POST', '/reply', { charId:room.target, tsNote:note, ...(room.study ? { study:room.study } : {}) });
+      lines = uraToHist(r.messages || [], room).filter(x => x.role === 'chars').flatMap(x => x.lines);
+      if (lines.length) await pickFaces(lines);
+    } else {
+      TS.noteNow = note; CONT_EXTRA = DIR + '時が動き出した。上の「⏱ たった今」のとおりに反応する。';
+      try{ lines = parseReply(await callAI()); } finally { TS.noteNow = ''; CONT_EXTRA = ''; }
+    }
+    if (!lines || !lines.length) throw new Error('反応の返事がありませんでした');
+    P.entry = { role:'chars', lines, t:Date.now(), tsr:true }; HIST.push(P.entry); await saveHist();
+    if (ttsReady()) await Promise.all(lines.map(l => { const v = ttsVoiceFor(l), t = ttsText(l.text); return v && t ? Promise.resolve(ttsFetch(v, t)).catch(() => null) : null; }));
+    P.lines = lines; P.done = true;
+    if (TS.prepTok === tok && TS.on) $('#tsSt').textContent = '⏱ 用意できました（時を動かすと、すぐ流れます）';
+    return lines;
+  })();
+  P.p.catch(e => { if (TS.prepTok === tok){ $('#tsSt').textContent = '用意できませんでした：' + e.message; if (TS.prep === P) TS.prep = null; } });
+  TS.prep = P; return P;
+}
+function tsOff(quiet){
+  if (!TS.on) return; TS.on = false; tsLoopStop();
+  $('#app').classList.remove('ts'); $('#tsPanel').classList.remove('show');
+  const note = $('#tsNote').value.trim(); $('#tsNote').value = ''; $('#tsSt').textContent = '';
+  let P = TS.prep; TS.prep = null;
+  if (!quiet && ROOM && note && (!P || P.note !== note)){ TS.prep = P; TS.on = true; P = tsPrep(note); TS.on = false; TS.prep = null; }
+  drawModes();
+  if (!quiet && P){ tsGo(P); return; }
+  if (!quiet) tsTone(false);
+  TS.cut = null;
+  setTimeout(() => { try{ if (actx && actx.state !== 'running') actx.resume(); }catch(e){} }, quiet ? 0 : 450);
+}
+async function tsGo(P){   // 時を動かした：言いかけをぶつ切りにして、用意した反応を流す
+  TS.busy = true; tsTone(false);
+  typeTok++; ttsStop(); clearTimeout(autoTimer); TS.cut = null;
+  try{ if (actx && actx.state !== 'running') actx.resume(); }catch(e){}
+  if (!P.done){ state = 'thinking'; showName(''); textEl.textContent = '……'; showHint(null); }
+  let lines; try{ lines = await P.p; }catch(e){ TS.busy = false; state = 'idle'; textEl.textContent = '（反応を用意できませんでした：' + e.message + '）'; showHint('end'); return; }
+  TS.busy = false;
+  const room = P.room; if (room !== ROOM) return;
+  room.tsNotes = [...(room.tsNotes || []), P.note].slice(-5);
+  const l = lines[lines.length - 1]; room.last = { who:l.who, text:l.text }; room.updated = Date.now(); await saveRooms(); drawModes();
+  await showLines(lines);
+}
+$('#mTs').onclick = e => { e.stopPropagation(); if (TS.on) tsOff(); else tsOn(); };
+$('#mTsAsk').onclick = e => { e.stopPropagation(); if (!ROOM) return; ROOM.tsAsk = !ROOM.tsAsk; saveRooms(); drawModes(); toast(ROOM.tsAsk ? '⏱ 蒸し返す：オン（キャラがときどき、時止めのあとのことを蒸し返します）' : '⏱ 蒸し返す：オフ', false, 3000); };
+$('#tsPanel').addEventListener('click', e => e.stopPropagation());
+$('#tsActGo').onclick = () => { const v = $('#tsAct').value; $('#tsAct').value = ''; tsSay(v); };
+$('#tsAct').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing){ e.preventDefault(); $('#tsActGo').click(); } });
+$('#tsPrepB').onclick = () => tsPrep();
+$('#tsGoB').onclick = () => tsOff();
 
 /* ====== 操作 ====== */
 $('#app').addEventListener('click', e => { if (e.target.closest('#ctrls')) return; advance('tap'); });

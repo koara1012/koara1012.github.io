@@ -58,6 +58,9 @@ for (const [k, nm, w] of [['kokuhaku', '告白モード', '本気で告白'], ['
 }
 d = await call('POST', '/call/say', { id, love: '' });
 d = await call('POST', '/call/say', { id, love: 'toriai' }); ok(!d.mode || !d.mode.love, 'toriai: not in 1:1 (第135版)');
+d = await call('POST', '/call/say', { id, love: 'rush' }); ok(!d.mode || !d.mode.love, 'rush: not in 1:1');
+d = await call('POST', '/call/say', { id, love: 'ryokata' }); ok(d.mode.love === 'ryokata' && hang().sys.includes('両片想い'), '1:1 ryokata');
+d = await call('POST', '/call/say', { id, love: '' });
 d = await call('POST', '/call/say', { id, love: 'nope' });
 ok(d.lines.length >= 0 && !hang().sys.includes('今は💕'), 'unknown ignored');
 await call('POST', '/call/end', { id });
@@ -94,6 +97,7 @@ d = await call('POST', '/gcall/say', { id: r.call.id, love: 'amaya' });
 ok(d.mode.love === 'amaya' && grp().sys.includes('甘やかしモード') && grp().sys.includes('みんなで（それぞれの性格らしく）'), 'group');
 d = await call('POST', '/gcall/say', { id: r.call.id, love: 'toriai' });
 ok(d.mode.love === 'toriai' && grp().sys.includes('取り合いモード') && grp().sys.includes('誰がいちばん'), 'group toriai (第135版)');
+for (const [k, w2] of [['rush', 'ひとりずつ順番に'], ['uwasa', '聞いてたんですか'], ['hitome', '一目惚れ'], ['ryokata', '隠している']]) { d = await call('POST', '/gcall/say', { id: r.call.id, love: k }); ok(d.mode.love === k && grp().sys.includes(w2), 'group ' + k + ' (第136版)'); }
 await call('POST', '/gcall/end', { id: r.call.id });
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
 process.exit(fails ? 1 : 0);

@@ -1236,7 +1236,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第135版（2026-12-24 04:00:00 更新・💕 グループ通話だけの「取り合いモード」）' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第136版（2026-12-24 04:15:00 更新・💕 モテる体験：告白ラッシュ・噂の的（グループ）、一目惚れ・両片想い）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -5540,6 +5540,10 @@ const LOVE = {
   dorekurai: { label: 'どれくらい好き？モード', sub: '好きの大きさを、たとえ話や比べっこで一生けんめい説明してくれます', icon: '📏' },
   yakusoku: { label: 'これからの約束モード', sub: '一緒にしたいことや、ずっと先の話をして「約束ですよ」と', icon: '🤙' },
   toriai: { label: '取り合いモード（グループだけ）', sub: 'みんながあなたを取り合って、張り合ったり、やきもちを焼いたり、選ばせようとしたりします', icon: '🔥', group: true }, // 第135版
+  rush: { label: '告白ラッシュモード（グループだけ）', sub: 'みんなが順番に、あなたに本気で告白していきます', icon: '💐', group: true }, // 第136版
+  uwasa: { label: '噂の的モード（グループだけ）', sub: 'みんながあなたの噂で盛り上がり、聞かれていたと気づいて大慌て', icon: '🤫', group: true },
+  hitome: { label: '一目惚れモード', sub: 'たった今あなたに一目惚れ。見とれて、ドキドキしながら気を引こうとします', icon: '😳' },
+  ryokata: { label: '両片想いモード', sub: '好きなのを隠しているのに、好意がにじんでしまいます', icon: '🫣' },
   hiiki: { label: 'ひいきモード', sub: '性格が悪くて口も悪い子に。ほかの人はけなして、あなただけを立ててくれます', icon: '😈' }, // 第113版
 };
 const WHISPER_CAP = '耳元でささやくような、とても小さくやさしい声。息まじりで、ゆっくり、内緒話のように話す。';

@@ -52,6 +52,11 @@ ok(d.mode.love === 'whisper' && hang().sys.includes('ささやきモード') && 
 ok((await call('GET', '/call?id=' + id)).call && true, 'call ok');
 d = await call('POST', '/call/say', { id, love: '' });
 ok(d.mode.love === '' && hang().user.includes('ささやきモードはここまで') && !hang().sys.includes('今は💕'), 'back to normal');
+for (const [k, nm, w] of [['kokuhaku', '告白モード', '本気で告白'], ['letter', 'ラブレター朗読モード', '手紙'], ['dorekurai', 'どれくらい好き？モード', 'たとえ話'], ['yakusoku', 'これからの約束モード', '約束ですよ']]) { // 第134版
+  d = await call('POST', '/call/say', { id, love: k });
+  ok(d.mode && d.mode.love === k && hang().sys.includes('今は💕 ' + nm) && hang().sys.includes(w), 'love ' + k);
+}
+d = await call('POST', '/call/say', { id, love: '' });
 d = await call('POST', '/call/say', { id, love: 'nope' });
 ok(d.lines.length >= 0 && !hang().sys.includes('今は💕'), 'unknown ignored');
 await call('POST', '/call/end', { id });

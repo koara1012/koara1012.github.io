@@ -77,6 +77,9 @@ await call('POST', '/call/say', { id, text: 'のど乾いた' });
   await call('POST', '/call/say', { id, text: '', tsNote: 'あくびをする', tsRedo: true });
   const r2 = hang().raw; const cnt = (r2.match(/ここで言葉が途切れた/g) || []).length;
   ok(cnt === 1 && hang().sys.includes('あくびをする'), 'redo removes prepared reply ' + cnt);
+  ok(hang().sys.includes('はっきり疑問に思う'), 'reaction: question clearly (第131版)');
+  await call('POST', '/call/say', { id, text: 'なに？' });
+  ok(hang().sys.includes('⏱ この通話で、ふしぎなこと') && hang().sys.includes('あくびをする') && !hang().sys.includes('  - 首をかしげる\n') && hang().sys.includes('蒸し返して'), 'keeps bringing it up (redo replaced note)');
 }
 { const d3 = await call('POST', '/call/say', { id, spatial: true }); await call('POST', '/call/say', { id, text: '膝、いい？' }); ok(d3.spatial === true && hang().sys.includes('🎧 立ち位置') && hang().sys.includes('膝枕'), '1:1 spatial (第122版)'); await call('POST', '/call/say', { id, spatial: false }); }
 ok(!hang().sys.includes('効果音'), 'off by default');

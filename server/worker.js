@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第130版（2026-12-23 15:10:00 更新・⏸ 時止めのあとの反応を、書いたとおりに演じる（弱める指示を消した））';
+const VERSION = '第131版（2026-12-23 15:30:00 更新・⏸ 時止めのあと、キャラがはっきり疑問に思い、通話のあいだ蒸し返す）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -619,7 +619,7 @@ async function route(key, url, body, env, ctx, req) {
       if (body.sfx !== undefined && !body.text && !body.photo && body.love === undefined && body.game === undefined) { cl.sfx = !!body.sfx || undefined; await putCall(env, cl); return json({ lines: [], sfx: !!cl.sfx }); } // 第114版：🔈 効果音のオン・オフ（返事は作らない）
       if (body.tsRedo) while (cl.transcript.length && cl.transcript[cl.transcript.length - 1].tsr) cl.transcript.pop(); // 第128版：用意した反応を作り直す
       if (body.heard != null) callCut(cl, body.heard); // 第128版：時止めでぶつ切りにした（聞いたところまで）
-      if (body.tsNote) Object.defineProperty(cl, '_tsNote', { value: String(body.tsNote).slice(0, 600), enumerable: false, configurable: true }); // 第127版：⏸ 時止めのあとの反応（この返事だけ・保存しない）
+      if (body.tsNote) { Object.defineProperty(cl, '_tsNote', { value: String(body.tsNote).slice(0, 600), enumerable: false, configurable: true }); if (body.tsRedo && cl.tsNotes) cl.tsNotes.pop(); cl.tsNotes = [...(cl.tsNotes || []), String(body.tsNote).slice(0, 300)].slice(-5); } // 第127版：⏸ 時止めのあとの反応（この返事）・第131版：その通話のあいだ覚えて蒸し返す（tsNotes）
       if (body.spatial !== undefined && !body.text && !body.photo && body.sfx === undefined) { cl.spatial = !!body.spatial || undefined; await putCall(env, cl); return json({ lines: [], spatial: !!cl.spatial }); } // 第121版：🎧 立体音響（返事は作らない）
       const sc = callModeIn(cl, body) || await callStudyGo(env, cl, body) || callSceneIn(cl, body); // ［📝状況］（第81版）・［🎲 遊ぶ］・勉強会（第91版）・教材の章（第103版）
       if (!sc && body.rivals !== undefined && !body.text && !body.photo) { await putCall(env, cl); return json({ lines: [], mode: gamePublic(cl) }); } // 第113版：下げる相手を消しただけ（新しい相手なし）なら返事は作らない
@@ -971,7 +971,7 @@ async function route(key, url, body, env, ctx, req) {
       callVideoIn(cl, body); // ビデオ通話（第83版・表だけ）
       if (callIllustIn(cl, body)) { await putCall(env, cl); return json({ lines: [], mode: gamePublic(cl) }); } // 第105版：挿絵モード
       if (body.sfx !== undefined && !body.text && !body.photo && body.love === undefined && body.game === undefined) { cl.sfx = !!body.sfx || undefined; await putCall(env, cl); return json({ lines: [], sfx: !!cl.sfx }); } // 第114版：🔈 効果音のオン・オフ（返事は作らない）
-      if (body.tsNote) Object.defineProperty(cl, '_tsNote', { value: String(body.tsNote).slice(0, 600), enumerable: false, configurable: true }); // 第127版：⏸ 時止めのあとの反応（この返事だけ・保存しない）
+      if (body.tsNote) { Object.defineProperty(cl, '_tsNote', { value: String(body.tsNote).slice(0, 600), enumerable: false, configurable: true }); if (body.tsRedo && cl.tsNotes) cl.tsNotes.pop(); cl.tsNotes = [...(cl.tsNotes || []), String(body.tsNote).slice(0, 300)].slice(-5); } // 第127版：⏸ 時止めのあとの反応（この返事）・第131版：その通話のあいだ覚えて蒸し返す（tsNotes）
       if (body.spatial !== undefined && !body.text && !body.photo && body.sfx === undefined) { cl.spatial = !!body.spatial || undefined; await putCall(env, cl); return json({ lines: [], spatial: !!cl.spatial }); } // 第121版：🎧 立体音響（返事は作らない）
       if (directsIn(cl, body)) { await putCall(env, cl); return json({ lines: [], directs: cl.directs || null }); } // 第110版：🎬 指示（返事は作らない）
       const sc = callModeIn(cl, body) || await callStudyGo(env, cl, body) || callSceneIn(cl, body); // ［📝状況］（第81版）・［🎲 遊ぶ］・勉強会（第91版）・教材の章（第103版）
@@ -3501,13 +3501,21 @@ async function sfxAttach(env, cl) { // 裏（Grok）の通話だけ。第117版�
 }
 // 第121版：🎧 立体音響（グループ通話・表も裏も）。ユーザーはイヤホンで、キャラの声を席の位置から聞いている。動くときだけ《位置：…》
 // 第127版：⏸ 時止めのあと。ユーザーだけが時間を止めていた。キャラは止まったことは知らないが、ユーザーが書いた「時が動いたあとの反応」のとおり、ちょっとした変化に気づく（この1回の返事だけ）
-function tsRule(cl, group) { // 第130版：「ふしぎに思う程度で」などの弱める指示はやめ、ユーザーが書いた反応をそのまま演じる（ユーザーの指示）
-  const n = cl._tsNote; if (!n) return '';
-  return `
-# ⏱ たった今（この返事だけ）
-- じつは、ついさっき、ユーザーだけが時間を止めていた。${group ? 'キャラクターたち' : 'あなた'}は時間が止まったことを知らない。
+function tsRule(cl, group) { // 第130版：書いた反応をそのまま演じる・第131版：そのあと、はっきり疑問に思い、通話のあいだ蒸し返す（ユーザーの指示）
+  const n = cl._tsNote, who = group ? 'キャラクターたち' : 'あなた';
+  if (n) return `
+# ⏱ たった今（この返事）
+- じつは、ついさっき、ユーザーだけが時間を止めていた。${who}は時間が止まったことを知らない。
 - 時が動き出した今の反応は、ユーザーが決めた次の内容のとおりに演じる（弱めたり、ぼかしたり、付け足して変えたりしない）：
 ${n}
+- 反応したあとは、何が起きたのかを、はっきり疑問に思う（気のせいにして流さない）。ユーザーに「……何かしましたか？」のように問いただしてもよい（上の内容とぶつからない範囲で）。
+`;
+  const ls = cl.tsNotes || []; if (!ls.length) return '';
+  return `
+# ⏱ この通話で、ふしぎなことがあった（${who}は、時間が止まっていたことは知らない）
+- そのとき起きた反応・気づいた変化：
+${ls.map((x) => '  - ' + x.replace(/\n/g, ' ')).join('\n')}
+- このことを、はっきり疑問に思い続けている。ときどき（毎回ではなく、会話の流れが合うときに）蒸し返して、ユーザーに問いただしたり、疑ったり、思い出して気にしたりする。
 `;
 }
 const SP_PLACES = ['左前', '前', '右前', '左', '右', '左後ろ', '後ろ', '右後ろ', '耳元', '近く', '遠く', '膝枕', '左の肩', '右の肩', '元の席'];

@@ -1236,7 +1236,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第134版（2026-12-24 03:45:00 更新・💕 甘い時間に、告白・ラブレター朗読・どれくらい好き？・これからの約束）' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第135版（2026-12-24 04:00:00 更新・💕 グループ通話だけの「取り合いモード」）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -5539,13 +5539,14 @@ const LOVE = {
   letter: { label: 'ラブレター朗読モード', sub: 'あなたに書いた手紙を、照れながら少しずつ読んでくれます', icon: '💌' },
   dorekurai: { label: 'どれくらい好き？モード', sub: '好きの大きさを、たとえ話や比べっこで一生けんめい説明してくれます', icon: '📏' },
   yakusoku: { label: 'これからの約束モード', sub: '一緒にしたいことや、ずっと先の話をして「約束ですよ」と', icon: '🤙' },
+  toriai: { label: '取り合いモード（グループだけ）', sub: 'みんながあなたを取り合って、張り合ったり、やきもちを焼いたり、選ばせようとしたりします', icon: '🔥', group: true }, // 第135版
   hiiki: { label: 'ひいきモード', sub: '性格が悪くて口も悪い子に。ほかの人はけなして、あなただけを立ててくれます', icon: '😈' }, // 第113版
 };
 const WHISPER_CAP = '耳元でささやくような、とても小さくやさしい声。息まじりで、ゆっくり、内緒話のように話す。';
 const rivalsSaved = () => { try { return localStorage.getItem('love.rivals') || ''; } catch (_) { return ''; } };
 $('cvLoveBtn').onclick = () => {
   const cur = CALL.cur; if (!(cur && cur.answeredAt && !cur.ending)) return;
-  pickSheet('💕 甘い時間', [...(cur.love === 'hiiki' ? [{ v: '@rv', label: '📝 下げる相手を書く', sub: '1行に1人「名前：どんな人か」。書いた人は、必ずけなしてから、あなたと比べて立ててくれます', color: '#7a2d52' }] : []), ...Object.entries(LOVE).map(([v, x]) => ({ v, label: (cur.love === v ? '✓ ' : '') + (x.icon || '💕') + ' ' + x.label, sub: x.sub, color: v === 'hiiki' ? '#7a2d52' : '#d0507a' })), ...(cur.love ? [{ v: '', label: 'ふつうに戻す', color: '#888' }] : [])],
+  pickSheet('💕 甘い時間', [...(cur.love === 'hiiki' ? [{ v: '@rv', label: '📝 下げる相手を書く', sub: '1行に1人「名前：どんな人か」。書いた人は、必ずけなしてから、あなたと比べて立ててくれます', color: '#7a2d52' }] : []), ...Object.entries(LOVE).filter(([, x]) => !x.group || cur.group).map(([v, x]) => ({ v, label: (cur.love === v ? '✓ ' : '') + (x.icon || '💕') + ' ' + x.label, sub: x.sub, color: v === 'hiiki' ? '#7a2d52' : '#d0507a' })), ...(cur.love ? [{ v: '', label: 'ふつうに戻す', color: '#888' }] : [])],
     (v) => { if (v === '@rv') { rivalsSheet(cur); return; } if (v !== (cur.love || '')) sendMode(v === 'hiiki' ? { love: v, rivals: rivalsSaved() } : { love: v }); if (v === 'hiiki' && !rivalsSaved()) setTimeout(() => toast('［💕 甘い時間］→［📝 下げる相手を書く］で、けなしてほしい相手を書けます', 4500), 1500); });
 };
 function rivalsSheet(cur) { // 第113版：ひいきモードの「下げる相手」（この iPhone に覚える・次からも使う）

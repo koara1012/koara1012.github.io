@@ -1236,7 +1236,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第140版（2026-12-24 05:00:00 更新・🫂 聞いてもらうモード：人や相談窓口への相談はすすめない（命の危険がすぐそこのときの119番だけ））' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第141版（2026-12-25 04:10:00 更新・📞 通話の記録をタップで会話の履歴・寝落ち確認はキャラが話し終えてから数える）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -2253,7 +2253,7 @@ function bubHTML(m) {
   if (m.kind === 'vm') { const v = vmOf(m.charId, m.id); return `<div class="bub call vm" data-vm="${m.id}"><span class="ic">▶</span><span><b>留守番電話${v && !v.heard ? '<span class="new"></span>' : ''}</b><small>${v ? (v.heard ? 'タップで再生' : '新しい留守電・タップで再生') : '古い留守電（もう残っていません）'}</small></span></div>`; }
   if (m.kind === 'callout') return `<div class="bub call out" data-callback="1"><span class="ic">📞</span><span><b>${m.meta && m.meta.group ? 'グループ通話' : '発信'}</b><small>${m.meta && m.meta.group ? 'だれも出ませんでした' : '応答なし'}・タップでかけ直す</small></span></div>`;
   if (m.kind === 'callog' && m.meta && m.meta.group && m.meta.log && !m.retracted) return `<div class="bub call log" data-gclog="${esc(m.id)}"><span class="ic">${m.meta.story ? '🎭' : m.meta.sleep ? '🌙' : '📞'}</span><span><b>${m.meta.story ? `ストーリー「${esc(m.meta.story.title)}」${m.meta.from ? '（続き）' : ''}` : m.meta.sleep ? '寝落ち通話' : m.meta.from ? 'グループ通話（続き）' : 'グループ通話'} ${durText(m.meta.dur)}</b><small>${m.meta.story ? `出来事 ${Math.min(m.meta.story.step, m.meta.story.total)}/${m.meta.story.total}${m.meta.story.step >= m.meta.story.total ? '（アドリブまで）' : ''}・タップで読む・続きから` : 'タップで会話を読む・続きから話す'}</small>${Array.isArray(m.meta.scenes) && m.meta.scenes.length ? `<small class="tinfo">📝 状況：${esc(m.meta.scenes.join(' → '))}</small>` : ''}</span></div>`; // 会話が残っている通話（第57版・第59版で裏も）
-  if (m.kind === 'callog') { const mt = m.meta || {}; return `<div class="bub call log" data-callback="1"><span class="ic">${mt.sleep ? '🌙' : mt.morning ? '⏰' : mt.remind ? '📅' : '📞'}</span><span><b>${mt.sleep ? '寝落ち通話' : mt.morning ? 'モーニングコール' : mt.remind ? `予定のお知らせ（${esc(mt.remind)}）` : mt.group ? 'グループ通話' : '通話'}${mt.test && !mt.morning ? '（テスト）' : ''} ${durText(mt.dur)}</b><small>${mt.nokeep ? '記憶に残さない通話（キャラは知りません）・' : ''}${mt.usd != null ? `約$${Number(mt.usd).toFixed(3)}（約${yenOf(Number(mt.usd))}円）` : 'タップでかけ直す'}</small>${mt.testInfo ? `<small class="tinfo">${esc(testInfoText(mt.testInfo, mt.dir)).replace(/\n/g, '<br>')}</small>` : ''}${Array.isArray(mt.scenes) && mt.scenes.length ? `<small class="tinfo">📝 状況：${esc(mt.scenes.join(' → '))}</small>` : ''}</span></div>`; }
+  if (m.kind === 'callog') { const mt = m.meta || {}; return `<div class="bub call log" ${mt.log && !mt.group ? `data-clog="${esc(m.id)}"` : 'data-callback="1"'}><span class="ic">${mt.sleep ? '🌙' : mt.morning ? '⏰' : mt.remind ? '📅' : '📞'}</span><span><b>${mt.sleep ? '寝落ち通話' : mt.morning ? 'モーニングコール' : mt.remind ? `予定のお知らせ（${esc(mt.remind)}）` : mt.group ? 'グループ通話' : '通話'}${mt.test && !mt.morning ? '（テスト）' : ''} ${durText(mt.dur)}</b><small>${mt.nokeep ? '記憶に残さない通話（キャラは知りません）・' : ''}${mt.usd != null ? `約$${Number(mt.usd).toFixed(3)}（約${yenOf(Number(mt.usd))}円）` : mt.log ? '' : 'タップでかけ直す'}${mt.log && !mt.group ? '・タップで会話を見る' : ''}</small>${mt.testInfo ? `<small class="tinfo">${esc(testInfoText(mt.testInfo, mt.dir)).replace(/\n/g, '<br>')}</small>` : ''}${Array.isArray(mt.scenes) && mt.scenes.length ? `<small class="tinfo">📝 状況：${esc(mt.scenes.join(' → '))}</small>` : ''}</span></div>`; }
   if (m.image || m.localImg) return `<div class="bub photo"><img ${src ? `src="${src}"` : `data-img="${esc(m.image)}"`} alt="${esc(m.alt || '写真')}"></div>${m.text ? `<div class="bub">${esc(m.text)}</div>` : ''}`;
   return `<div class="bub">${quoteHTML(m)}${esc(m.text)}</div>`;
 }
@@ -4640,6 +4640,7 @@ $('msgs').addEventListener('click', (e) => {
   if (sel.on) return;
   const v = e.target.closest('[data-vm]'); if (v) { openVM(curKey(), v.dataset.vm); return; }
   const gl = e.target.closest('[data-gclog]'); if (gl) { openGcLog(gl.dataset.gclog); return; }
+  const c1 = e.target.closest('[data-clog]'); if (c1) { openCLog(c1.dataset.clog); return; } // 第141版：1対1の通話の会話
   const cl = e.target.closest('[data-callback]'); if (cl) { const og = callGroupNow(); if (og) { callGroupAsk(og); return; } const c = charById(S.current); if (c && canPhoneHere(c)) startOutgoing(c, false, S.world === 'ura' ? { ura: true } : undefined); }
 });
 $('btnCall').onclick = () => { const og = callGroupNow(); if (og) { callGroupAsk(og); return; } const c = charById(S.current); if (!(c && canPhoneHere(c))) return; // 第91版：かける前に、ふつう／勉強会を選ぶ
@@ -4950,8 +4951,30 @@ async function openGcLog(id) {
     $('glogBody').scrollTop = $('glogBody').scrollHeight;
   } catch (e) { $('glogBody').innerHTML = `<div class="hint">${esc(e.message)}</div>`; }
 }
-const glogGroup = () => glog && (glog.ura ? groupById(glog.g.id) : ogroupById(glog.g.id));
-$('btnGlogBack').onclick = () => { if (glogGroup()) openChat(glog.g.id, glog.ura ? 'ura' : 'omote'); else { show('list'); renderAll(); } };
+async function openCLog(id) { // 第141版：1対1の通話の会話の履歴（トークの通話の記録をタップ）。［📞 かけ直す］も
+  const c = charById(S.current); if (!c) return;
+  const world = S.world, m = (S.msgs[keyOf(c.id, world)] || []).find((x) => String(x.id) === String(id)); if (!m) return;
+  glog = { one: true, cid: c.id, world, id: m.id };
+  $('glogCont').textContent = '📞 かけ直す'; $('glogContAll').hidden = true;
+  const d = new Date(m.at), mt = m.meta || {};
+  $('glogTitle').textContent = `${mt.sleep ? '🌙 ' : ''}${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}・${durText(mt.dur)}`;
+  $('glogBody').innerHTML = '<div class="hint">読み込み中…</div>';
+  show('glog');
+  try {
+    const r = await api('GET', `/call/log?charId=${encodeURIComponent(keyOf(c.id, world))}&id=${encodeURIComponent(m.id)}`);
+    if (!glog || glog.id !== m.id) return;
+    const nm = dispName(c, world);
+    let html = mt.sum ? `<div class="glsum">${esc(mt.sum)}</div>` : '';
+    for (const x of r.log.transcript || []) {
+      const sc = x.who === 'me' && (x.scene || String(x.text).startsWith(SCENE_PFX));
+      html += `<div class="gl ${sc ? 'scene' : x.who === 'me' ? 'me' : ''}"><b>${esc(sc ? '📝 状況' : x.who === 'me' ? 'あなた' : nm)}：</b>${esc(sc ? String(x.text).slice(SCENE_PFX.length) : x.illust && x.who === 'me' ? '🎨（挿絵）' : x.text)}</div>`;
+    }
+    $('glogBody').innerHTML = html || '<div class="hint">会話がありません</div>';
+    $('glogBody').scrollTop = $('glogBody').scrollHeight;
+  } catch (e) { $('glogBody').innerHTML = `<div class="hint">${esc(e.message)}</div>`; }
+}
+const glogGroup = () => glog && !glog.one && (glog.ura ? groupById(glog.g.id) : ogroupById(glog.g.id));
+$('btnGlogBack').onclick = () => { if (glog && glog.one) { openChat(glog.cid, glog.world); return; } if (glogGroup()) openChat(glog.g.id, glog.ura ? 'ura' : 'omote'); else { show('list'); renderAll(); } };
 // 裏のグループの📞：ふつう／必ず全員出る を選んでかける（第62版）。表は今までどおり（📞＝ふつう・テストは設定の中）
 // 下から出る選ぶ画面（第62版・第66版で汎用に）：opts = [{ v, label, sub, color }]。選んだ v を cb に渡す（やめたら何もしない）。cb はタップの中で呼ぶ（マイクの許可を取るため）
 function pickSheet(title, opts, cb) {
@@ -5638,12 +5661,12 @@ function sleepTick() {
   if (cur.illust && !cur.sleep) { cur.lastUser = Date.now(); return; } // 第105版：挿絵モードのあいだは話しかけないので、返事がなくても確かめない
   const min = cur.sleep ? sleepMin() : IDLE_ASK_MIN; if (!min) return;
   if (!cur.lastUser) cur.lastUser = cur.answeredAt;
-  const now = Date.now(), quiet = !cur.busy && !voiceSrc && !rec && !hfBusyText;
+  const now = Date.now(), quiet = !cur.busy && !cur.speaking && !voiceSrc && !rec && !hfBusyText; // 第141版：話している途中（セリフのあいだ）も静かではない
   if (!cur.sleep && ($('cvText').value.trim() || (CALL.screenMode === 'active' && document.activeElement === $('cvText')))) { cur.lastUser = now; return; } // 文字を打っているあいだは待つ
   if (!quiet) cur.quietSince = 0; else if (!cur.quietSince) cur.quietSince = now; // 第95版：キャラが話し終わって、静かになった時刻
   if (!cur.sleep) { // 第95版：ふつうの通話は、「あなたが最後に話した時」と「キャラが話し終わった時」の遅いほうから3分（長いセリフを読み終わってすぐ確かめない）
     if (!cur.sleepStage) { if (quiet && now - Math.max(cur.lastUser, cur.quietSince) >= min * 60000) sleepCheckRun('ask'); return; }
-  } else if (!cur.sleepStage) { if (now - cur.lastUser >= min * 60000) { if (quiet) sleepCheckRun('ask'); else cur.sleepDue = true; } return; } // 寝落ち通話は今までどおり（あなたが最後に話した時から）
+  } else if (!cur.sleepStage) { if (quiet && cur.quietSince && now - Math.max(cur.lastUser, cur.quietSince) >= min * 60000) sleepCheckRun('ask'); return; } // 第141版：寝落ち通話も、キャラが話し終えてから数える（ユーザーの指摘） // 寝落ち通話は今までどおり（あなたが最後に話した時から）
   if (cur.sleepStage === 'asked' && now - cur.askedAt >= (cur.sleep ? 30000 : IDLE_BYE_MS) && quiet) sleepCheckRun('bye');
 }
 async function sleepCheckRun(kind) { // 'ask'：まだ聞いてますか？／'bye'：おやすみ（ふつうの通話は「また今度」）→ 切る
@@ -5675,7 +5698,7 @@ function glogContinue(all) { // all：必ず全員出る（テスト通話と同
   if (glog.story) { startGroupCall(g, false, from, old, true); return; } // 第100版：進み具合もそのまま
   startGroupCall(g, !!all, from, old);
 }
-$('glogCont').onclick = () => glogContinue(false);
+$('glogCont').onclick = () => { if (glog && glog.one) { const g1 = glog; openChat(g1.cid, g1.world); const c = charById(g1.cid); if (c && canPhoneHere(c)) startOutgoing(c, false, g1.world === 'ura' ? { ura: true } : undefined); return; } glogContinue(false); }; // 第141版：1対1は「かけ直す」
 $('glogContAll').onclick = () => glogContinue(true);
 // --- 作る・設定
 let ogrEdit = null, ogrFrom = 'list';

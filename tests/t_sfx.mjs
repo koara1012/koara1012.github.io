@@ -94,7 +94,13 @@ await call('POST', '/call/say', { id, text: 'ふーん' });
 ok(d.sfx === false && !hang().sys.includes('🔈 効果音'), 'off');
 l = await call('POST', '/sfx/rename', { from: 'ため息', to: '深いため息' });
 ok(l.sfx.some((y) => y.cat === '深いため息') && !l.sfx.some((y) => y.cat === 'ため息'), 'rename');
-await call('POST', '/call/end', { id });
+{ const em = await call('POST', '/call/end', { id }); // 第141版：1対1の通話の会話の履歴
+  ok(em.message && em.message.meta && em.message.meta.log === true, 'callog has log flag');
+  const lg = await call('GET', '/call/log?charId=' + encodeURIComponent(a.id + '#ura') + '&id=' + em.message.id);
+  ok(lg.log && lg.log.transcript.some((x) => x.who === 'me' && x.text === 'のど乾いた') && lg.log.transcript.some((x) => x.who === 'char'), 'call log transcript');
+  await call('POST', '/messages/delete', { charId: a.id + '#ura', ids: [em.message.id] });
+  const gone = await W.fetch(new Request('https://w/call/log?charId=' + encodeURIComponent(a.id + '#ura') + '&id=' + em.message.id, { headers: { 'X-App-Token': 'pw' } }), env, ctx);
+  ok(gone.status === 404, 'log deleted with message'); }
 const c3 = (await call('POST', '/char', { char: { name: 'ミウ', prompt: 'p3', uraOnly: true, voice: 'miu' } })).char;
 const ug = (await call('POST', '/group', { group: { name: '屋上組', members: [a.id, u.id, c3.id] } })).group;
 r = await call('POST', '/gcall/start', { groupId: ug.id, test: true });

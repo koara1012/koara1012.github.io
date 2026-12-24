@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第140版（2026-12-24 05:00:00 更新・🫂 聞いてもらうモード：人や相談窓口への相談はすすめない（命の危険がすぐそこのときの119番だけ））';
+const VERSION = '第141版（2026-12-25 04:10:00 更新・📞 通話の記録をタップで会話の履歴・寝落ち確認はキャラが話し終えてから数える）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -323,6 +323,7 @@ async function loadGroups(env) { // 裏のグループだけ（表の通話グ�
 }
 // 表の通話グループ（第55版。id は "ogp-"。トークはしない・通話だけ。groups の表に一緒に入れる）
 const OGROUP_MAX = 7, GMEM_MAX = 40, GCLOG_MAX = 600, GCLOG_CARRY = 60;
+const clogKey = (ck, id) => `clog:${ck}:${num(id, 0)}`; // 第141版：1対1の通話の会話の文字（ck＝トークのキー・id＝通話の記録の id）
 const gclogKey = (gid, id) => `gclog:${gid}:${num(id, 0)}`; // 通話ごとの会話の文字（第57版）。id は通話の記録（messages）の id
 const isOGroupId = (id) => String(id || '').startsWith('ogp-');
 function normOGroup(g) {
@@ -890,6 +891,12 @@ async function route(key, url, body, env, ctx, req) {
       const id = url.searchParams.get('id') || '';
       await kvSet(env, 'stories', (await loadStories(env)).filter((x) => x.id !== id));
       return json({ ok: true });
+    }
+    case 'GET /call/log': { // 第141版：1対1の通話の会話の文字
+      const { key: ck } = splitCid(url.searchParams.get('charId'));
+      const lg = await kvGet(env, clogKey(ck, url.searchParams.get('id')), null);
+      if (!lg) throw new HttpError(404, 'この通話の会話は残っていません（第141版より前の通話は残っていません）');
+      return json({ log: lg });
     }
     case 'GET /gcall/log': { // 通話ごとの会話の文字（第57版）
       const g = await getCallGroup(env, url.searchParams.get('group'));
@@ -1480,7 +1487,8 @@ async function route(key, url, body, env, ctx, req) {
       if (og) await getOGroup(env, base); else await getOwner(env, base, world);
       const ids = [...new Set((Array.isArray(body.ids) ? body.ids : []).map((x) => num(x, 0)).filter((x) => x > 0))].slice(0, 2000);
       if (!ids.length) throw new HttpError(400, '消すメッセージが選ばれていません');
-      if (og || (isGroupId(base) && world === 'ura')) for (const id of ids) await env.DB.prepare('DELETE FROM kv WHERE k=?').bind(gclogKey(base, id)).run(); // 裏のグループの通話の記録も（第59版）
+      if (og || (isGroupId(base) && world === 'ura')) for (const id of ids) await env.DB.prepare('DELETE FROM kv WHERE k=?').bind(gclogKey(base, id)).run();
+      else for (const id of ids) await env.DB.prepare('DELETE FROM kv WHERE k=?').bind(clogKey(key, id)).run(); // 第141版：1対1の通話の会話の文字も // 裏のグループの通話の記録も（第59版）
       let deleted = 0;
       for (let i = 0; i < ids.length; i += 90) { // D1 のパラメータ数の上限に合わせて分ける
         const part = ids.slice(i, i + 90);
@@ -4190,7 +4198,10 @@ async function finishCall(env, cl, c, { by = 'me', est = null } = {}) {
   if (cl.morning) await kvDel(env, 'mc:run'); // 出た＝起こし終わり
   if (cl.remind) await kvDel(env, 'rem:run');
   const meta = { dur, by, dir: cl.dir, ...(cl.sleep ? { sleep: true } : {}), ...(cl.morning ? { morning: true } : {}), ...(cl.remind ? { remind: cl.remind.map((x) => x.what).join('・').slice(0, 100) } : {}), ...(cl.test ? { test: true, ...(cl.testInfo ? { testInfo: cl.testInfo } : {}) } : {}), ...(cl.nokeep ? { nokeep: true } : {}), ...(sum ? { sum } : {}), ...sceneMeta(cl), ...(cl.photos && !cl.nokeep ? { photos: cl.photos } : {}), ...(est && Number.isFinite(Number(est.usd)) ? { usd: Math.round(Number(est.usd) * 1e4) / 1e4, gpuMs: Math.round(num(est.gpuMs, 0)) } : {}) };
+  const logT = cl.transcript.filter((m) => !m.illust || m.who !== 'me').map((m) => ({ who: m.who === 'me' ? 'me' : 'char', text: m.text, at: m.at, ...(m.scene ? { scene: true } : {}), ...(m.photo ? { photo: true } : {}), ...(m.illust ? { illust: true } : {}) }));
+  if (logT.length) meta.log = true; // 第141版：会話の履歴を残して、トークの通話の記録から開けるように（記憶に残さない通話も）
   const msg = await callMsg(env, callKey(cl), cl.dir === 'in' ? 'char' : 'me', 'callog', '', meta);
+  if (logT.length && msg && msg.id) await kvSet(env, clogKey(callKey(cl), msg.id), { at: now, dur, transcript: logT });
   if (by === 'sleep') await morningAfterPlan(env, cl, c, msg).catch((e) => log(env, '寝落ちのあとの朝: ' + e.message)); // 第111版
   if (cl.ura) await uraAllowOff(env, c.id); // 第101版：裏の通話が終わったら例外を外す
   await txCallRecord(env, cl, cl.ura ? `裏の電話（${c.uraName || c.name}）` : `電話（${c.name}）`, cl.ura ? 'ura' : 'omote'); // 第103版：学習の記録
@@ -4538,9 +4549,9 @@ async function finishGroupCall(env, cl, { by = 'me', est = null } = {}) {
     list.push({ id: 'm' + now.toString(36) + randomAlnum(4), at: now, text: `${jstDay(now)}のグループ通話：${sum}` });
     await kvSet(env, 'gmem:' + g.id, list.slice(-GMEM_MAX));
   }
-  const meta = { dur, by, dir: cl.dir, group: true, members: cl.members, ...(cl.sleep ? { sleep: true } : {}), ...(cl.nokeep ? { nokeep: true } : {}), ...(said.length ? { log: true } : {}), ...(cl.from ? { from: cl.from } : {}), ...(sum ? { sum } : {}), ...(cl.story ? { story: storyPublic(cl) } : {}), ...sceneMeta(cl), ...(cl.photos && !cl.nokeep ? { photos: cl.photos } : {}), ...(est && Number.isFinite(Number(est.usd)) ? { usd: Math.round(Number(est.usd) * 1e4) / 1e4, gpuMs: Math.round(num(est.gpuMs, 0)) } : {}) };
+  const meta = { dur, by, dir: cl.dir, group: true, members: cl.members, ...(cl.sleep ? { sleep: true } : {}), ...(cl.nokeep ? { nokeep: true } : {}), ...(said.length || cl.transcript.some((m) => !m.old) ? { log: true } : {}), ...(cl.from ? { from: cl.from } : {}), ...(sum ? { sum } : {}), ...(cl.story ? { story: storyPublic(cl) } : {}), ...sceneMeta(cl), ...(cl.photos && !cl.nokeep ? { photos: cl.photos } : {}), ...(est && Number.isFinite(Number(est.usd)) ? { usd: Math.round(Number(est.usd) * 1e4) / 1e4, gpuMs: Math.round(num(est.gpuMs, 0)) } : {}) };
   const msg = await callMsg(env, g.key, cl.dir === 'in' ? 'char' : 'me', 'callog', '', meta); // 裏は裏のグループトーク（grp-…#ura）に
-  if (said.length) { // この通話で話したことを、全部文字で残す（第57版。続きから話したときは、前回の最後の流れも一緒に）
+  if (said.length || cl.transcript.some((m) => !m.old)) { // この通話で話したことを、全部文字で残す（第141版：記憶に残さない通話も）（第57版。続きから話したときは、前回の最後の流れも一緒に）
     const all = cl.transcript.map((m) => ({ who: m.who, text: m.text, at: m.at, ...(m.old ? { old: true } : {}), ...(m.scene ? { scene: true } : {}), ...(m.photo ? { photo: true, seen: m.seen || [] } : {}) })).slice(-GCLOG_MAX);
     await kvSet(env, gclogKey(g.id, msg.id), { at: now, dur, members: cl.members, from: cl.from || 0, transcript: all, ...(cl.story ? { story: cl.story } : {}) });
   }

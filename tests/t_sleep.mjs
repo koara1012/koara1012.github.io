@@ -104,8 +104,8 @@ await call('POST', '/gcall/connect', { id: r.call.id });
 await call('POST', '/gcall/say', { id: r.call.id, text: '内緒' });
 msg = (await call('POST', '/gcall/end', { id: r.call.id })).message;
 await flush();
-ok(msg.meta.nokeep && !msg.meta.log && !msg.meta.sum && (await call('GET', '/ogroup/memory?id=' + g.id)).memory.length === 1, 'group nokeep: no log, no memory');
-ok(!DB.raw.prepare('SELECT 1 FROM kv WHERE k=?').get(`gclog:${g.id}:${msg.id}`), 'group nokeep: no call text saved');
+ok(msg.meta.nokeep && msg.meta.log && !msg.meta.sum && (await call('GET', '/ogroup/memory?id=' + g.id)).memory.length === 1, 'group nokeep: log kept (第141版), no memory');
+ok(!!DB.raw.prepare('SELECT 1 FROM kv WHERE k=?').get(`gclog:${g.id}:${msg.id}`), 'group nokeep: call text saved for viewing (第141版)');
 
 // ---- 裏も寝落ち通話できる（第70版。前は表だけ）
 const ug = (await call('POST', '/group', { group: { name: '裏', members: [a.id] } })).group;

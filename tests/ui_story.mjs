@@ -79,6 +79,17 @@ const tp = await page.evaluate(() => ({ t: $('stT').value, ev: $('stEv').value.s
 ok(/見つけてくれた子/.test(tp.t) && tp.ev === 5 && tp.rels.length >= 2 && /最初に気づく子/.test(tp.rels[0]) && /同じ集まり/.test(tp.rels[1]), 'template fills editor ' + JSON.stringify(tp).slice(0, 160));
 await page.screenshot({ path: (process.env.SHOT_DIR || '/tmp') + '/story_tpl.png' });
 await page.click('#stCancel'); await page.waitForTimeout(200);
+// 第145版：部隊長（ヘブバンの世界・任務を引き直す）
+await page.click('#stTpl'); await page.waitForTimeout(300);
+await page.click('#gcPickBox button:has-text("部隊長")'); await page.waitForTimeout(400);
+const hb = await page.evaluate(() => ({ sit: $('stSit').value, ev: $('stEv').value.split('\n').length, rand: ST.edit.rand, hint: /引き直されます/.test($('stBody').textContent) }));
+ok(/キャンサー/.test(hb.sit) && /部隊長/.test(hb.sit) && hb.ev === 6 && hb.rand === 'hbr' && hb.hint, 'hbr template ' + JSON.stringify(hb).slice(0, 120));
+await page.click('#stSave'); await page.waitForTimeout(800);
+const saved = await wapi('GET', '/stories');
+const hs = saved.stories.find((x) => x.rand === 'hbr');
+ok(hs && /キャンサー/.test(hs.situation), 'rand saved on server');
+const rr = await page.evaluate(() => { const x = ST.list.find((y) => y.rand === 'hbr'); const seen = new Set(); for (let i = 0; i < 12; i++) seen.add(stReroll(x).situation); return seen.size; });
+ok(rr >= 3, 'missions vary (' + rr + ')');
 await page.click('#stNew'); await page.waitForTimeout(200);
 ok(await page.evaluate(() => document.querySelectorAll('#stBody [data-rel]').length === 3), 'relation box per member');
 await page.fill('#stT', '屋上で雨宿り'); await page.fill('#stUN', 'ハルト'); await page.fill('#stUR', '転校生');

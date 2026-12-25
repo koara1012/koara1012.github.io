@@ -1236,7 +1236,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第144版（2026-12-25 16:40:00 更新・🎭 物語のひな形に、看病・記憶をなくした人・雨の日の傘・誕生日を知られていた）' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第145版（2026-12-25 17:00:00 更新・🎭 ひな形「部隊長」：ヘブバンの世界で、はじめるたびにランダムな任務）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -5121,6 +5121,10 @@ const STORY_TPL = [
     situation: 'いつもの放課後。あなたはいつものように隅っこの席で、誰かが散らかしたままにしていたものを、こっそり片づけている。',
     events: ['ひとりの子が、あなたがこっそり人を助けているところを見てしまう。「……いつも、あなただったんですね」', 'その子が、ほかの子たちにもあなたのしてきたことを話す。みんなが驚き、少し照れながらお礼を言いに来る。', 'みんながあなたを輪の中に誘う。あなたが戸惑っても、その子がそっと隣にいてくれる。', 'あなたが自分のことを「隅っこにいるのが似合う」と言うと、みんなが本気で否定する。', 'その子が「あなたを見つけられて、よかった」と伝える。気づけば、あなたのまわりに人がいる。'],
     rel: (i) => i === 0 ? 'あなたのやさしさに最初に気づく子。ずっと前から、なんとなくあなたのことが気になっていた。' : '同じ集まりの子。今まであなたの良さに気づけていなかったことを、少し悔やんでいる。' },
+  // 第145版：ヘブバンの世界で、あなたが部隊長（ユーザーの依頼）。はじめるたびに任務を引き直す（rand: 'hbr'）
+  { k: 'hbr', icon: '⚔️', label: '部隊長（ヘブバンの世界）', sub: 'あなたが率いる部隊に、はじめるたびにちがう、キャンサー討伐などの任務が言い渡される', rand: 'hbr',
+    title: '部隊長のあなたと、今日の任務', userRole: 'セラフ部隊のひとつを率いる部隊長。隊員たちの命を預かり、任務の指揮をとる。',
+    rel: (i) => i === 0 ? '部隊の副隊長役。隊長のあなたをいちばん近くで支え、ときどき本音で意見してくる。' : 'あなたが率いる部隊の隊員。隊長であるあなたの指示で動き、あなたを信頼している。' },
   // 第144版：4つ足した（ユーザーが選んだもの）
   { k: 'kanbyou', icon: '🏥', label: '看病', sub: 'あなたが熱を出して寝込み、みんなが代わる代わるお見舞いに来てくれる',
     title: '熱を出したあなたを、みんなが看病する',
@@ -5147,7 +5151,21 @@ const STORY_TPL = [
     events: ['みんなが何かを隠しているような、ぎこちない会話が続く。あなたが少しさみしくなる。', '急に明かりが消え、みんなが「お誕生日おめでとう！」とケーキを持って現れる。', 'どうして誕生日を知っていたのか、ひとりがこっそり打ち明ける（前にあなたがぽろっと言ったのを、ずっと覚えていた）。', 'みんなが、ひとりずつプレゼントと手紙を渡し、あなたのどこが好きかを伝える。', 'みんなが「生まれてきてくれて、ありがとう」と言い、来年もその先も一緒に祝うと約束する。'],
     rel: (i) => i === 0 ? 'あなたの誕生日をずっと覚えていて、サプライズを言い出した子。' : 'サプライズに協力した子。ばれないように必死だった。' },
 ];
-function stFromTpl(t) { const ms = stMembers(ST.g), rels = {}; ms.forEach((c, i) => { rels[c.id] = t.rel(i); }); return { id: '', title: t.title, userName: '', userRole: t.userRole, situation: t.situation, events: t.events.slice(), rels }; }
+function stFromTpl(t) { const ms = stMembers(ST.g), rels = {}; ms.forEach((c, i) => { rels[c.id] = t.rel(i); }); const x = { id: '', title: t.title, userName: '', userRole: t.userRole, situation: t.situation || '', events: (t.events || []).slice(), rels, ...(t.rand ? { rand: t.rand } : {}) }; return t.rand ? stReroll(x) : x; }
+// 第145版：任務の引き直し（ヘブバンの世界観。セラフ部隊・キャンサー。言葉は自分で書いたもの）
+const HBR_POOL = {
+  place: ['崩れかけた高層ビルが並ぶ旧市街', '水没した地下鉄の跡', '海沿いの寂れた工業地帯', '雪に閉ざされた山あいの廃村', '霧の立ちこめる巨大な森林地帯', '夜の港湾地区', '砂嵐の吹く荒れ地', '放棄された大型ショッピングモール', '基地から少し離れた古い発電所'],
+  goal: ['付近に現れたキャンサーの群れを討伐する', '大型のキャンサーの動きを偵察し、情報を持ち帰る', '取り残された補給物資を回収する', '途絶えた通信中継器を修理して復旧させる', '連絡の取れなくなった別の部隊を捜索する', '防衛ラインを一定時間守りきる', 'キャンサーが集まっている原因を調べる', '新しい装備の試験運用をかねた掃討作戦を行う'],
+  twist: ['予想よりはるかに多いキャンサーが現れる', '急に天候が崩れ、視界が悪くなる', '司令部との通信が途切れてしまう', '隊員のひとりが負傷して動けなくなる', '想定外の大型個体が姿を現す', '撤退路がふさがれてしまう', '敵の罠にかかり、部隊が分断される', '残り時間が少なく、決断を急がされる'],
+};
+const pick1 = (a) => a[Math.floor(Math.random() * a.length)];
+function stReroll(x) {
+  if (x.rand !== 'hbr') return x;
+  const place = pick1(HBR_POOL.place), goal = pick1(HBR_POOL.goal), twist = pick1(HBR_POOL.twist);
+  return { ...x,
+    situation: `ヘブンバーンズレッドと同じ世界。人類はキャンサーと呼ばれる存在に追いつめられ、セラフ部隊が最前線で戦っている。あなたはそのひとつの部隊を率いる部隊長。基地の作戦室に隊員たちが集まり、司令部から新しい任務が言い渡されたところ。今回の任務：${place}で、${goal}。`,
+    events: [`作戦会議。任務の内容（${place}で、${goal}）を確認し、隊員たちが隊長のあなたに作戦や役割分担をたずねる。`, `${place}に到着する。あたりの様子をうかがいながら、隊員たちが軽口をたたいて緊張をほぐす。`, '最初のキャンサーと接敵する。隊員たちが隊長の指示を待って動く。', `${twist}。部隊に動揺が走り、隊長のあなたの判断が問われる。`, '隊長の指揮で、部隊がひとつになって山場を乗り越え、任務の目的を果たす。', '基地への帰り道（または帰還後）。隊員たちが、隊長のあなたに今日の礼を言い、ねぎらい合う。'] };
+}
 function stBlank() { return { id: '', title: '', userName: '', userRole: '', situation: '', events: [], rels: {} }; }
 function renderStoryEdit() {
   const g = ST.g, x = ST.edit, ms = stMembers(g), ura = isUraGroup(g);
@@ -5155,6 +5173,7 @@ function renderStoryEdit() {
     <div class="field"><label class="t" for="stT">お話の名前</label><input type="text" id="stT" maxlength="60" placeholder="例：放課後の屋上で雨宿り" value="${esc(x.title)}"></div>
     <div class="field"><label class="t" for="stUN">あなたの名前（この物語の中で）</label><input type="text" id="stUN" maxlength="30" placeholder="空ならいつものあなた" value="${esc(x.userName)}"></div>
     <div class="field"><label class="t" for="stUR">あなたの立場</label><textarea id="stUR" maxlength="500" style="min-height:70px" placeholder="例：転校してきたばかりの2年生。テニス部に入るか迷っている">${esc(x.userRole)}</textarea></div>
+    ${x.rand ? '<div class="hint" style="margin:0">🎲 このお話は、はじめるたびに任務（最初の状況と出来事）が新しく引き直されます。下に書いてあるのは今回の一例です。</div>' : ''}
     <div class="field"><label class="t" for="stSit">最初の状況</label><textarea id="stSit" maxlength="2000" style="min-height:110px" placeholder="例：放課後の屋上。部活が休みになり、みんなで集まってお菓子を食べている。空が少し暗い">${esc(x.situation)}</textarea></div>
     <div class="field"><label class="t" for="stEv">これから起こる出来事（1行に1つ・この順番で起こります）</label><textarea id="stEv" style="min-height:130px" placeholder="例：&#10;雨が降り出して、みんなで階段の踊り場に避難する&#10;〇〇が傘を忘れたと言い出す&#10;校舎の電気が急に消える">${esc(x.events.join('\n'))}</textarea>
       <div class="hint">出来事と出来事のあいだは、5〜6回くらいの雑談・アドリブをはさんでから次に進みます。全部終わったあとは、アドリブで話が続きます。30個まで。</div></div>
@@ -5177,9 +5196,10 @@ async function stSave() {
   if (!x.situation && !x.events.length) { toast('最初の状況か出来事を入れてください'); return null; }
   try { const st = (await api('POST', '/story', { story: x })).story; ST.list = [st, ...ST.list.filter((y) => y.id !== st.id)]; return st; } catch (e) { toast(e.message); return null; }
 }
-function stGo(st) {
+async function stGo(st) {
   const g = ST.g; if (!g || !st) return;
-  if (!confirm(`「${g.name}」のみんなと、お話「${st.title}」をはじめますか？（全員がその場にいます）`)) return;
+  if (!confirm(`「${g.name}」のみんなと、お話「${st.title}」をはじめますか？（全員がその場にいます）${st.rand ? '\n（はじめるたびに、任務が新しく言い渡されます）' : ''}`)) return;
+  if (st.rand) { try { st = (await api('POST', '/story', { story: stReroll(st) })).story; ST.list = [st, ...ST.list.filter((y) => y.id !== st.id)]; } catch (e) { toast(e.message); return; } } // 第145版：任務を引き直してから
   openChat(g.id, isUraGroup(g) ? 'ura' : 'omote');
   startGroupCall(g, false, undefined, undefined, true, { story: st.id }); // 全員出るのはサーバーが決める（テスト通話の表示を出さないように false）
 }

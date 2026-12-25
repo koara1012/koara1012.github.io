@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第144版（2026-12-25 16:40:00 更新・🎭 物語のひな形に、看病・記憶をなくした人・雨の日の傘・誕生日を知られていた）';
+const VERSION = '第145版（2026-12-25 17:00:00 更新・🎭 ひな形「部隊長」：ヘブバンの世界で、はじめるたびにランダムな任務）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -3429,7 +3429,7 @@ function normStory(x) {
   const t = (v, n) => String(v || '').replace(/\r/g, '').trim().slice(0, n);
   const events = (Array.isArray(x.events) ? x.events : String(x.events || '').split('\n')).map((e) => t(e, 400).replace(/^\s*(?:[-・*]|\d+[.)．、]|[①-⑳])\s*/, '')).filter(Boolean).slice(0, STORY_EVENTS);
   const rels = {}; for (const [k, v] of Object.entries(x.rels && typeof x.rels === 'object' ? x.rels : {})) { const r = t(v, 500); if (r && /^[\w-]{1,64}$/.test(k)) rels[k] = r; }
-  return { id: /^st[\w]{4,40}$/.test(String(x.id || '')) ? String(x.id) : 'st' + Date.now().toString(36) + randomAlnum(4), title: t(x.title, 60) || '（名前のないお話）', userName: t(x.userName, 30), userRole: t(x.userRole, 500), situation: t(x.situation, 2000), events, rels, updated: Date.now() };
+  return { id: /^st[\w]{4,40}$/.test(String(x.id || '')) ? String(x.id) : 'st' + Date.now().toString(36) + randomAlnum(4), title: t(x.title, 60) || '（名前のないお話）', userName: t(x.userName, 30), userRole: t(x.userRole, 500), situation: t(x.situation, 2000), events, rels, ...(/^[a-z]{1,10}$/.test(String(x.rand || '')) ? { rand: String(x.rand) } : {}), updated: Date.now() }; // rand（第145版）：はじめるたびに任務を引き直すひな形
 }
 const loadStories = async (env) => { const l = await kvGet(env, 'stories', []); return Array.isArray(l) ? l : []; };
 function storyStart(st, members) { // かけるときの写し（あとでお話を書き直しても、この通話・続きからは写しのまま）

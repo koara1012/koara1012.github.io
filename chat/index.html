@@ -1236,7 +1236,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第141版（2026-12-25 04:10:00 更新・📞 通話の記録をタップで会話の履歴・寝落ち確認はキャラが話し終えてから数える）' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第142版（2026-12-25 16:00:00 更新・🎭 ストーリーに「物語のひな形」（転校生・隊長・見つけてもらう人）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -5095,11 +5095,34 @@ function renderStories() {
   $('stBody').innerHTML = `<div class="form" style="gap:10px">
     <div class="hint" style="margin:0">書いておいた「最初の状況」と「これから起こる出来事」のとおりに、通話ではなく、その場にみんなでいる形で話が進みます。出来事のあいだは少し雑談をはさみ、全部終わったらアドリブで続きます。記憶には残りません（記録と、続きからの再開だけ）。</div>
     <button class="btn" id="stNew" style="background:#7a4fc4">＋ 新しいお話を書く</button>
+    <button class="btn" id="stTpl" style="background:#c0587e">📖 ひな形から作る（あなたが主人公の物語）</button>
     ${ST.list.length ? ST.list.map((x) => `<div class="stItem" data-st="${esc(x.id)}"><b>${esc(x.title)}</b>
       <div class="sub">${esc((x.situation || '').slice(0, 80))}${(x.situation || '').length > 80 ? '…' : ''}${x.events.length ? `\n出来事 ${x.events.length}つ` : '\n出来事なし（アドリブだけ）'}${x.userName || x.userRole ? `・あなた：${esc([x.userName, x.userRole].filter(Boolean).join('／').slice(0, 40))}` : ''}${ms.some((c) => x.rels[c.id]) ? `・関係：${esc(ms.filter((c) => x.rels[c.id]).map((c) => gcCharName(c, ura)).join('・'))}` : ''}</div>
       <div class="row"><button class="go" data-a="go">▶ このお話ではじめる</button><button data-a="edit">✎ 書き直す</button><button data-a="copy">複製</button><button class="del" data-a="del">消す</button></div></div>`).join('') : '<div class="hint">まだお話がありません。「＋ 新しいお話を書く」から作ってください。</div>'}
   </div>`;
 }
+// 第142版：物語のひな形（ユーザーの依頼）。選ぶと、いまのグループのメンバーが自動で役に入った下書きができる（保存の前に好きに書き直せる）
+const STORY_TPL = [
+  { k: 'tenkou', icon: '🏫', label: '転校生', sub: '新しいクラスで、みんなが少しずつ心を開き、気づけばあなたが輪の真ん中に',
+    title: '転校生のあなたが、みんなの輪の真ん中に',
+    userRole: '転校してきたばかりの生徒。まだ誰とも親しくなく、少し緊張している。でも、人の気持ちによく気づく、やさしい人。',
+    situation: '転校初日の放課後の教室。あなたは窓ぎわの席で、どうしたらいいかわからずにいる。クラスの子たちが、少しずつあなたのほうを気にしはじめている。',
+    events: ['ひとりが勇気を出してあなたに話しかけ、校舎を案内すると言い出す。ほかの子もついて来る。', '案内の途中で、あなたがさりげなく誰かを気づかう。それにみんなが気づいて、あなたを見る目が変わる。', 'みんなで帰り道に寄り道をする。誰があなたの隣を歩くかで、ちょっとした取り合いになる。', '数日がたち、クラスの出し物を決めることになる。みんなが「あなたの意見が聞きたい」と言う。', 'あなたの案に決まり、準備の中心にあなたがいる。みんなが「来てくれてよかった」と伝える。'],
+    rel: (i) => i === 0 ? 'あなたの隣の席の子。最初に話しかける勇気を出す。' : 'クラスメイト。最初は遠くから見ていたが、だんだんあなたのことが気になっていく。' },
+  { k: 'taichou', icon: '🛡', label: '隊長', sub: '頼りないと思われていたあなたが、みんなに「ついて行きます」と言われる',
+    title: '頼りないと思われていた隊長',
+    userRole: 'この隊の新しい隊長になったばかり。自分に自信がなく、まわりにも「本当に大丈夫？」と思われている。でも、仲間をよく見ていて、いざというときは仲間を守ろうとする人。',
+    situation: '任務の前の作戦室。新しく隊長になったあなたを、隊員たちは少し不安そうに見ている。誰も口には出さないけれど、まだ隊長として認めきれていない空気がある。',
+    events: ['小さなもめごとが起きて、隊員どうしが言い合いになる。あなたがどう収めるかを、みんなが見ている。', 'あなたが、ひとりひとりのいいところをちゃんと知っていることがわかり、隊員たちが驚く。', '任務の途中で、思いがけない危険が起きる。あなたが迷わず仲間をかばう。', '無事に戻ったあと、隊員たちがあなたのまわりに集まり、ひとりずつ「さっきはありがとう」と伝える。', 'みんなが「あなたについて行きます」「あなたが隊長でよかった」と言い、これからもよろしくと笑う。'],
+    rel: () => 'あなたの隊の隊員。最初はあなたを少し頼りなく思っているが、本当は仲間思い。' },
+  { k: 'mitsukete', icon: '🌱', label: '見つけてもらう人', sub: '隅っこにいたあなたの優しさに、ひとりの子が気づいてくれる',
+    title: '隅っこのやさしさを、見つけてくれた子',
+    userRole: 'いつも集まりの隅っこにいて、目立たない。誰にも気づかれないところで、さりげなく人を助けている。',
+    situation: 'いつもの放課後。あなたはいつものように隅っこの席で、誰かが散らかしたままにしていたものを、こっそり片づけている。',
+    events: ['ひとりの子が、あなたがこっそり人を助けているところを見てしまう。「……いつも、あなただったんですね」', 'その子が、ほかの子たちにもあなたのしてきたことを話す。みんなが驚き、少し照れながらお礼を言いに来る。', 'みんながあなたを輪の中に誘う。あなたが戸惑っても、その子がそっと隣にいてくれる。', 'あなたが自分のことを「隅っこにいるのが似合う」と言うと、みんなが本気で否定する。', 'その子が「あなたを見つけられて、よかった」と伝える。気づけば、あなたのまわりに人がいる。'],
+    rel: (i) => i === 0 ? 'あなたのやさしさに最初に気づく子。ずっと前から、なんとなくあなたのことが気になっていた。' : '同じ集まりの子。今まであなたの良さに気づけていなかったことを、少し悔やんでいる。' },
+];
+function stFromTpl(t) { const ms = stMembers(ST.g), rels = {}; ms.forEach((c, i) => { rels[c.id] = t.rel(i); }); return { id: '', title: t.title, userName: '', userRole: t.userRole, situation: t.situation, events: t.events.slice(), rels }; }
 function stBlank() { return { id: '', title: '', userName: '', userRole: '', situation: '', events: [], rels: {} }; }
 function renderStoryEdit() {
   const g = ST.g, x = ST.edit, ms = stMembers(g), ura = isUraGroup(g);
@@ -5138,6 +5161,7 @@ function stGo(st) {
 $('stBody').onclick = async (e) => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'stNew') { ST.edit = stBlank(); renderStoryEdit(); $('stBody').scrollTop = 0; return; }
+  if (b.id === 'stTpl') { pickSheet('📖 物語のひな形（あなたが主人公）', STORY_TPL.map((t) => ({ v: t.k, label: `${t.icon} ${t.label}`, sub: t.sub, color: '#c0587e' })), (v) => { const t = STORY_TPL.find((x) => x.k === v); if (!t) return; ST.edit = stFromTpl(t); renderStoryEdit(); $('stBody').scrollTop = 0; toast('ひな形を入れました。名前や出来事は好きに書き直せます', 3500); }); return; } // 第142版
   if (b.id === 'stCancel') { ST.edit = null; renderStories(); return; }
   if (b.id === 'stSave') { const st = await stSave(); if (st) { toast('保存しました'); ST.edit = null; renderStories(); } return; }
   if (b.id === 'stSaveGo') { const st = await stSave(); if (st) { ST.edit = null; renderStories(); stGo(st); } return; }

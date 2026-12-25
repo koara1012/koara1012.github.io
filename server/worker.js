@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第141版（2026-12-25 04:10:00 更新・📞 通話の記録をタップで会話の履歴・寝落ち確認はキャラが話し終えてから数える）';
+const VERSION = '第142版（2026-12-25 16:00:00 更新・🎭 ストーリーに「物語のひな形」（転校生・隊長・見つけてもらう人）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備

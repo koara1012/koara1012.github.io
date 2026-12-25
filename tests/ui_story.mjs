@@ -71,6 +71,14 @@ await page.click('#btnCall'); await page.waitForTimeout(200);
 ok(await page.evaluate(() => /ストーリーではじめる/.test($('gcPickBox').textContent)), '📞 shows story option');
 await page.click('#gcPickBox button:has-text("ストーリーではじめる")'); await page.waitForTimeout(500);
 ok(await page.evaluate(() => S.view === 'story' && /まだお話がありません/.test($('stBody').textContent)), 'story list (empty)');
+// 第142版：物語のひな形
+await page.click('#stTpl'); await page.waitForTimeout(300);
+ok(await page.evaluate(() => /見つけてもらう人/.test($('gcPickBox').textContent) && /隊長/.test($('gcPickBox').textContent) && /転校生/.test($('gcPickBox').textContent)), 'template sheet');
+await page.click('#gcPickBox button:has-text("見つけてもらう人")'); await page.waitForTimeout(400);
+const tp = await page.evaluate(() => ({ t: $('stT').value, ev: $('stEv').value.split('\n').length, rels: [...document.querySelectorAll('#stBody [data-rel]')].map((x) => x.value) }));
+ok(/見つけてくれた子/.test(tp.t) && tp.ev === 5 && tp.rels.length >= 2 && /最初に気づく子/.test(tp.rels[0]) && /同じ集まり/.test(tp.rels[1]), 'template fills editor ' + JSON.stringify(tp).slice(0, 160));
+await page.screenshot({ path: (process.env.SHOT_DIR || '/tmp') + '/story_tpl.png' });
+await page.click('#stCancel'); await page.waitForTimeout(200);
 await page.click('#stNew'); await page.waitForTimeout(200);
 ok(await page.evaluate(() => document.querySelectorAll('#stBody [data-rel]').length === 3), 'relation box per member');
 await page.fill('#stT', '屋上で雨宿り'); await page.fill('#stUN', 'ハルト'); await page.fill('#stUR', '転校生');

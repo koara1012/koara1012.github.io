@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第143版（2026-12-25 16:30:00 更新・通話：声の聞き取りで漢字や一文字がずれても、キャラが自然に受け取る）';
+const VERSION = '第144版（2026-12-25 16:40:00 更新・🎭 物語のひな形に、看病・記憶をなくした人・雨の日の傘・誕生日を知られていた）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備

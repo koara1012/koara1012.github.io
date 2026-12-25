@@ -73,7 +73,7 @@ await page.click('#gcPickBox button:has-text("ストーリーではじめる")')
 ok(await page.evaluate(() => S.view === 'story' && /まだお話がありません/.test($('stBody').textContent)), 'story list (empty)');
 // 第142版：物語のひな形
 await page.click('#stTpl'); await page.waitForTimeout(300);
-ok(await page.evaluate(() => /見つけてもらう人/.test($('gcPickBox').textContent) && /隊長/.test($('gcPickBox').textContent) && /転校生/.test($('gcPickBox').textContent)), 'template sheet');
+ok(await page.evaluate(() => ['見つけてもらう人', '隊長', '転校生', '看病', '記憶をなくした人', '雨の日の傘', '誕生日を知られていた'].every((w) => $('gcPickBox').textContent.includes(w))), 'template sheet (7)');
 await page.click('#gcPickBox button:has-text("見つけてもらう人")'); await page.waitForTimeout(400);
 const tp = await page.evaluate(() => ({ t: $('stT').value, ev: $('stEv').value.split('\n').length, rels: [...document.querySelectorAll('#stBody [data-rel]')].map((x) => x.value) }));
 ok(/見つけてくれた子/.test(tp.t) && tp.ev === 5 && tp.rels.length >= 2 && /最初に気づく子/.test(tp.rels[0]) && /同じ集まり/.test(tp.rels[1]), 'template fills editor ' + JSON.stringify(tp).slice(0, 160));

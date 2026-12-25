@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第142版（2026-12-25 16:00:00 更新・🎭 ストーリーに「物語のひな形」（転校生・隊長・見つけてもらう人）';
+const VERSION = '第143版（2026-12-25 16:30:00 更新・通話：声の聞き取りで漢字や一文字がずれても、キャラが自然に受け取る）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -3551,6 +3551,13 @@ ${ls.map((x) => '  - ' + x.replace(/\n/g, ' ')).join('\n')}
 ${just ? '- ついさっき、上のいちばん下の反応をしたところ。**この返事で**、何が起きたのかを、はっきり疑問に思う（気のせいにして流さない）。ユーザーに問いただしてもよい。\n- そのあとも' : '- '}このことを、はっきり疑問に思い続けている。ときどき（毎回ではなく、会話の流れが合うときに）蒸し返して、ユーザーに問いただしたり、疑ったり、思い出して気にしたりする。
 `;
 }
+// 第143版：聞き取りのずれ（ユーザーの依頼）。声を文字にすると、読みは合っていても漢字や一文字が違うことがある。物語の外の決まりとして AI にだけ伝え、キャラは自然に受け取る
+const STT_RULE = `
+# 聞き取りについて（物語の外の決まり。口に出さない）
+- ユーザーの言葉は声を文字にしたもので、読みは合っていても、漢字が違ったり一文字ずれたりすることがある。
+- 読みが同じ・似ている、または一部の字が合っていれば、そのとおりの意味（とくに、その場にいる人やキャラクターの名前を呼んだもの）として自然に受け取って返す。字の違いを指摘したり、言い直させたり、話題にしたりしない。聞き取り・文字・変換のことには、一切ふれない。
+- ただし、文字がひどく崩れていて意味がまったくわからないときだけは、その場面に合う自然な言い方で聞き直してよい。
+`;
 const SP_PLACES = ['左前', '前', '右前', '左', '右', '左後ろ', '後ろ', '右後ろ', '耳元', '近く', '遠く', '膝枕', '左の肩', '右の肩', '元の席'];
 function spatialRule(cl, group) {
   if (!cl.spatial) return ''; // 第122版：1対1も
@@ -3627,7 +3634,7 @@ function rivalsOf(v) { return String(v || '').replace(/\r/g, '').split('\n').map
 function modeRuleBase(cl, group) {
   const rv = cl.love === 'hiiki' ? `\n## 下げる相手（ユーザーが書いたメモ）\n${(cl.rivals || []).length ? cl.rivals.map((x) => `- ${x.name}${x.about ? '：' + x.about : ''}`).join('\n') : '（まだ書かれていない。ユーザー以外の男性全般を下げて、ユーザーを立てる）'}` : '';
   const lv = cl.love && LOVE_MODES[cl.love] ? `\n# 今は💕 ${LOVE_MODES[cl.love].name}（ユーザーが選んだ。通話のあいだ続く）\n- ${LOVE_MODES[cl.love].rule}${rv}${group ? '\n- グループなので、みんなで（それぞれの性格らしく）。' : ''}\n- ユーザーが「ふつうに戻して」と言ったり、ほかの遊びを始めたりしたら、自然に合わせる。` : '';
-  return modeRuleCore(cl, group) + lv + sfxRule(cl, group) + ambRule(cl, group) + spatialRule(cl, group) + tsRule(cl, group);
+  return modeRuleCore(cl, group) + lv + sfxRule(cl, group) + ambRule(cl, group) + spatialRule(cl, group) + tsRule(cl, group) + STT_RULE;
 }
 function modeRuleCore(cl, group) {
   let t = '\n- ユーザーに遊び（しりとり・なぞなぞ・クイズ・「どっちが好き？」・20の質問・ウミガメのスープ・物語リレー・2つの本当と1つの嘘・読み聞かせなど）に誘われたら、性格らしく乗って、ルールを守って遊んでよい。';

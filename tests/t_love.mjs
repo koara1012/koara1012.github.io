@@ -59,6 +59,7 @@ for (const [k, nm, w] of [['kokuhaku', '告白モード', '本気で告白'], ['
 d = await call('POST', '/call/say', { id, love: '' });
 d = await call('POST', '/call/say', { id, love: 'toriai' }); ok(!d.mode || !d.mode.love, 'toriai: not in 1:1 (第135版)');
 d = await call('POST', '/call/say', { id, love: 'rush' }); ok(!d.mode || !d.mode.love, 'rush: not in 1:1');
+ok(hang().sys.includes('聞き取りについて') && hang().sys.includes('一切ふれない'), 'stt rule in calls (第143版)');
 d = await call('POST', '/call/say', { id, love: 'kiku' }); ok(d.mode.love === 'kiku' && hang().sys.includes('聞いてもらうモード') && hang().sys.includes('119番') && hang().sys.includes('相談はすすめず'), '1:1 kiku (第140版)');
 d = await call('POST', '/call/say', { id, love: 'ryokata' }); ok(d.mode.love === 'ryokata' && hang().sys.includes('両片想い'), '1:1 ryokata');
 d = await call('POST', '/call/say', { id, love: '' });

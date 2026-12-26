@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第147版（2026-12-26 14:40:00 更新・🎭 ひな形に8つ（遭難・時間が巻き戻る・宝くじ・幽霊・最後の地図・停電の夜・迷子の子・入院先））';
+const VERSION = '第148版（2026-12-26 15:00:00 更新・🎭 ひな形「幽霊が見える（いじめていた子）」）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備

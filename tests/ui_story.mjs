@@ -90,6 +90,10 @@ const hs = saved.stories.find((x) => x.rand === 'hbr');
 ok(hs && /キャンサー/.test(hs.situation), 'rand saved on server');
 const rr = await page.evaluate(() => { const x = ST.list.find((y) => y.rand === 'hbr'); const seen = new Set(); for (let i = 0; i < 12; i++) seen.add(stReroll(x).situation); return seen.size; });
 ok(rr >= 3, 'missions vary (' + rr + ')');
+// 第150版：デート
+const dt = await page.evaluate(() => { const t = STORY_TPL.find((x) => x.k === 'date'); ST.edit = stFromTpl(t); renderStoryEdit(); const set = new Set(); for (let i = 0; i < 10; i++) set.add(stReroll(ST.edit).events.join('|')); return { sit: $('stSit').value, ev: $('stEv').value.split('\n').length, role: $('stUR').value, hint: /デートのプラン/.test($('stBody').textContent), n: set.size }; });
+ok(/デートの日/.test(dt.sit) && dt.ev === 6 && /不釣り合い/.test(dt.role) && dt.hint && dt.n >= 5, 'date template ' + JSON.stringify({ ev: dt.ev, hint: dt.hint, n: dt.n }));
+await page.click('#stCancel'); await page.waitForTimeout(200);
 await page.click('#stNew'); await page.waitForTimeout(200);
 ok(await page.evaluate(() => document.querySelectorAll('#stBody [data-rel]').length === 3), 'relation box per member');
 await page.fill('#stT', '屋上で雨宿り'); await page.fill('#stUN', 'ハルト'); await page.fill('#stUR', '転校生');

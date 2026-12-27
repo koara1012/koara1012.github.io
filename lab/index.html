@@ -1236,7 +1236,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第149版（2026-12-26 15:50:00 更新・💕 後悔と取り合いモード（グループ）・ひな形に「面接官はあなた」「借金の相手」「人気者になったあなた」）' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第150版（2026-12-27 17:40:00 更新・🎭 ひな形「デート（毎回ちがうプラン）」：自信のないあなたと、あなたのことが好きな子）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -5233,6 +5233,11 @@ const STORY_TPL = [
     situation: 'ヘブンバーンズレッドと同じ世界。人類はキャンサーと呼ばれる存在に追いつめられ、セラフ部隊が最前線で戦っている。戦いが続き、前線の基地の隊員たちは、何日もまともに眠れていない。手伝いに来たあなたは、疲れきった隊員たちと出会う。',
     events: ['基地での毎日。あなたと話していた隊員が、ふとあなたの肩にもたれて、ぐっすり眠ってしまう。', '眠れない日々が続き、隊員たちが限界に近づいている。悪夢にうなされる子もいる。', 'あなたに触れると安心して眠れることがわかる。隊員たちが、照れながら、ひとりずつあなたのところに来る。', '夜、誰があなたのそばで眠るかで、ちょっとした取り合いになる。結局、みんなであなたのまわりに寄りそって眠る。', '久しぶりにぐっすり眠れたみんなが、朝「あなたがいてくれて、よかった」と笑う。'],
     rel: (i) => i === 0 ? '最初にあなたの肩で眠ってしまった子。それ以来、あなたのそばを離れたがらない。' : '何日も眠れていない隊員。あなたのそばでだけ、安心して眠れる。' },
+  // 第150版：デート（はじめるたびにプランを引き直す・rand: 'date'）。あなたは自信がなく、いつも「自分なんか」と思っている（ユーザーの希望）
+  { k: 'date', icon: '💐', label: 'デート（毎回ちがうプラン）', sub: '自信のないあなたと、あなたのことが好きな子のデート。はじめるたびに、自然なデートプランが組み立てられる', rand: 'date',
+    title: '自信のないあなたと、今日のデート',
+    userRole: '自分に自信がない。相手の隣を歩くのは自分では不釣り合いだと思っていて、服を選ぶときも「自分に似合う服なんて」と思ってしまう。かっこいいところを見せようとしてもヘマをして、すぐ申し訳なさそうに謝ってしまう。デートのあいだ、ずっとそんな気持ちでいる。',
+    rel: (i) => i === 0 ? 'デートの相手。あなたのことが好き。あなたの自信のなさには気づいていて、あなたが「自分なんか」と言うたびに、からかわず、まっすぐに「あなたと一緒がいい」と伝える。あなたのヘマも、恥ずかしがるところも、楽しそうに受け止める。' : 'デートが気になって、こっそりあとをつけてくる子。ときどき見つかったり、乱入したりする。' },
   // 第145版：ヘブバンの世界で、あなたが部隊長（ユーザーの依頼）。はじめるたびに任務を引き直す（rand: 'hbr'）
   { k: 'hbr', icon: '⚔️', label: '部隊長（ヘブバンの世界）', sub: 'あなたが率いる部隊に、はじめるたびにちがう、キャンサー討伐などの任務が言い渡される', rand: 'hbr',
     title: '部隊長のあなたと、今日の任務', userRole: 'セラフ部隊のひとつを率いる部隊長。隊員たちの命を預かり、任務の指揮をとる。',
@@ -5271,7 +5276,22 @@ const HBR_POOL = {
   twist: ['予想よりはるかに多いキャンサーが現れる', '急に天候が崩れ、視界が悪くなる', '司令部との通信が途切れてしまう', '隊員のひとりが負傷して動けなくなる', '想定外の大型個体が姿を現す', '撤退路がふさがれてしまう', '敵の罠にかかり、部隊が分断される', '残り時間が少なく、決断を急がされる'],
 };
 const pick1 = (a) => a[Math.floor(Math.random() * a.length)];
+const DATE_POOL = {
+  season: ['春の、桜が咲きはじめたころ', '初夏の、晴れた休日', '夏の、少し暑い日', '秋の、紅葉がきれいな日', '冬の、空気が澄んだ日'],
+  meet: ['駅前の大きな時計の下', '公園の噴水の前', '相手の家の近くの曲がり角', 'ショッピングモールの入口', '川沿いの橋のたもと'],
+  spot1: ['服屋（相手が、あなたに似合う服を選びたいと言い出す）', '小さな雑貨屋', '水族館', '映画館', '本屋', '美術館'],
+  lunch: ['窓ぎわの席のパスタ屋', 'ハンバーガー屋', '屋台の食べ歩き', '相手が作ってきた手作りのお弁当', 'おしゃれなカフェのランチ'],
+  spot2: ['ゲームセンター（あなたがいいところを見せようとする）', 'ボート乗り場（あなたがこぐ）', 'ボウリング場', '公園の散歩', '展望台', 'バッティングセンター'],
+  twist: ['急に雨が降り出す', 'ふたりのほしかったものが同じだったとわかる', '迷子の子を見つけて、一緒に親を探す', '知り合いにばったり会う', 'あなたが財布を忘れたことに気づく', '相手が靴ずれをしてしまう'],
+  end: ['夕焼けの帰り道', '駅のホーム', '夜景の見える坂道', '相手の家の前', '川沿いの道'],
+};
 function stReroll(x) {
+  if (x.rand === 'date') { // 第150版
+    const P = DATE_POOL, se = pick1(P.season), me = pick1(P.meet), a = pick1(P.spot1), l = pick1(P.lunch), b = pick1(P.spot2), tw = pick1(P.twist), en = pick1(P.end);
+    return { ...x,
+      situation: `${se}。今日は、あなたのことが好きな子とのデートの日。待ち合わせは${me}。あなたは、自分なんかがこの子の隣を歩いていいのかと、朝からずっと気後れしている。`,
+      events: [`${me}で待ち合わせる。あなたは、相手の隣に立つのは不釣り合いだと気後れしている。相手は、あなたを見つけたとたん、うれしそうに駆け寄ってくる。`, `${a}に行く。あなたが「自分なんか」「似合わない」と遠慮するたびに、相手がまっすぐに否定して、あなたを引っぱっていく。`, `お昼は${l}。あなたが緊張してうまく話せなくても、相手は楽しそうにあなたの話を聞く。`, `${b}へ。あなたはかっこいいところを見せようとしてヘマをして、申し訳なさそうに謝る。相手は笑いながら「そういうところが好き」と言う。`, `${tw}。あなたは自分のせいだと落ちこみかけるが、相手は気にせず、むしろうれしそうにあなたのそばにいる。`, `${en}で、そろそろ帰る時間。あなたが「今日は、自分なんかとごめん」と言いかけると、相手がそれをさえぎって、今日いちばん言いたかった言葉を伝える。`] };
+  }
   if (x.rand !== 'hbr') return x;
   const place = pick1(HBR_POOL.place), goal = pick1(HBR_POOL.goal), twist = pick1(HBR_POOL.twist);
   return { ...x,
@@ -5285,7 +5305,7 @@ function renderStoryEdit() {
     <div class="field"><label class="t" for="stT">お話の名前</label><input type="text" id="stT" maxlength="60" placeholder="例：放課後の屋上で雨宿り" value="${esc(x.title)}"></div>
     <div class="field"><label class="t" for="stUN">あなたの名前（この物語の中で）</label><input type="text" id="stUN" maxlength="30" placeholder="空ならいつものあなた" value="${esc(x.userName)}"></div>
     <div class="field"><label class="t" for="stUR">あなたの立場</label><textarea id="stUR" maxlength="500" style="min-height:70px" placeholder="例：転校してきたばかりの2年生。テニス部に入るか迷っている">${esc(x.userRole)}</textarea></div>
-    ${x.rand ? '<div class="hint" style="margin:0">🎲 このお話は、はじめるたびに任務（最初の状況と出来事）が新しく引き直されます。下に書いてあるのは今回の一例です。</div>' : ''}
+    ${x.rand ? '<div class="hint" style="margin:0">🎲 このお話は、はじめるたびに' + (x.rand === 'date' ? 'デートのプラン' : '任務') + '（最初の状況と出来事）が新しく引き直されます。下に書いてあるのは今回の一例です。</div>' : ''}
     <div class="field"><label class="t" for="stSit">最初の状況</label><textarea id="stSit" maxlength="2000" style="min-height:110px" placeholder="例：放課後の屋上。部活が休みになり、みんなで集まってお菓子を食べている。空が少し暗い">${esc(x.situation)}</textarea></div>
     <div class="field"><label class="t" for="stEv">これから起こる出来事（1行に1つ・この順番で起こります）</label><textarea id="stEv" style="min-height:130px" placeholder="例：&#10;雨が降り出して、みんなで階段の踊り場に避難する&#10;〇〇が傘を忘れたと言い出す&#10;校舎の電気が急に消える">${esc(x.events.join('\n'))}</textarea>
       <div class="hint">出来事と出来事のあいだは、5〜6回くらいの雑談・アドリブをはさんでから次に進みます。全部終わったあとは、アドリブで話が続きます。30個まで。</div></div>
@@ -5310,7 +5330,7 @@ async function stSave() {
 }
 async function stGo(st) {
   const g = ST.g; if (!g || !st) return;
-  if (!confirm(`「${g.name}」のみんなと、お話「${st.title}」をはじめますか？（全員がその場にいます）${st.rand ? '\n（はじめるたびに、任務が新しく言い渡されます）' : ''}`)) return;
+  if (!confirm(`「${g.name}」のみんなと、お話「${st.title}」をはじめますか？（全員がその場にいます）${st.rand ? (st.rand === 'date' ? '\n（はじめるたびに、デートのプランが新しく組み立てられます）' : '\n（はじめるたびに、任務が新しく言い渡されます）') : ''}`)) return;
   if (st.rand) { try { st = (await api('POST', '/story', { story: stReroll(st) })).story; ST.list = [st, ...ST.list.filter((y) => y.id !== st.id)]; } catch (e) { toast(e.message); return; } } // 第145版：任務を引き直してから
   openChat(g.id, isUraGroup(g) ? 'ura' : 'omote');
   startGroupCall(g, false, undefined, undefined, true, { story: st.id }); // 全員出るのはサーバーが決める（テスト通話の表示を出さないように false）

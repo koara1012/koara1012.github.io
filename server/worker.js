@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第149版（2026-12-26 15:50:00 更新・💕 後悔と取り合いモード（グループ）・ひな形に「面接官はあなた」「借金の相手」「人気者になったあなた」）';
+const VERSION = '第150版（2026-12-27 17:40:00 更新・🎭 ひな形「デート（毎回ちがうプラン）」：自信のないあなたと、あなたのことが好きな子）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備

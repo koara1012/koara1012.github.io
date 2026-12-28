@@ -429,13 +429,15 @@ body.rotmode #rotwrap{transform:var(--RT)}
 <script>
 'use strict';
 /* ====== 版 ====== */
-const VERSION = { no: 36, at: '2026-12-28 10:35:00' };
+const VERSION = { no: 37, at: '2026-12-28 10:50:00' };
 const VERSION_TEXT = `${/\/lab\//.test(location.pathname) ? '試作・' : ''}統合 第${VERSION.no}回（${VERSION.at} 更新・akari.html 第6回がもと）`;
 
 /* ====== 改善ログ（他のAIへの引き継ぎ用）======
    改善のたびに「## 第〜回」を先頭側へ追記し、概要も最新に保つ */
 const DEV_LOG = `# 朱里ノベル 統合の試作（lab/novel.html） 改善ログ
 ※ 本番 akari.html 第6回をもとにした試作。保存先は本番と分けている（localStorage lab.settings / lab.logs、IndexedDB akariLab）。
+## 統合 第37回（2026-12-28 10:50:00・LINE風 第155版）
+- 📅 日付の演出の効果音が、iPhoneでページを開いた直後に鳴らず、あとで画面をタップした瞬間に（BGMと一緒に）遅れて鳴っていたのを直した。原因：音が出せない状態（AudioContext が suspended）のとき resume() を待っていたため、タップで resume が通った瞬間に再生まで進んでいた。今は、音が出せない状態ならその回は鳴らさない（遅れて鳴らない）。
 ## 統合 第36回（2026-12-28 10:35:00・LINE風 第154版）
 - 📅 日付の演出の Day の動きを本編どおりに作り直し（ユーザーが本編の動画で確認）：昨日が大きく出ている（0〜0.9秒）→ 元の大きさに縮む（0.1秒）→ 弧にそって1つぶんだけ、きっちりスライド（0.16秒・ここで効果音）→ 今日がほんの少し大きくなる（0.14秒・少し弾む）。
   前回は前々日から2つぶん、ゆっくり回っていた。各項目は弧の向きに合わせて傾ける（rotate(角度)）。真ん中の点も大きいときは少し大きい。ふつうの大きさは 0.74、大きいときは 1.0。
@@ -2895,8 +2897,8 @@ async function introSE(){
   if (!INTRO_CFG.se) return; const c = ensureCtx(); if (!c) return;
   try{
     if (introSeFor !== INTRO_CFG.se){ const r = await loadRec(INTRO_CFG.se); if (!r) return; introSeBuf = await decodeAudio(c, r.buf.slice(0)); introSeFor = INTRO_CFG.se; }
-    if (c.state !== 'running') try{ await c.resume(); }catch(e){}
-    if (c.state !== 'running') return;   // iPhone は、ページを開いた直後は画面にさわるまで音を出せない
+    // iPhone は、ページを開いた直後は画面にさわるまで音を出せない。そのとき resume() を待つと、タップした瞬間に遅れて鳴ってしまう（第37回で直した）ので、待たずにやめる
+    if (c.state !== 'running'){ log('info', '日付の演出の効果音：まだ音を出せない状態だったので鳴らしませんでした（画面にさわる前）'); return; }
     const s = c.createBufferSource(), g = c.createGain(); s.buffer = introSeBuf; g.gain.value = 0.9; s.connect(g); g.connect(c.destination); s.start(0);
   }catch(e){ log('warn', '日付の演出の効果音を鳴らせませんでした：' + e.message); }
 }
@@ -3007,7 +3009,8 @@ function renderIntroUI(){
   h += `<p class="note">ピンクの帯は、今日（朝4:00から）どの部屋でも立ち絵モードを開いた時刻と、今の時刻です（この端末の記録）。画面をタップすると演出を飛ばせます。iPhoneでは、ページを開いた直後は音が鳴らないことがあります（部屋を選び直したときは鳴ります）。素材はこの端末の中だけに保存し、サーバーには送りません。</p>`;
   box.innerHTML = h;
   $('#inOn').onchange = e => { S.introOff = !e.target.checked; saveS(); };
-  $('#inTry').onclick = () => { $('#menu').classList.remove('show'); introGate = playIntro(true); };
+  const wake = () => { const c = ensureCtx(); if (c && c.state !== 'running') c.resume().catch(() => {}); };   // ボタンを押した瞬間に音を出せる状態にしておく
+  $('#inTry').onclick = () => { wake(); $('#menu').classList.remove('show'); introGate = playIntro(true); };
   $('#inArtAdd').onclick = () => pickImage(async f => { INTRO_CFG.arts.push({ id: await putRec(f), eyes:[] }); await introSave(); renderIntroUI(); toast('一枚絵を足しました'); });
   box.querySelectorAll('[data-inEye]').forEach(b => b.onclick = () => pickImage(async f => { const a = INTRO_CFG.arts[+b.dataset.ineye]; if (!a) return; a.eyes.push(await putRec(f)); await introSave(); renderIntroUI(); toast('目のパーツを足しました'); }));
   box.querySelectorAll('[data-inEyeDel]').forEach(b => b.onclick = async () => { const a = INTRO_CFG.arts[+b.dataset.ineyedel]; if (!a) return; for (const id of a.eyes) await delRec(id); a.eyes = []; await introSave(); renderIntroUI(); });
@@ -3015,7 +3018,7 @@ function renderIntroUI(){
   box.querySelectorAll('[data-inBg]').forEach(b => b.onclick = () => pickImage(async f => { const k = b.dataset.inbg, old = INTRO_CFG.bgs[k]; INTRO_CFG.bgs[k] = await putRec(f); await introSave(); if (old) await delRec(old); renderIntroUI(); toast('背景を入れました'); }));
   box.querySelectorAll('[data-inBgDel]').forEach(b => b.onclick = async () => { const k = b.dataset.inbgdel, old = INTRO_CFG.bgs[k]; delete INTRO_CFG.bgs[k]; await introSave(); if (old) await delRec(old); renderIntroUI(); });
   $('#inSePick').onclick = () => $('#fInSe').click();
-  if (INTRO_CFG.se){ $('#inSeTest').onclick = () => introSE(); $('#inSeDel').onclick = async () => { const old = INTRO_CFG.se; INTRO_CFG.se = null; await introSave(); await delRec(old); introSeFor = null; renderIntroUI(); }; }
+  if (INTRO_CFG.se){ $('#inSeTest').onclick = async () => { const c = ensureCtx(); if (c && c.state !== 'running') try{ await c.resume(); }catch(e){} introSE(); }; $('#inSeDel').onclick = async () => { const old = INTRO_CFG.se; INTRO_CFG.se = null; await introSave(); await delRec(old); introSeFor = null; renderIntroUI(); }; }
 }
 $('#fInSe').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;

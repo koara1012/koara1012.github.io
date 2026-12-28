@@ -93,7 +93,7 @@ body.rotmode #rotwrap{width:var(--RW);height:var(--RH);transform-origin:0 0;tran
 </head>
 <body>
 <header>
-  <div class="t"><a href="./novel.html" id="back" aria-label="立ち絵画面へ戻る">‹</a><h1>📅 日付の演出テスト</h1></div>
+  <div class="t"><a href="./" id="back" aria-label="トークに戻る">‹</a><h1>📅 日付の演出テスト</h1></div>
   <div class="ver" id="ver"></div>
   <details><summary>この版で変えたこと</summary><ul id="verLog"></ul></details>
 </header>
@@ -141,8 +141,9 @@ body.rotmode #rotwrap{width:var(--RW);height:var(--RH);transform-origin:0 0;tran
 <script>
 'use strict';
 /* ===== 版（画面の一番上に出す）。直したら VERSION を上げ、VER_LOG の先頭に足す ===== */
-const VERSION = '第1版（2026-12-28 18:10:00 更新）';
+const VERSION = '第2版（2026-12-28 17:45:00 更新）';
 const VER_LOG = [
+  '第2版：このページは、トークの設定の「🎙 声づくり」の下から開くようにしました。左上の［‹］でトークに戻ります。',
   '第1版：はじめて作りました。立ち絵画面の「📅 日付の演出」を、Day・曜日・時刻・帯の名前・画像を好きに決めて流せるテストのページです。時計はいつも 0:00 からパタパタ。止めずに最後まで流し、暗転して約3.5秒後にこの画面へ戻ります。テンプレートで保存できます。',
 ];
 /* このページは、立ち絵画面（novel.html）と同じ場所の IndexedDB を読む（素材・ふだんの演出の設定・フォント）。

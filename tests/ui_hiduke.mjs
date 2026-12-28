@@ -13,9 +13,10 @@ page.on('pageerror', (e) => { fails++; console.log('PAGE ERROR', e.message); });
 page.on('dialog', (d) => d.accept());
 await page.route('https://app.test/**', (r) => { const p = new URL(r.request().url()).pathname; try { r.fulfill({ body: readFileSync(REPO + p), contentType: p.endsWith('.html') ? 'text/html' : 'application/octet-stream' }); } catch (_) { r.fulfill({ status: 404, body: '' }); } });
 const png = (c) => `(async () => { const cv = document.createElement('canvas'); cv.width = 32; cv.height = 18; const x = cv.getContext('2d'); x.fillStyle = '${c}'; x.fillRect(0, 0, 32, 18); const b = await new Promise((res) => cv.toBlob(res)); return new File([b], '${c.slice(1)}.png', { type: 'image/png' }); })()`;
+{ const ix = readFileSync(REPO + '/chat/index.html', 'utf8'); const a = ix.indexOf('🎙 声づくりを開く'), b = ix.indexOf('href="./hiduke.html"'), c = ix.indexOf('この iPhone だけの設定'); ok(a > 0 && b > a && b < c, 'talk settings: 日付の演出テスト right below 声づくり'); }
 // 立ち絵画面の素材（背景・一枚絵・音）を先に入れておく
 await page.goto('https://app.test/chat/novel.html'); await page.waitForTimeout(400); await page.mouse.click(200, 200); await page.waitForTimeout(400);
-ok(await page.evaluate(() => !!$('#inTest')), 'novel: test page button');
+ok(await page.evaluate(() => !$('#inTest')), 'novel: no button in 素材 (moved to the talk settings)');
 await page.evaluate(async (src) => {
   const mk = eval(src[0]), mk2 = eval(src[1]);
   GLOBAL.bg = await putRec(await mk); await saveGlobal();
@@ -26,7 +27,7 @@ await page.evaluate(async (src) => {
   INTRO_CFG.se = await putRec(new File([b], 'day.wav', { type: 'audio/wav' })); await introSave();
   localStorage.setItem('novel.introPick', JSON.stringify({ day: introDayStart(Date.now()), id: INTRO_CFG.arts[0].id }));
 }, [png('#3a7'), png('#a37')]);
-await page.evaluate(() => $('#inTest').click()); await page.waitForURL(/hiduke\.html/); await page.waitForFunction(() => window.__ready);
+await page.goto('https://app.test/chat/hiduke.html'); await page.waitForFunction(() => window.__ready);
 ok(await page.evaluate(() => /^第\d+版/.test($('#ver').textContent) && $('#verLog').children.length >= 1), 'version shown at the top');
 ok(await page.evaluate(() => document.querySelectorAll('#slots input').length === 16), '16 slot name inputs');
 ok(await page.evaluate(() => /ふだんの絵/.test($('#artV').textContent) && !!$('#artV img') && !!$('#bgV img')), 'defaults: today\'s art and the normal background');

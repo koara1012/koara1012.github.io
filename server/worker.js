@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第157版（2026-12-28 18:10:00 更新・🧪 日付の演出のテストページ（Day・曜日・時刻・帯の名前・画像を自由に・テンプレート））';
+const VERSION = '第158版（2026-12-28 17:45:00 更新・📅 日付の演出テストを、設定の「声づくり」の下から開くように）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備

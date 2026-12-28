@@ -433,13 +433,15 @@ body.rotmode #rotwrap{transform:var(--RT)}
 <script>
 'use strict';
 /* ====== 版 ====== */
-const VERSION = { no: 39, at: '2026-12-28 18:10:00' };
+const VERSION = { no: 40, at: '2026-12-28 17:45:00' };
 const VERSION_TEXT = `${/\/lab\//.test(location.pathname) ? '試作・' : ''}統合 第${VERSION.no}回（${VERSION.at} 更新・akari.html 第6回がもと）`;
 
 /* ====== 改善ログ（他のAIへの引き継ぎ用）======
    改善のたびに「## 第〜回」を先頭側へ追記し、概要も最新に保つ */
 const DEV_LOG = `# 朱里ノベル 統合の試作（lab/novel.html） 改善ログ
 ※ 本番 akari.html 第6回をもとにした試作。保存先は本番と分けている（localStorage lab.settings / lab.logs、IndexedDB akariLab）。
+## 統合 第40回（2026-12-28 17:45:00・LINE風 第158版）
+- 🧪 日付の演出テストの入り口を、トークの設定の「🎙 声づくり」の下（「📅 日付の演出テスト」）に移した（ユーザーの指示）。素材の欄の［🧪 テストのページを開く］は消した。テストのページの［‹］はトークに戻る。
 ## 統合 第39回（2026-12-28 18:10:00・LINE風 第157版）
 - 🧪 日付の演出のテストを別のページ chat/hiduke.html に（声づくりと同じ形・ページの一番上に「第〜版」）。素材 →「📅 日付の演出」の［🧪 テストのページを開く］から開く。
   Day（Day 1 の前は出さない・31 の次は 32）・曜日・時刻を入力。時計はいつも 0:00 → 入力した時刻。ピンクはその時刻の帯だけ。帯の名前を書きかえられる（テストだけ・空欄は今の名前）。
@@ -3033,12 +3035,10 @@ function renderIntroUI(){
   h += `<p class="note"><b>時計の後ろの背景</b>（帯ごと）：入れていない帯では、素材の「背景」を使います。</p>`;
   for (const s of INTRO_SLOTS){ const id = INTRO_CFG.bgs[s.k];
     h += `<div class="row"><label style="min-width:9em">${esc(s.name)}<span class="note">（${s.label}）</span></label>${th(id)}<button class="b s" data-inBg="${s.k}">選ぶ</button>${id ? `<button class="b d s" data-inBgDel="${s.k}">消す</button>` : ''}</div>`; }
-  h += `<div class="row"><button class="b" id="inTest">🧪 テストのページを開く</button><span class="note">Day・曜日・時刻・帯の名前・画像を好きに決めて流せます</span></div>`;
   h += `<div class="row"><label>Day が回る音</label><button class="b s" id="inSePick">選ぶ</button><span class="note">${nm(INTRO_CFG.se)}</span>${INTRO_CFG.se ? `<button class="b s" id="inSeTest">鳴らす</button><button class="b d s" id="inSeDel">消す</button>` : ''}</div>`;
   h += `<p class="note">ピンクの帯は、今日（朝4:00から）どの部屋でも立ち絵モードを開いた時刻と、今の時刻です（この端末の記録）。画面をタップすると演出を飛ばせます。iPhoneでは、ページを開いた直後は音が鳴らないことがあります（部屋を選び直したときは鳴ります）。素材はこの端末の中だけに保存し、サーバーには送りません。</p>`;
   box.innerHTML = h;
   $('#inOn').onchange = e => { S.introOff = !e.target.checked; saveS(); };
-  $('#inTest').onclick = () => { location.href = './hiduke.html'; };   // 第39回：🧪 日付の演出テスト（別のページ）
   const wake = () => { const c = ensureCtx(); if (c && c.state !== 'running') c.resume().catch(() => {}); };   // ボタンを押した瞬間に音を出せる状態にしておく
   $('#inTry').onclick = () => { wake(); $('#menu').classList.remove('show'); introGate = playIntro(true); };
   $('#inArtAdd').onclick = () => pickImage(async f => { INTRO_CFG.arts.push({ id: await putRec(f), eyes:[] }); await introSave(); renderIntroUI(); toast('一枚絵を足しました'); });

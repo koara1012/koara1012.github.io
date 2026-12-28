@@ -49,7 +49,9 @@ ok(await page.evaluate(() => [...$('#inClock').children].map((e) => e.textConten
 ok(await page.evaluate(() => { const pk = [...document.querySelectorAll('.inSl.pk')]; return pk.length === 1 && pk[0].textContent === 'テスト帯'; }), 'only the 15:45 slot is pink, with the renamed label');
 ok(await page.evaluate(() => /url/.test($('#inBg').style.backgroundImage)), 'normal background used');
 ok(await page.evaluate(() => $('#inDate .n').textContent === '01(月)'), 'Day 01(月)');
-await page.waitForTimeout(900);
+await page.waitForTimeout(1400);
+ok(await page.evaluate(() => !$('#black').classList.contains('on') && $('#play').classList.contains('show')), 'holds the stopped clock (~3秒) before blacking out');
+await page.waitForTimeout(2200);
 ok(await page.evaluate(() => $('#black').classList.contains('on') && $('#play').classList.contains('show')), 'blacks out');
 await page.waitForTimeout(4600);
 ok(await page.evaluate(() => !$('#play').classList.contains('show')), 'back to the form after ~3.5s');

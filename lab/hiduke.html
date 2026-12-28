@@ -141,8 +141,9 @@ body.rotmode #rotwrap{width:var(--RW);height:var(--RH);transform-origin:0 0;tran
 <script>
 'use strict';
 /* ===== 版（画面の一番上に出す）。直したら VERSION を上げ、VER_LOG の先頭に足す ===== */
-const VERSION = '第2版（2026-12-28 17:45:00 更新）';
+const VERSION = '第3版（2026-12-28 17:55:00 更新）';
 const VER_LOG = [
+  '第3版：時計とピンクの線が止まったあと、すぐ暗転せずに約3秒そのまま見せてから暗転するようにしました。',
   '第2版：このページは、トークの設定の「🎙 声づくり」の下から開くようにしました。左上の［‹］でトークに戻ります。',
   '第1版：はじめて作りました。立ち絵画面の「📅 日付の演出」を、Day・曜日・時刻・帯の名前・画像を好きに決めて流せるテストのページです。時計はいつも 0:00 からパタパタ。止めずに最後まで流し、暗転して約3.5秒後にこの画面へ戻ります。テンプレートで保存できます。',
 ];
@@ -315,7 +316,7 @@ async function playTest(){
       while (eyeN < eyes.length && t >= 2.0 + eyeN * 0.28){ eyes[eyeN].classList.add('on'); if (eyeN) eyes[eyeN - 1].classList.remove('on'); eyeN++; }
       if (t >= 3.6 && !phB){ phB = true; $('#inB').classList.add('on'); setTimeout(() => $('#inA').classList.remove('on'), 500); }
       if (t >= 4.1) setClock(plan.startMin + (plan.nowMin - plan.startMin) * ease2((t - 4.1) / 2.8));
-      if (t >= 7.7){ setClock(plan.nowMin); done(); return; }
+      if (t >= 9.9){ setClock(plan.nowMin); done(); return; }   // 第3版：時計と線が止まって（6.9秒）から3秒そのまま見せてから暗転
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);

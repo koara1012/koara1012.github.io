@@ -1,0 +1,76 @@
+// 画面の確かめ（Playwright）。run-all には入らない。使い方：tests で node --no-warnings ui_hiduke.mjs
+// 🧪 日付の演出テスト（chat/hiduke.html・LINE風 第157版 / 統合 第39回）
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
+const require = createRequire(REPO + '/tests/');
+const { chromium } = require('playwright');
+let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log(c ? 'ok' : 'FAIL', m); };
+const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Asia/Tokyo' });
+const page = await ctx.newPage();
+page.on('pageerror', (e) => { fails++; console.log('PAGE ERROR', e.message); });
+page.on('dialog', (d) => d.accept());
+await page.route('https://app.test/**', (r) => { const p = new URL(r.request().url()).pathname; try { r.fulfill({ body: readFileSync(REPO + p), contentType: p.endsWith('.html') ? 'text/html' : 'application/octet-stream' }); } catch (_) { r.fulfill({ status: 404, body: '' }); } });
+const png = (c) => `(async () => { const cv = document.createElement('canvas'); cv.width = 32; cv.height = 18; const x = cv.getContext('2d'); x.fillStyle = '${c}'; x.fillRect(0, 0, 32, 18); const b = await new Promise((res) => cv.toBlob(res)); return new File([b], '${c.slice(1)}.png', { type: 'image/png' }); })()`;
+// 立ち絵画面の素材（背景・一枚絵・音）を先に入れておく
+await page.goto('https://app.test/chat/novel.html'); await page.waitForTimeout(400); await page.mouse.click(200, 200); await page.waitForTimeout(400);
+ok(await page.evaluate(() => !!$('#inTest')), 'novel: test page button');
+await page.evaluate(async (src) => {
+  const mk = eval(src[0]), mk2 = eval(src[1]);
+  GLOBAL.bg = await putRec(await mk); await saveGlobal();
+  INTRO_CFG.arts = [{ id: await putRec(await mk2), eyes: [] }];
+  const sr = 8000, n = 800, b = new ArrayBuffer(44 + n * 2), v = new DataView(b); const w = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(8000 * Math.sin(i / 3)), true);
+  INTRO_CFG.se = await putRec(new File([b], 'day.wav', { type: 'audio/wav' })); await introSave();
+  localStorage.setItem('novel.introPick', JSON.stringify({ day: introDayStart(Date.now()), id: INTRO_CFG.arts[0].id }));
+}, [png('#3a7'), png('#a37')]);
+await page.evaluate(() => $('#inTest').click()); await page.waitForURL(/hiduke\.html/); await page.waitForFunction(() => window.__ready);
+ok(await page.evaluate(() => /^第\d+版/.test($('#ver').textContent) && $('#verLog').children.length >= 1), 'version shown at the top');
+ok(await page.evaluate(() => document.querySelectorAll('#slots input').length === 16), '16 slot name inputs');
+ok(await page.evaluate(() => /ふだんの絵/.test($('#artV').textContent) && !!$('#artV img') && !!$('#bgV img')), 'defaults: today\'s art and the normal background');
+
+// 入力して流す
+await page.fill('#day', '1'); await page.selectOption('#wd', '月'); await page.fill('#time', '15:45');
+await page.fill('#slots input[data-k="pm2"]', 'テスト帯'); await page.dispatchEvent('#slots input[data-k="pm2"]', 'change');
+await page.evaluate(() => { const C = window.AudioContext; const o = C.prototype.createBufferSource; window.__se = 0; C.prototype.createBufferSource = function () { window.__se++; return o.call(this); }; });
+await page.setViewportSize({ width: 844, height: 390 });
+await page.click('#goBtn'); await page.waitForTimeout(600);
+ok(await page.evaluate(() => $('#play').classList.contains('show') && $('#inA').classList.contains('on')), 'plays');
+ok(await page.evaluate(() => { const it = [...document.querySelectorAll('#inArc .inDay')]; return it.length === 5 && it[0].style.display === 'none' && it[1].style.display === 'none' && it[2].style.display === 'none' && /01/.test(it[3].textContent) && /02/.test(it[4].textContent); }), 'Day 1: nothing before it');
+ok(await page.evaluate(() => !document.querySelector('#inSkip') && !/タップで飛ばす/.test($('#play').textContent)), 'no 「タップで飛ばす」');
+await page.mouse.click(400, 200); await page.waitForTimeout(800);
+ok(await page.evaluate(() => $('#play').classList.contains('show')), 'tap does not stop it');
+ok(await page.evaluate(() => window.__se >= 1), 'Day sound played');
+await page.waitForTimeout(5600);
+ok(await page.evaluate(() => [...$('#inClock').children].map((e) => e.textContent).join('') === '1545'), 'clock stops at 15:45');
+ok(await page.evaluate(() => { const pk = [...document.querySelectorAll('.inSl.pk')]; return pk.length === 1 && pk[0].textContent === 'テスト帯'; }), 'only the 15:45 slot is pink, with the renamed label');
+ok(await page.evaluate(() => /url/.test($('#inBg').style.backgroundImage)), 'normal background used');
+ok(await page.evaluate(() => $('#inDate .n').textContent === '01(月)'), 'Day 01(月)');
+await page.waitForTimeout(900);
+ok(await page.evaluate(() => $('#black').classList.contains('on') && $('#play').classList.contains('show')), 'blacks out');
+await page.waitForTimeout(4600);
+ok(await page.evaluate(() => !$('#play').classList.contains('show')), 'back to the form after ~3.5s');
+
+// 画像を入れる・テンプレート
+await page.setViewportSize({ width: 390, height: 844 });
+const fileOf = async (c) => ({ name: c + '.png', mimeType: 'image/png', buffer: Buffer.from(await page.evaluate(async (src) => { const f = await eval(src); return [...new Uint8Array(await f.arrayBuffer())]; }, png(c))) });
+await page.click('#artPick'); await page.setInputFiles('#fImg', await fileOf('#f00')); await page.waitForTimeout(300);
+await page.click('#eyePick'); await page.setInputFiles('#fImg', await fileOf('#00f')); await page.waitForTimeout(300);
+await page.click('#bgPick'); await page.setInputFiles('#fImg', await fileOf('#888')); await page.waitForTimeout(300);
+ok(await page.evaluate(() => T.cur.art && T.cur.eyes.length === 1 && T.cur.bg && document.querySelectorAll('#artV img').length === 2), 'own art + eye part + background');
+await page.fill('#tplName', 'ひな1'); await page.click('#tplSave'); await page.waitForTimeout(200);
+await page.fill('#day', '31'); await page.dispatchEvent('#day', 'change'); await page.click('#artDel'); await page.waitForTimeout(200);
+ok(await page.evaluate(() => T.tpls.length === 1 && !T.cur.art && T.own.length === 3), 'template keeps its images');
+await page.click('[data-load="0"]'); await page.waitForTimeout(300);
+ok(await page.evaluate(() => $('#day').value === '1' && T.cur.art && T.cur.eyes.length === 1 && $('#slots input[data-k="pm2"]').value === 'テスト帯'), 'template loads everything');
+await page.reload(); await page.waitForFunction(() => window.__ready);
+ok(await page.evaluate(() => T.tpls.length === 1 && $('#time').value === '15:45' && !!$('#bgV img')), 'kept after reload');
+await page.fill('#day', '31'); await page.dispatchEvent('#day', 'change');
+await page.click('#goBtn'); await page.waitForTimeout(2600);
+ok(await page.evaluate(() => /32/.test(document.querySelectorAll('#inArc .inDay')[4].textContent) && $('#inEyes div.on') && /url/.test($('#inArt').style.backgroundImage)), 'Day 31 → 32 next; own art with eyes');
+await page.click('[data-del="0"]', { force: true }).catch(() => {});
+await browser.close();
+console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
+process.exit(fails ? 1 : 0);

@@ -433,13 +433,20 @@ body.rotmode #rotwrap{transform:var(--RT)}
 <script>
 'use strict';
 /* ====== 版 ====== */
-const VERSION = { no: 38, at: '2026-12-28 11:05:00' };
+const VERSION = { no: 39, at: '2026-12-28 18:10:00' };
 const VERSION_TEXT = `${/\/lab\//.test(location.pathname) ? '試作・' : ''}統合 第${VERSION.no}回（${VERSION.at} 更新・akari.html 第6回がもと）`;
 
 /* ====== 改善ログ（他のAIへの引き継ぎ用）======
    改善のたびに「## 第〜回」を先頭側へ追記し、概要も最新に保つ */
 const DEV_LOG = `# 朱里ノベル 統合の試作（lab/novel.html） 改善ログ
 ※ 本番 akari.html 第6回をもとにした試作。保存先は本番と分けている（localStorage lab.settings / lab.logs、IndexedDB akariLab）。
+## 統合 第39回（2026-12-28 18:10:00・LINE風 第157版）
+- 🧪 日付の演出のテストを別のページ chat/hiduke.html に（声づくりと同じ形・ページの一番上に「第〜版」）。素材 →「📅 日付の演出」の［🧪 テストのページを開く］から開く。
+  Day（Day 1 の前は出さない・31 の次は 32）・曜日・時刻を入力。時計はいつも 0:00 → 入力した時刻。ピンクはその時刻の帯だけ。帯の名前を書きかえられる（テストだけ・空欄は今の名前）。
+  一枚絵（＋目のパーツ）・時計の後ろの背景を入れられる。入れていないときは、ふだんの演出と同じ（今日選ばれている一枚絵／その帯の背景→素材の「背景」）。テンプレートで保存（IndexedDB 'introTest'・同じ DB の img:〜。サーバー・バックアップには入らない）。
+  止めずに最後まで流し、「タップで飛ばす」は出さない。Day が回る音も鳴る（「流す」を押したときに音を出せる状態にする）。最後は暗転して約3.5秒後に入力画面へ戻る。横向きに回す設定（S.rotMode）に合わせる。
+  演出の動きは novel.html の playIntro を写したもの。あちらの動きを変えたら hiduke.html も合わせる。
+- （メモ）main にコミットされていなかった「ノベル画面の中のテスト欄」の下書き（第39・40回とあったもの）は、ブランチ introtest-wip に保存して、main からははずした。
 ## 統合 第38回（2026-12-28 11:05:00・LINE風 第156版）
 - 📅 日付の演出：Day が回る音を入れてあって、まだ音を出せない状態（トークから立ち絵画面に移った直後。iPhoneは画面にさわるまで音を出せない）のときは、真っ暗な画面に「タップで開始」を出して待つ。タップで AudioContext を resume してから最初から流すので、音つきになる（ユーザーが選んだ案1）。
   音を入れていないとき・すでに音を出せるとき（部屋を選び直した・今すぐ試す）は待たずにすぐ始まる。音は introSePrep で先に読み込んでおく。
@@ -3026,10 +3033,12 @@ function renderIntroUI(){
   h += `<p class="note"><b>時計の後ろの背景</b>（帯ごと）：入れていない帯では、素材の「背景」を使います。</p>`;
   for (const s of INTRO_SLOTS){ const id = INTRO_CFG.bgs[s.k];
     h += `<div class="row"><label style="min-width:9em">${esc(s.name)}<span class="note">（${s.label}）</span></label>${th(id)}<button class="b s" data-inBg="${s.k}">選ぶ</button>${id ? `<button class="b d s" data-inBgDel="${s.k}">消す</button>` : ''}</div>`; }
+  h += `<div class="row"><button class="b" id="inTest">🧪 テストのページを開く</button><span class="note">Day・曜日・時刻・帯の名前・画像を好きに決めて流せます</span></div>`;
   h += `<div class="row"><label>Day が回る音</label><button class="b s" id="inSePick">選ぶ</button><span class="note">${nm(INTRO_CFG.se)}</span>${INTRO_CFG.se ? `<button class="b s" id="inSeTest">鳴らす</button><button class="b d s" id="inSeDel">消す</button>` : ''}</div>`;
   h += `<p class="note">ピンクの帯は、今日（朝4:00から）どの部屋でも立ち絵モードを開いた時刻と、今の時刻です（この端末の記録）。画面をタップすると演出を飛ばせます。iPhoneでは、ページを開いた直後は音が鳴らないことがあります（部屋を選び直したときは鳴ります）。素材はこの端末の中だけに保存し、サーバーには送りません。</p>`;
   box.innerHTML = h;
   $('#inOn').onchange = e => { S.introOff = !e.target.checked; saveS(); };
+  $('#inTest').onclick = () => { location.href = './hiduke.html'; };   // 第39回：🧪 日付の演出テスト（別のページ）
   const wake = () => { const c = ensureCtx(); if (c && c.state !== 'running') c.resume().catch(() => {}); };   // ボタンを押した瞬間に音を出せる状態にしておく
   $('#inTry').onclick = () => { wake(); $('#menu').classList.remove('show'); introGate = playIntro(true); };
   $('#inArtAdd').onclick = () => pickImage(async f => { INTRO_CFG.arts.push({ id: await putRec(f), eyes:[] }); await introSave(); renderIntroUI(); toast('一枚絵を足しました'); });

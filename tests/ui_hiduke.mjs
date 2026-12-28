@@ -49,9 +49,9 @@ ok(await page.evaluate(() => [...$('#inClock').children].map((e) => e.textConten
 ok(await page.evaluate(() => { const pk = [...document.querySelectorAll('.inSl.pk')]; return pk.length === 1 && pk[0].textContent === 'テスト帯'; }), 'only the 15:45 slot is pink, with the renamed label');
 ok(await page.evaluate(() => /url/.test($('#inBg').style.backgroundImage)), 'normal background used');
 ok(await page.evaluate(() => $('#inDate .n').textContent === '01(月)'), 'Day 01(月)');
-await page.waitForTimeout(1400);
-ok(await page.evaluate(() => !$('#black').classList.contains('on') && $('#play').classList.contains('show')), 'holds the stopped clock (~3秒) before blacking out');
-await page.waitForTimeout(2200);
+await page.waitForTimeout(900);
+ok(await page.evaluate(() => !$('#black').classList.contains('on') && $('#play').classList.contains('show')), 'holds the stopped clock (~2秒) before blacking out');
+await page.waitForTimeout(1700);
 ok(await page.evaluate(() => $('#black').classList.contains('on') && $('#play').classList.contains('show')), 'blacks out');
 await page.waitForTimeout(4600);
 ok(await page.evaluate(() => !$('#play').classList.contains('show')), 'back to the form after ~3.5s');
@@ -73,6 +73,22 @@ ok(await page.evaluate(() => T.tpls.length === 1 && $('#time').value === '15:45'
 await page.fill('#day', '31'); await page.dispatchEvent('#day', 'change');
 await page.click('#goBtn'); await page.waitForTimeout(2600);
 ok(await page.evaluate(() => /32/.test(document.querySelectorAll('#inArc .inDay')[4].textContent) && $('#inEyes div.on') && /url/.test($('#inArt').style.backgroundImage)), 'Day 31 → 32 next; own art with eyes');
+
+// 第4版：Day の演出を飛ばして時間割から（4:00 で3秒止まる → 進む）。4:00 より前は次の日の未明まで
+await page.waitForTimeout(8000);
+await page.fill('#time', '02:30'); await page.check('#skipDay'); await page.dispatchEvent('#skipDay', 'change');
+ok(await page.evaluate(() => T.cur.skipDay === true), 'skipDay saved');
+await page.click('#goBtn'); await page.waitForTimeout(800);
+ok(await page.evaluate(() => $('#inB').classList.contains('on') && !$('#inA').classList.contains('on')), 'skip: starts at the timetable');
+ok(await page.evaluate(() => [...$('#inClock').children].map((e) => e.textContent).join('') === '400'), 'skip: 4:00 at first');
+await page.waitForTimeout(2300);
+ok(await page.evaluate(() => [...$('#inClock').children].map((e) => e.textContent).join('') === '400'), 'skip: still 4:00 (3秒止まる)');
+await page.waitForTimeout(3600);
+ok(await page.evaluate(() => [...$('#inClock').children].map((e) => e.textContent).join('') === '230'), 'skip: runs to 2:30');
+ok(await page.evaluate(() => { const pk = [...document.querySelectorAll('.inSl.pk')]; return pk.length === 1 && pk[0].textContent === '未明02'; }), 'skip: pink = next-day 未明02');
+ok(await page.evaluate(() => !$('#black').classList.contains('on')), 'skip: holds 2秒');
+await page.waitForTimeout(1700);
+ok(await page.evaluate(() => $('#black').classList.contains('on')), 'skip: blacks out');
 await page.click('[data-del="0"]', { force: true }).catch(() => {});
 await browser.close();
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');

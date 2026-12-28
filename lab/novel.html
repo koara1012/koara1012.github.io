@@ -433,13 +433,18 @@ body.rotmode #rotwrap{transform:var(--RT)}
 <script>
 'use strict';
 /* ====== 版 ====== */
-const VERSION = { no: 38, at: '2026-12-28 11:05:00' };
+const VERSION = { no: 40, at: '2026-12-28 17:30:00' };
 const VERSION_TEXT = `${/\/lab\//.test(location.pathname) ? '試作・' : ''}統合 第${VERSION.no}回（${VERSION.at} 更新・akari.html 第6回がもと）`;
 
 /* ====== 改善ログ（他のAIへの引き継ぎ用）======
    改善のたびに「## 第〜回」を先頭側へ追記し、概要も最新に保つ */
 const DEV_LOG = `# 朱里ノベル 統合の試作（lab/novel.html） 改善ログ
 ※ 本番 akari.html 第6回をもとにした試作。保存先は本番と分けている（localStorage lab.settings / lab.logs、IndexedDB akariLab）。
+## 統合 第40回（2026-12-28 17:30:00・LINE風 第157版）
+- 🧪 演出のテストに画像を入れられるように：一枚絵・目のパーツ・時計の後ろの背景（INTRO_TIMG・objectURL・保存しない）。入れていないものは、ふだんの演出と同じ画像（今日の一枚絵・その時刻の帯の背景）。テストのときは右下の「タップで飛ばす」を出さない（タップで飛ばすのはできる）。
+## 統合 第39回（2026-12-28 17:30:00・LINE風 第157版の一部）
+- 📅 日付の演出に「🧪 演出のテスト」（素材 → 📅 日付の演出）。Day（1〜31）・曜日・最初の時刻・時刻を自由に入れて［▶ この内容で試す］。時計はいつも「最初の時刻」からパタパタ進む。空欄は Day・曜日＝今日、最初の時刻＝4:00、時刻＝今。
+  4:00 区切りなので、4:00 より前の時刻は次の日の未明として下に続ける（例：22:00 → 1:30 は深夜をこえて未明01まで進む）。テストは訪問の記録に入れない。ピンクは決めた時刻の帯だけ。背景も決めた時刻の帯のもの。introTestPlan。
 ## 統合 第38回（2026-12-28 11:05:00・LINE風 第156版）
 - 📅 日付の演出：Day が回る音を入れてあって、まだ音を出せない状態（トークから立ち絵画面に移った直後。iPhoneは画面にさわるまで音を出せない）のときは、真っ暗な画面に「タップで開始」を出して待つ。タップで AudioContext を resume してから最初から流すので、音つきになる（ユーザーが選んだ案1）。
   音を入れていないとき・すでに音を出せるとき（部屋を選び直した・今すぐ試す）は待たずにすぐ始まる。音は introSePrep で先に読み込んでおく。
@@ -2915,9 +2920,22 @@ async function introSE(){
 }
 const introEase = x => x < 0 ? 0 : x > 1 ? 1 : 1 - Math.pow(1 - x, 3), introEase2 = x => x < 0 ? 0 : x > 1 ? 1 : (x < .5 ? 4*x*x*x : 1 - Math.pow(-2*x + 2, 3) / 2);
 const two = n => String(n).padStart(2, '0');
-function playIntro(force){
+// 第39回：🧪 演出のテスト。Day・曜日・時刻を自由に決めて、いつも「最初の時刻」からパタパタ進める。訪問の記録には入れない。ピンクは決めた時刻の帯だけ
+let INTRO_TEST = { day:'', wd:'', from:'04:00', to:'' };
+let INTRO_TIMG = { art:null, eyes:[], bg:null };   // 第40回：テスト用の画像（この画面を開いているあいだだけ。保存しない）
+function introTestPlan(now, t){
+  const plan = introPlan(now, []), hm = v => { const m = /^(\d{1,2}):(\d{2})$/.exec(v || ''); return m ? +m[1] * 60 + +m[2] : null; };
+  const d = Math.min(31, Math.max(1, parseInt(t.day, 10) || plan.day)), wrap = n => ((n - 1 + 31) % 31) + 1;
+  let a = hm(t.from); if (a === null) a = 240; let b = hm(t.to); if (b === null) b = Math.round(plan.nowMin) % 1440;
+  if (a < 240) a += 1440; if (b < 240) b += 1440; if (b < a) b += 1440;   // 4:00 区切り（未明は次の日として下に続ける）
+  plan.day = d; plan.days = [-3, -2, -1, 0, 1].map(k => wrap(d + k)); if (t.wd) plan.wd = t.wd;
+  plan.startMin = a; plan.nowMin = b; plan.slot = introSlotAt(b);
+  plan.slots.forEach(s => { s.pink = b >= s.a && b < s.b; });
+  return plan;
+}
+function playIntro(force, test){
   if (S.introOff && !force) return Promise.resolve();
-  const now = Date.now(); const plan = introPlan(now, introVisits()); introRecord(now);
+  const now = Date.now(); const plan = test ? introTestPlan(now, test) : introPlan(now, introVisits()); if (!test) introRecord(now);
   const ov = $('#intro'); if (!ov) return Promise.resolve();
   return new Promise(async resolve => {
     let done = false, raf = 0;
@@ -2929,11 +2947,14 @@ function playIntro(force){
       // 素材
       const art = introPickArt(plan.dayKey);
       for (const id of [art && art.id, ...((art && art.eyes) || []), INTRO_CFG.bgs[plan.slot.k], INTRO_CFG.se]) if (id) await loadRec(id);
-      const artW = $('#inArtW'); artW.classList.toggle('noart', !art);
-      $('#inArt').style.backgroundImage = art ? `url("${urlOf(art.id)}")` : '';
-      $('#inEyes').innerHTML = ((art && art.eyes) || []).map(id => `<div style="background-image:url('${urlOf(id)}')"></div>`).join('');
+      const TI = test ? INTRO_TIMG : {};   // 第40回：テストで入れた画像（なければ、ふだんの演出と同じ画像）
+      const artUrl = TI.art || (art ? urlOf(art.id) : ''), eyeUrls = TI.eyes && TI.eyes.length ? TI.eyes : ((art && !TI.art && art.eyes) || []).map(id => urlOf(id));
+      const artW = $('#inArtW'); artW.classList.toggle('noart', !artUrl);
+      $('#inArt').style.backgroundImage = artUrl ? `url("${artUrl}")` : '';
+      $('#inEyes').innerHTML = eyeUrls.map(u => `<div style="background-image:url('${u}')"></div>`).join('');
       const bgId = INTRO_CFG.bgs[plan.slot.k] || GLOBAL.bg;
-      $('#inBg').style.backgroundImage = bgId && REC.get(bgId) ? `url("${urlOf(bgId)}")` : 'linear-gradient(#2a2440,#141020)';
+      $('#inBg').style.backgroundImage = TI.bg ? `url("${TI.bg}")` : bgId && REC.get(bgId) ? `url("${urlOf(bgId)}")` : 'linear-gradient(#2a2440,#141020)';
+      $('#inSkip').hidden = !!test;   // 第40回：テストのときは「タップで飛ばす」を出さない
       ov.style.opacity = ''; ov.classList.add('show');
       const H = ov.clientHeight || innerHeight, Wd = ov.clientWidth || innerWidth; ov.style.setProperty('--u', (H / 100) + 'px');
       // ① Day の弧
@@ -2978,7 +2999,7 @@ function playIntro(force){
       if (ac && ac.state !== 'running'){
         $('#inA').classList.remove('on'); $('#inWait').hidden = false; $('#inSkip').hidden = true;
         await new Promise(go => { introSkip = () => { try{ ac.resume(); }catch(e){} introSkip = () => finish(true); go(); }; });
-        $('#inWait').hidden = true; $('#inSkip').hidden = false; $('#inA').classList.add('on');
+        $('#inWait').hidden = true; $('#inSkip').hidden = !!test; $('#inA').classList.add('on');
         await new Promise(r => setTimeout(r, 60));
         if (done) return;
       }
@@ -3017,6 +3038,16 @@ function renderIntroUI(){
   const nm = id => { const r = id && REC.get(id); return r ? esc(r.name) : '未設定'; };
   const th = id => id && REC.get(id) ? `<img src="${urlOf(id)}" style="height:44px;max-width:80px;object-fit:cover;border-radius:4px;vertical-align:middle">` : '';
   let h = `<div class="row"><label><input type="checkbox" id="inOn" ${S.introOff ? '' : 'checked'}> 立ち絵モードを開くたびに出す</label><button class="b" id="inTry">▶ 今すぐ試す</button></div>`;
+  const wds = ['', ...'日月火水木金土'];
+  h += `<p class="note"><b>🧪 演出のテスト</b>：Day・曜日・時刻を自由に決めて流せます。時計はいつも「最初の時刻」からパタパタ進みます（空欄は、Day・曜日は今日、最初の時刻は 4:00、時刻は今）。テストは訪問の記録に入りません。ピンクは決めた時刻の帯だけです。画像も入れて試せます（入れていないときは、ふだんの演出と同じ絵・背景）。テストの画像は保存しません（この画面を閉じると外れます）。テストのときは「タップで飛ばす」の文字は出しません（タップで飛ばすことはできます）。</p>
+    <div class="row"><label>Day</label><input type="number" id="itDay" min="1" max="31" inputmode="numeric" style="width:4.5em" placeholder="${new Date().getDate()}" value="${esc(INTRO_TEST.day)}">
+      <select id="itWd">${wds.map(w => `<option value="${w}" ${INTRO_TEST.wd === w ? 'selected' : ''}>${w ? '(' + w + ')' : '曜日：今日'}</option>`).join('')}</select></div>
+    <div class="row"><label>最初の時刻</label><input type="time" id="itFrom" value="${esc(INTRO_TEST.from)}"><label>→ 時刻</label><input type="time" id="itTo" value="${esc(INTRO_TEST.to)}"></div>
+    <div class="row"><label>一枚絵</label>${INTRO_TIMG.art ? `<img src="${INTRO_TIMG.art}" style="height:40px;max-width:72px;object-fit:cover;border-radius:4px">` : '<span class="note">ふだんの絵</span>'}<button class="b s" id="itArt">選ぶ</button>
+      <button class="b s" id="itEye">＋目のパーツ</button>${INTRO_TIMG.eyes.length ? `<span class="note">${INTRO_TIMG.eyes.length}枚</span>` : ''}</div>
+    <div class="row"><label>時計の後ろの背景</label>${INTRO_TIMG.bg ? `<img src="${INTRO_TIMG.bg}" style="height:40px;max-width:72px;object-fit:cover;border-radius:4px">` : '<span class="note">ふだんの背景（その時刻の帯）</span>'}<button class="b s" id="itBg">選ぶ</button>
+      ${INTRO_TIMG.art || INTRO_TIMG.bg || INTRO_TIMG.eyes.length ? '<button class="b d s" id="itImgDel">テストの画像を外す</button>' : ''}</div>
+    <div class="row"><button class="b" id="itGo">▶ この内容で試す</button><button class="b s" id="itReset">空欄に戻す</button></div>`;
   h += `<p class="note"><b>一枚絵</b>（Day が回るときの後ろの絵）：入れた中から、朝4:00〜翌朝3:59のあいだは同じ1枚をランダムに選びます。寝ている絵に「目のパーツ」（同じ大きさで、目のまわり以外が透明な画像）を足すと、明るくなったあとに入れた順に重ねて、目が覚めるように見せます。</p>`;
   INTRO_CFG.arts.forEach((a, i) => {
     h += `<div class="row">${th(a.id)}<span class="note">${nm(a.id)}${a.eyes.length ? `・目のパーツ ${a.eyes.length}枚 ` + a.eyes.map(th).join('') : ''}</span>
@@ -3032,6 +3063,15 @@ function renderIntroUI(){
   $('#inOn').onchange = e => { S.introOff = !e.target.checked; saveS(); };
   const wake = () => { const c = ensureCtx(); if (c && c.state !== 'running') c.resume().catch(() => {}); };   // ボタンを押した瞬間に音を出せる状態にしておく
   $('#inTry').onclick = () => { wake(); $('#menu').classList.remove('show'); introGate = playIntro(true); };
+  const itRead = () => { INTRO_TEST = { day: $('#itDay').value.trim(), wd: $('#itWd').value, from: $('#itFrom').value, to: $('#itTo').value }; };
+  ['#itDay', '#itWd', '#itFrom', '#itTo'].forEach(q => $(q).onchange = itRead);
+  $('#itGo').onclick = () => { itRead(); wake(); $('#menu').classList.remove('show'); introGate = playIntro(true, INTRO_TEST); };
+  $('#itReset').onclick = () => { INTRO_TEST = { day:'', wd:'', from:'04:00', to:'' }; renderIntroUI(); };
+  const tUrl = f => URL.createObjectURL(f);
+  $('#itArt').onclick = () => { itRead(); pickImage(f => { INTRO_TIMG.art = tUrl(f); renderIntroUI(); }); };
+  $('#itEye').onclick = () => { itRead(); pickImage(f => { INTRO_TIMG.eyes.push(tUrl(f)); renderIntroUI(); }); };
+  $('#itBg').onclick = () => { itRead(); pickImage(f => { INTRO_TIMG.bg = tUrl(f); renderIntroUI(); }); };
+  if ($('#itImgDel')) $('#itImgDel').onclick = () => { itRead(); INTRO_TIMG = { art:null, eyes:[], bg:null }; renderIntroUI(); };
   $('#inArtAdd').onclick = () => pickImage(async f => { INTRO_CFG.arts.push({ id: await putRec(f), eyes:[] }); await introSave(); renderIntroUI(); toast('一枚絵を足しました'); });
   box.querySelectorAll('[data-inEye]').forEach(b => b.onclick = () => pickImage(async f => { const a = INTRO_CFG.arts[+b.dataset.ineye]; if (!a) return; a.eyes.push(await putRec(f)); await introSave(); renderIntroUI(); toast('目のパーツを足しました'); }));
   box.querySelectorAll('[data-inEyeDel]').forEach(b => b.onclick = async () => { const a = INTRO_CFG.arts[+b.dataset.ineyedel]; if (!a) return; for (const id of a.eyes) await delRec(id); a.eyes = []; await introSave(); renderIntroUI(); });

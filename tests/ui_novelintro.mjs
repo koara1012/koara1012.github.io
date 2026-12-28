@@ -61,6 +61,43 @@ ok(await page.evaluate(() => !$('#intro').classList.contains('show')), 'finishes
 ok(await page.evaluate(() => $('#inClock').textContent.replace(/\s/g, '') === '' || true) && await page.evaluate(() => { const d = new Date(); return [...$('#inClock').children].map((e) => e.textContent).join('') === String(d.getHours()) + String(d.getMinutes()).padStart(2, '0') || [...$('#inClock').children].map((e) => e.textContent).join('') === String(new Date(Date.now() - 60000).getHours()) + String(new Date(Date.now() - 60000).getMinutes()).padStart(2, '0'); }), 'clock stops at the real time');
 ok(await page.evaluate(() => JSON.parse(localStorage.getItem('novel.introVisits')).length === 5), 'each open is recorded');
 
+// 第39回：🧪 演出のテスト（Day・曜日・時刻を自由に。いつも最初の時刻から。記録に入れない）
+const nv = await page.evaluate(() => JSON.parse(localStorage.getItem('novel.introVisits')).length);
+const tp = await page.evaluate(() => { const p = introTestPlan(Date.now(), { day:'5', wd:'金', from:'22:00', to:'01:30' }); return { day:p.day, wd:p.wd, days:p.days.join(','), a:p.startMin, b:p.nowMin, pk:p.slots.filter(s => s.pink).map(s => s.name), slot:p.slot.name }; });
+ok(tp.day === 5 && tp.wd === '金' && tp.days === '2,3,4,5,6' && tp.a === 1320 && tp.b === 1530 && JSON.stringify(tp.pk) === '["未明01"]' && tp.slot === '未明01', 'test plan: Day 05（金）22:00 → 1:30（未明01）');
+const tp2 = await page.evaluate(() => { const p = introTestPlan(Date.now(), { day:'1', wd:'', from:'', to:'07:43' }); return [p.days.join(','), p.startMin, p.nowMin]; });
+ok(tp2[0] === '29,30,31,1,2' && tp2[1] === 240 && tp2[2] === 463, 'test plan: blanks → 4:00 start; Day wraps');
+await page.evaluate(() => { S.introOff = false; $('#menu').classList.add('show'); renderIntroUI(); $('#itDay').value = '5'; $('#itWd').value = '金'; $('#itFrom').value = '07:00'; $('#itTo').value = '13:02'; $('#itGo').click(); });
+await page.waitForTimeout(400);
+ok(await page.evaluate(() => $('#intro').classList.contains('show') && /05/.test($('#inArc .inDay:nth-of-type(4)').textContent) && $('#inDate .n').textContent === '05(金)'), 'test runs with the typed Day');
+await page.waitForTimeout(4000);
+ok(await page.evaluate(() => [...$('#inClock').children].map(e => e.textContent).join('').length >= 3), 'clock flips during test');
+await page.waitForTimeout(3200);
+ok(await page.evaluate(() => [...$('#inClock').children].map(e => e.textContent).join('') === '1302'), 'clock ends at 13:02');
+ok(await page.evaluate((n) => JSON.parse(localStorage.getItem('novel.introVisits')).length === n, nv), 'test is not recorded');
+ok(await page.evaluate(() => $('#itDay').value === '5' && $('#itTo').value === '13:02'), 'inputs kept');
+// 第40回：テストに画像を入れる（入れていない時はふだんの画像）・「タップで飛ばす」を出さない
+await page.evaluate(async () => {
+  const png = (c) => { const cv = document.createElement('canvas'); cv.width = 16; cv.height = 9; const x = cv.getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 16, 9); return new Promise((res) => cv.toBlob((b) => res(new File([b], 't.png', { type: 'image/png' })))); };
+  INTRO_TIMG = { art:null, eyes:[], bg:null }; introGate = playIntro(true, INTRO_TEST);
+  window.__def = [$('#inArt').style.backgroundImage, $('#inBg').style.backgroundImage];
+  INTRO_TIMG.art = URL.createObjectURL(await png('#ff0')); INTRO_TIMG.bg = URL.createObjectURL(await png('#0ff')); INTRO_TIMG.eyes = [URL.createObjectURL(await png('#f0f'))];
+});
+await page.waitForTimeout(200);
+ok(await page.evaluate(() => window.__def[0] === '' || /blob:/.test(window.__def[0])), 'no test image → usual art');
+ok(await page.evaluate(() => $('#inSkip').hidden), 'test: no「タップで飛ばす」label');
+await page.mouse.click(300, 200); await page.waitForTimeout(400);
+await page.evaluate(() => { introGate = playIntro(true, INTRO_TEST); }); await page.waitForTimeout(300);
+ok(await page.evaluate(() => $('#inArt').style.backgroundImage.includes(INTRO_TIMG.art) && $('#inBg').style.backgroundImage.includes(INTRO_TIMG.bg) && $('#inEyes').children.length === 1), 'test images used');
+await page.mouse.click(300, 200); await page.waitForTimeout(400);
+await page.evaluate(() => { introGate = playIntro(true); }); await page.waitForTimeout(300);
+ok(await page.evaluate(() => !$('#inSkip').hidden && !$('#inArt').style.backgroundImage.includes(INTRO_TIMG.art)), 'normal intro: label shown, test images not used');
+await page.mouse.click(300, 200); await page.waitForTimeout(400);
+await page.evaluate(() => { $('#menu').classList.add('show'); renderIntroUI(); });
+ok(await page.evaluate(() => !!$('#itArt') && !!$('#itBg') && !!$('#itEye') && !!$('#itImgDel')), 'test image buttons');
+await page.evaluate(() => { $('#itImgDel').click(); $('#menu').classList.remove('show'); });
+ok(await page.evaluate(() => !INTRO_TIMG.art && !INTRO_TIMG.bg), 'remove test images');
+
 // 「開くたびに出す」を外すと出ない
 await page.evaluate(() => { S.introOff = true; saveS(); });
 await page.reload(); await page.waitForTimeout(700);
@@ -79,7 +116,12 @@ await p2.evaluate(async () => {
   for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(8000 * Math.sin(i / 3)), true);
   INTRO_CFG.se = await putRec(new File([b], 'day.wav', { type: 'audio/wav' })); await introSave();
 });
-await p2.evaluate(async () => { await ensureCtx().suspend(); introGate = playIntro(true); }); await p2.waitForTimeout(900);   // 画面にさわる前（音を出せない状態）のかわりに suspend する
+await p2.evaluate(async () => {   // iPhone の「画面にさわるまで音を出せない」をまねる：さわるまで resume() は効かない
+  const c = ensureCtx(); await c.suspend(); const real = c.resume.bind(c); window.__unlock = false;
+  c.resume = () => (window.__unlock ? real() : new Promise(() => {}));
+  addEventListener('pointerdown', () => { window.__unlock = true; }, { capture: true });
+  introGate = playIntro(true);
+}); await p2.waitForTimeout(900);   // 画面にさわる前（音を出せない状態）のかわりに suspend する
 ok(await p2.evaluate(() => $('#intro').classList.contains('show') && !$('#inWait').hidden && !$('#inA').classList.contains('on')), 'sound locked → black screen「タップで開始」');
 await p2.waitForTimeout(1500);
 ok(await p2.evaluate(() => !$('#inWait').hidden), 'keeps waiting until tapped');

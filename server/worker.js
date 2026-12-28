@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第152版（2026-12-27 18:00:00 更新・🎭 デートのひな形：相手は、あなたの昔のつらいことを自分から持ち出さない）';
+const VERSION = '第153版（2026-12-28 10:40:00 更新・📅 立ち絵モードを開くたびに、ヘブバン本編のような日付の演出）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備

@@ -192,6 +192,46 @@ body.rotmode #rotate{display:none!important}
 body.rotmode #rotwrap{position:fixed;left:0;top:0;width:var(--RW);height:var(--RH);transform-origin:0 0;overflow:hidden}
 body.rotmode #rotwrap{transform:var(--RT)}
 .hidefile{display:none}
+/* ====== 📅 日付の演出（統合 第35回） ====== */
+#intro{position:fixed;inset:0;z-index:60;background:#000;overflow:hidden;display:none;--u:7.5px;font-family:'Avenir Next','Futura','Helvetica Neue',sans-serif;color:#fff;-webkit-user-select:none;user-select:none}
+#intro.show{display:block}
+#intro .ph{position:absolute;inset:0;opacity:0;transition:opacity .5s}
+#intro .ph.on{opacity:1}
+#inArt,#inEyes div,#inBg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background-size:cover;background-position:center}
+#inArtW{position:absolute;inset:0;transform-origin:60% 45%}
+#inEyes div{opacity:0;transition:opacity .35s}
+#inEyes div.on{opacity:1}
+#inArtW.noart{background:radial-gradient(ellipse at 70% 40%,#4a3a66,#14101e 70%)}
+#inArc{position:absolute;inset:0;pointer-events:none}
+#inArc svg{position:absolute;inset:0;width:100%;height:100%}
+.inDay{position:absolute;left:0;top:0;transform-origin:0 0;white-space:nowrap}
+.inDay .dl{position:absolute;left:0;bottom:100%;font-size:calc(var(--u)*5.6);font-weight:500;margin:0 0 calc(var(--u)*.4) calc(var(--u)*3.2);text-shadow:0 0 6px rgba(0,0,0,.5)}
+.inDay .dg{display:flex;gap:calc(var(--u)*.6)}
+.inDay .dg b,.inTile{display:flex;align-items:center;justify-content:center;background:rgba(40,28,64,.86);color:#fff;font-weight:500;line-height:1}
+.inDay .dg b{width:calc(var(--u)*13);height:calc(var(--u)*17.5);font-size:calc(var(--u)*15.5)}
+#inBgW{position:absolute;inset:0;background:#1a1626}
+#inPanel{position:absolute;left:53%;top:0;right:0;bottom:0;background:rgba(196,194,214,.62);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);overflow:hidden}
+#inTl{position:absolute;left:0;right:0;top:0;will-change:transform}
+.inHr{position:absolute;left:4%;font-size:calc(var(--u)*3.1);color:rgba(60,56,80,.85);transform:translateY(-50%);font-weight:500}
+.inHl{position:absolute;left:28%;right:12%;height:1px;background:rgba(255,255,255,.75)}
+.inSl{position:absolute;left:25.5%;right:9.5%;border-radius:calc(var(--u)*1.6);background:rgba(72,70,82,.62);padding:calc(var(--u)*1.3) calc(var(--u)*2.4);box-sizing:border-box;overflow:hidden}
+.inSl.pk{background:rgba(156,72,140,.82)}
+.inSl span{display:block;font-size:calc(var(--u)*3.5);color:rgba(255,255,255,.62);padding-bottom:calc(var(--u)*.9);border-bottom:1px solid rgba(255,255,255,.35);font-family:var(--ff),sans-serif}
+.inSl.pk span{color:#fff}
+#inNow{position:absolute;left:calc(53% + 3%);right:0;top:50%;height:2px;background:#f2a6e6;box-shadow:0 0 6px #e070d0}
+#inNow:before{content:'';position:absolute;left:-5px;top:-4px;width:10px;height:10px;border-radius:50%;background:#fbd6f4}
+#inDate{position:absolute;left:6.9%;top:44%;width:11.3%;height:12%;background:rgba(40,28,64,.86);overflow:hidden}
+#inDate .l{position:absolute;left:9%;top:6%;font-size:calc(var(--u)*2.6);font-weight:500}
+#inDate .n{position:absolute;right:7%;bottom:8%;font-size:calc(var(--u)*6.4);font-weight:500;line-height:1}
+#inDate .n small{font-size:calc(var(--u)*2.4);margin-left:2px}
+#inDate i{position:absolute;left:10%;top:62%;width:42%;height:1.5px;background:rgba(255,255,255,.8);transform:rotate(-34deg);transform-origin:0 50%}
+#inClock{position:absolute;right:54%;top:44%;height:12%;display:flex;gap:calc(var(--u)*.8);align-items:stretch}
+.inTile{width:calc(var(--u)*10);font-size:calc(var(--u)*10.5)}
+.inTile.f{animation:inFlip .14s ease-out}
+@keyframes inFlip{from{transform:scaleY(.55);filter:brightness(1.4)}to{transform:none}}
+#inClock .c{width:calc(var(--u)*2.4);display:flex;flex-direction:column;justify-content:center;align-items:center;gap:calc(var(--u)*2)}
+#inClock .c:before,#inClock .c:after{content:'';width:calc(var(--u)*1);height:calc(var(--u)*1);border-radius:50%;background:#fff}
+#inSkip{position:absolute;right:calc(env(safe-area-inset-right) + 10px);bottom:calc(env(safe-area-inset-bottom) + 8px);font-size:11px;opacity:.45;font-family:sans-serif}
 </style>
 </head>
 <body>
@@ -255,6 +295,12 @@ body.rotmode #rotwrap{transform:var(--RT)}
   <div class="row"><button class="p" id="stStart">始める</button><button id="stEnd" hidden>勉強会を終える</button><button id="stCancel">やめる</button></div>
 </div></div>
 
+<div id="intro"><!-- 📅 日付の演出（統合 第35回）：立ち絵モードを開くたびに出す。タップで飛ばせる -->
+  <div class="ph" id="inA"><div id="inArtW"><div id="inArt"></div><div id="inEyes"></div></div><div id="inArc"></div></div>
+  <div class="ph" id="inB"><div id="inBgW"><div id="inBg"></div></div><div id="inPanel"><div id="inTl"></div></div><div id="inNow"></div>
+    <div id="inDate"><span class="l">Day</span><i></i><span class="n"></span></div><div id="inClock"></div></div>
+  <div id="inSkip">タップで飛ばす</div>
+</div>
 <div id="menu">
   <div id="nav">
     <button id="toLine" style="background:#06c755;border-color:#5fe39a;color:#fff;font-weight:700;white-space:nowrap">‹ LINE風へ</button>
@@ -332,6 +378,7 @@ body.rotmode #rotwrap{transform:var(--RT)}
       <div class="row"><label>タップ音</label><button class="b" data-gpick="se">選ぶ</button><span id="aSe" class="note"></span><button class="b s" id="seTest">鳴らす</button><button class="b d s" data-gdel="se">消す</button></div>
       <div class="row"><label>BGM</label><button class="b" data-gpick="bgm">選ぶ</button><span id="aBgm" class="note"></span><button class="b s" id="bgmTest">再生／止める</button><button class="b d s" data-gdel="bgm">消す</button></div>
       <p class="note">タップ音は m4a・mp3・wav が使えます。動画ファイル（mov・mp4）からは音を取り出せません。前後の無音は自動で切り、音量も自動でそろえます。<br>BGM は m4a・mp3・wav などの音楽ファイルを1つ選ぶと、最後まで行ったら最初に戻ってくり返し流れます（ループ）。iPhoneでは、画面に一度さわったところから鳴り始めます。音量は「設定」で変えられます。</p>
+      <h3 style="margin-top:14px">📅 日付の演出（立ち絵モードを開いたとき）</h3><div id="introSet"></div>
     </div>
 
     <div class="pn" id="pBak"><h3>バックアップ</h3>
@@ -364,6 +411,7 @@ body.rotmode #rotwrap{transform:var(--RT)}
 </div>
 <input type="file" class="hidefile" id="fImg" accept="image/png,image/webp,image/jpeg">
 <input type="file" class="hidefile" id="fFont" accept=".ttf,.otf,.woff,.woff2,font/*,application/octet-stream">
+<input type="file" class="hidefile" id="fInSe">
 <input type="file" class="hidefile" id="fSe" accept="audio/*,.m4a,.mp3,.wav,.aac">
 <input type="file" class="hidefile" id="fBgm" accept="audio/*,.m4a,.mp3,.wav,.aac,.ogg">
 <input type="file" class="hidefile" id="fBak" accept="application/json,.json">
@@ -381,13 +429,23 @@ body.rotmode #rotwrap{transform:var(--RT)}
 <script>
 'use strict';
 /* ====== 版 ====== */
-const VERSION = { no: 34, at: '2026-12-23 16:50:00' };
+const VERSION = { no: 35, at: '2026-12-28 10:40:00' };
 const VERSION_TEXT = `${/\/lab\//.test(location.pathname) ? '試作・' : ''}統合 第${VERSION.no}回（${VERSION.at} 更新・akari.html 第6回がもと）`;
 
 /* ====== 改善ログ（他のAIへの引き継ぎ用）======
    改善のたびに「## 第〜回」を先頭側へ追記し、概要も最新に保つ */
 const DEV_LOG = `# 朱里ノベル 統合の試作（lab/novel.html） 改善ログ
 ※ 本番 akari.html 第6回をもとにした試作。保存先は本番と分けている（localStorage lab.settings / lab.logs、IndexedDB akariLab）。
+## 統合 第35回（2026-12-28 10:40:00・LINE風 第153版）
+- 📅 日付の演出（ヘブバン本編の「日付が変わる」演出の再現）。立ち絵モードを開くたび（ページを開いたとき・トーク一覧で部屋を選んだとき・戻るボタンで戻ったとき）に毎回出す。画面タップで飛ばせる。
+  ① Day が左の弧にそって回る（前々日→今日。後ろは一枚絵が暗い→明るく・少し寄る。目のパーツがあれば入れた順に重ねて目覚め。Day が回るときに効果音1つ）約3.6秒
+  ② 時計がパタパタ進む（その日の前回訪問時刻→今。その日初めてなら4:00→今）。右は時間割（本編の早朝〜深夜＋未明01 0:00〜2:00・未明02 2:00〜4:00・明け方 4:00〜5:30）。ピンクの線は画面の真ん中に止まり、時間割が流れる 約4秒
+  ③ ふわっと消えて会話へ。openRoom は introGate を待ってから話しはじめる（演出中は声も出ない）
+- Day は今日の「日」（深夜2時でもその日の日付）、時計は本当の今の時刻。変えやすいように INTRO_VAL.day / INTRO_VAL.time の2つの関数だけで決める。帯は INTRO_SLOTS。
+- 1日は朝4:00〜翌朝3:59（ヘブバンのログイン準拠）。一枚絵はこの1日のあいだ同じ（localStorage introPick）。ピンクの帯＝この1日にどの部屋でも開いた時刻の帯＋今の帯（localStorage introVisits・端末ごと）。
+- 素材（一枚絵・目のパーツ・帯ごとの背景16個・Day が回る音）は 素材 →「📅 日付の演出」。IndexedDB 'intro' と img:〜。サーバーには送らない（allRecIds に入れない）。帯の背景がなければ素材の「背景」。
+- 「立ち絵モードを開くたびに出す」は S.introOff（テストでは introOff:true にしている）。iPhoneはページを開いた直後は画面にさわるまで音が出ないので、そのときは効果音なし。
+- テスト：tests/ui_novelintro.mjs（Playwright）。
 ## 統合 第34回（2026-12-23 16:50:00・LINE風 第133版）
 - ユーザーの指示：時が動いたら、最初は必ず時止め中に書いた反応だけ（疑問を口にしたり問いただしたりはしない）。疑問に思うのは、その次の返事から。
 - 反応の指示（tsSys・サーバーの tsMsgs）から「はっきり疑問に思う」を外し「この返事は、この反応だけ」に。反応を流したら room.tsJust（書いた反応）を覚え、次の返事で「ついさっき、こう反応した。この返事で、はっきり疑問に思う・問いただしてよい」（裏は /reply {tsJust}）。返事が来たら room.tsJust を空に。蒸し返す（ボタン）はそのまま。
@@ -1696,6 +1754,7 @@ async function openRoom(id){
   $('#endMeet').hidden = !(ROOM && ROOM.kind === 'omote');
   drawModes(); CH.key = ''; $('#choiceOv').classList.remove('show');
   if (!ROOM){ showName(null); $('#nameplate').classList.add('hide'); textEl.textContent = CHARS.length ? '（右上の〈 →「トーク」で、話すトークを選んでください）' : '（右上の〈 →「キャラ」でキャラを作ってください）'; state = 'idle'; showHint(null); return; }
+  await introGate;   // 第35回：日付の演出が終わるまで、話しはじめない
   const noBase = STAGE.filter(s => !s.c.base).map(s => s.c.name);
   const last = [...HIST].reverse().find(h => h.role === 'chars');
   if (fresh && fresh.length){ HIST.push({ role:'chars', lines:fresh, t:Date.now() }); await showLines(fresh); }   // 会えた場面（表）は動かして見せる
@@ -2218,7 +2277,7 @@ function renderRooms(){
       <span class="note">${fmtTime(r.updated)}</span>
       <button class="b p s" data-ropen="${r.id}">開く</button>${r.kind === 'omote' ? '' : `<button class="b s" data-redit="${r.id}">編集</button><button class="b s" data-rexp="${r.id}">書き出す</button>`}<button class="b d s" data-rdel="${r.id}">削除</button></div>`;
   }).join('') : '<p class="note">トークがありません。「＋トークを作る」から作ってください。</p>';
-  $('#roomList').querySelectorAll('[data-ropen]').forEach(b => b.onclick = async () => { $('#menu').classList.remove('show'); menuDirty = false; await openRoom(b.dataset.ropen); });
+  $('#roomList').querySelectorAll('[data-ropen]').forEach(b => b.onclick = async () => { $('#menu').classList.remove('show'); menuDirty = false; introGate = playIntro(); await openRoom(b.dataset.ropen); });
   $('#roomList').querySelectorAll('[data-redit]').forEach(b => b.onclick = () => roomForm(b.dataset.redit));
   $('#roomList').querySelectorAll('[data-rexp]').forEach(b => b.onclick = () => exportRoom(b.dataset.rexp));
   $('#roomList').querySelectorAll('[data-rdel]').forEach(b => b.onclick = async () => {
@@ -2777,6 +2836,186 @@ let envBad = false, persistState = '未確認';
 })();
 
 /* ====== 起動 ====== */
+/* ====== 📅 日付の演出（統合 第35回 / LINE風 第153版） ======
+   立ち絵モードを開くたび（ページを開いたとき・トーク一覧で部屋を選んだとき）に、ヘブバン本編の「日付が変わる」演出を出す。画面をタップすると飛ばせる。
+   ① Day が弧にそって回る（後ろは一枚絵。暗い→明るく・少し寄る。目のパーツがあれば順に重ねて「目が覚める」。Day が回るときに効果音1つ）
+   ② 時計がパタパタ進む（前に開いた時刻 → 今。その日初めてなら 4:00 → 今）。右は時間割の帯。ピンクの線は画面の真ん中に止まり、時間割が流れる
+   ③ ふわっと消えて会話へ。演出のあいだは openRoom が introGate を待つので、キャラは話しはじめない
+   ・1日は朝4:00〜翌朝3:59（ヘブバンのログインに合わせる）。一枚絵はこの1日のあいだ同じ絵（INTRO_PICK に覚える）。
+   ・ピンクの帯：この1日に（どの部屋でも）立ち絵モードを開いた時刻の帯＋今の帯。記録は端末ごと（localStorage の introVisits）。
+   ・素材（一枚絵・目のパーツ・帯ごとの背景・効果音）は IndexedDB の 'intro' と img:〜 に。サーバーには送らない（allRecIds に入れない）。
+   ・あとで変えやすいように、Day と時計に出す値は INTRO_VAL の2つの関数だけで決める。帯の名前・時刻は INTRO_SLOTS。 */
+const INTRO_VAL = {
+  day: now => new Date(now).getDate(),   // Day の数字：今日の「日」（11月28日 → 28）。深夜2時でも、その日の日付
+  time: now => now,                      // 時計：本当の今の時刻（ここを変えれば、場面ごとの時刻などにできる）
+};
+const INTRO_SLOTS = [   // 本編の時間割（5:30〜24:00）＋深夜に起きているとき用の3つ（未明01・未明02・明け方）
+  ['m1','未明01','0:00','2:00'], ['m2','未明02','2:00','4:00'], ['ake','明け方','4:00','5:30'],
+  ['soc','早朝','5:30','6:30'], ['asa','朝','6:30','7:45'], ['kj','課業準備','7:45','8:30'], ['am1','午前01','8:30','10:30'], ['am2','午前02','10:30','12:30'],
+  ['hiru','昼','12:30','13:30'], ['pm1','午後01','13:30','15:00'], ['pm2','午後02','15:00','16:30'], ['kg','課業後','16:30','17:30'], ['yu','夕方','17:30','19:00'],
+  ['n1','夜01','19:00','20:30'], ['n2','夜02','20:30','22:00'], ['sy','深夜','22:00','24:00'],
+].map(([k, name, s, e]) => { const m = t => { const [h, mi] = t.split(':').map(Number); return h * 60 + mi; }; return { k, name, s:m(s), e:m(e), label:`${s}〜${e}` }; });
+const INTRO_KEY = (IS_LAB ? 'lab.' : 'novel.') + 'introVisits', INTRO_PICK = (IS_LAB ? 'lab.' : 'novel.') + 'introPick';
+let INTRO_CFG = { arts:[], bgs:{}, se:null };   // arts: [{id, eyes:[id,…]}]
+let introGate = Promise.resolve(), introSkip = null, introSeBuf = null, introSeFor = null;
+function introDayStart(now){ const d = new Date(now); if (d.getHours() < 4) d.setDate(d.getDate() - 1); d.setHours(4, 0, 0, 0); return d.getTime(); }   // その1日の始まり（朝4:00）
+function introSlotAt(min){ const m = ((min % 1440) + 1440) % 1440; return INTRO_SLOTS.find(s => m >= s.s && m < s.e) || INTRO_SLOTS[0]; }
+function introVisits(){ try{ return JSON.parse(lsGet(INTRO_KEY) || '[]').filter(n => typeof n === 'number'); }catch(e){ return []; } }
+function introRecord(now){ const keep = introDayStart(now) - 86400000; lsSet(INTRO_KEY, JSON.stringify(introVisits().filter(t => t >= keep).concat(now).slice(-200))); }
+// 演出の中身（ふつうの関数・テストしやすいように）：今の時刻と、それまでの訪問から、出す値を決める
+function introPlan(now, visits){
+  const ds = introDayStart(now), d0 = ds - 240 * 60000;   // d0：その1日が始まった日の 0:00
+  const toMin = t => (t - d0) / 60000;                  // その日 0:00 からの分（翌日の未明は 1440 を超える）
+  const tnow = INTRO_VAL.time(now), nowMin = toMin(tnow);
+  const today = visits.filter(t => t >= ds && t < now).sort((a, b) => a - b);
+  const startMin = today.length ? toMin(today[today.length - 1]) : 240;
+  const pinkMins = today.map(toMin).concat(nowMin);
+  const slots = [];
+  for (const off of [0, 1440]) for (const s of INTRO_SLOTS){
+    const a = s.s + off, b = s.e + off; if (a > 1440 + 330) continue;
+    slots.push({ k:s.k, name:s.name, a, b, pink: pinkMins.some(m => m >= a && m < b && m >= 240) });
+  }
+  const wd = '日月火水木金土'[new Date(tnow).getDay()];
+  const days = [-3, -2, -1, 0, 1].map(k => INTRO_VAL.day(tnow + k * 86400000));
+  return { dayKey: ds, day: INTRO_VAL.day(tnow), wd, days, startMin, nowMin, slots, slot: introSlotAt(nowMin) };
+}
+function introPickArt(ds){
+  const ids = INTRO_CFG.arts.map(a => a.id); if (!ids.length) return null;
+  let p = {}; try{ p = JSON.parse(lsGet(INTRO_PICK) || '{}'); }catch(e){}
+  if (p.day === ds && ids.includes(p.id)) return INTRO_CFG.arts.find(a => a.id === p.id);
+  const a = INTRO_CFG.arts[Math.floor(Math.random() * ids.length)]; lsSet(INTRO_PICK, JSON.stringify({ day:ds, id:a.id })); return a;
+}
+async function introLoad(){ try{ INTRO_CFG = Object.assign({ arts:[], bgs:{}, se:null }, (await idb.get('intro')) || {}); }catch(e){}
+  for (const id of [...INTRO_CFG.arts.flatMap(x => [x.id, ...(x.eyes || [])]), ...Object.values(INTRO_CFG.bgs), INTRO_CFG.se]) if (id) await loadRec(id); }
+async function introSave(){ try{ await idb.set('intro', INTRO_CFG); }catch(e){ log('error','日付の演出の素材を保存できませんでした：' + e.message); } }
+async function introSE(){
+  if (!INTRO_CFG.se) return; const c = ensureCtx(); if (!c) return;
+  try{
+    if (introSeFor !== INTRO_CFG.se){ const r = await loadRec(INTRO_CFG.se); if (!r) return; introSeBuf = await decodeAudio(c, r.buf.slice(0)); introSeFor = INTRO_CFG.se; }
+    if (c.state !== 'running') try{ await c.resume(); }catch(e){}
+    if (c.state !== 'running') return;   // iPhone は、ページを開いた直後は画面にさわるまで音を出せない
+    const s = c.createBufferSource(), g = c.createGain(); s.buffer = introSeBuf; g.gain.value = 0.9; s.connect(g); g.connect(c.destination); s.start(0);
+  }catch(e){ log('warn', '日付の演出の効果音を鳴らせませんでした：' + e.message); }
+}
+const introEase = x => x < 0 ? 0 : x > 1 ? 1 : 1 - Math.pow(1 - x, 3), introEase2 = x => x < 0 ? 0 : x > 1 ? 1 : (x < .5 ? 4*x*x*x : 1 - Math.pow(-2*x + 2, 3) / 2);
+const two = n => String(n).padStart(2, '0');
+function playIntro(force){
+  if (S.introOff && !force) return Promise.resolve();
+  const now = Date.now(); const plan = introPlan(now, introVisits()); introRecord(now);
+  const ov = $('#intro'); if (!ov) return Promise.resolve();
+  return new Promise(async resolve => {
+    let done = false, raf = 0;
+    const finish = (fast) => { if (done) return; done = true; cancelAnimationFrame(raf); introSkip = null;
+      ov.style.transition = `opacity ${fast ? .25 : .55}s`; ov.style.opacity = '0';
+      setTimeout(() => { ov.classList.remove('show'); ov.style.opacity = ''; ov.style.transition = ''; resolve(); }, fast ? 260 : 560); };
+    introSkip = () => finish(true);
+    try{
+      // 素材
+      const art = introPickArt(plan.dayKey);
+      for (const id of [art && art.id, ...((art && art.eyes) || []), INTRO_CFG.bgs[plan.slot.k], INTRO_CFG.se]) if (id) await loadRec(id);
+      const artW = $('#inArtW'); artW.classList.toggle('noart', !art);
+      $('#inArt').style.backgroundImage = art ? `url("${urlOf(art.id)}")` : '';
+      $('#inEyes').innerHTML = ((art && art.eyes) || []).map(id => `<div style="background-image:url('${urlOf(id)}')"></div>`).join('');
+      const bgId = INTRO_CFG.bgs[plan.slot.k] || GLOBAL.bg;
+      $('#inBg').style.backgroundImage = bgId && REC.get(bgId) ? `url("${urlOf(bgId)}")` : 'linear-gradient(#2a2440,#141020)';
+      ov.style.opacity = ''; ov.classList.add('show');
+      const H = ov.clientHeight || innerHeight, Wd = ov.clientWidth || innerWidth; ov.style.setProperty('--u', (H / 100) + 'px');
+      // ① Day の弧
+      const cx = -1.107 * H, cy = H / 2, R = 1.364 * H, step = 0.234;
+      $('#inArc').innerHTML = `<svg viewBox="0 0 ${Wd} ${H}"><circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="rgba(255,255,255,.9)" stroke-width="${Math.max(1.5, H * .004)}"/><g id="inDots"></g></svg>`
+        + plan.days.map(n => `<div class="inDay"><div class="dl">Day</div><div class="dg">${two(n).split('').map(c => `<b>${c}</b>`).join('')}</div></div>`).join('');
+      const items = [...$('#inArc').querySelectorAll('.inDay')], dots = $('#inDots');
+      const placeDays = pos => {   // pos：真ん中に来ている項目の番号（0〜4。3 が今日）
+        let dh = '';
+        items.forEach((el, i) => { const a = (i - pos) * step, x = cx + R * Math.cos(a), y = cy + R * Math.sin(a), d = Math.min(1, Math.abs(i - pos));
+          const s = 1 - 0.42 * d; el.style.transform = `translate(${x + H * .04}px,${y}px) scale(${s}) translateY(-50%)`; el.style.opacity = String(1 - 0.15 * d);
+          dh += `<circle cx="${x}" cy="${y}" r="${H * .016 * (1 - .25 * d)}" fill="#fff"/>`; });
+        dots.innerHTML = dh;
+      };
+      // ② 時計と時間割
+      const ppm = H * 0.1467 / 60;   // 1分あたりの高さ（本編：1時間＝画面の高さの約15%）
+      let tl = '';
+      for (let h = 0; h <= 34; h++){ const y = h * 60 * ppm; tl += `<div class="inHr" style="top:${y}px">${h % 24 === 0 && h ? 24 : h % 24}:00</div>`;
+        if (!plan.slots.some(s => s.a <= h * 60 && s.b > h * 60)) tl += `<div class="inHl" style="top:${y}px"></div>`; }
+      for (const s of plan.slots){ const g = H * .012; tl += `<div class="inSl${s.pink ? ' pk' : ''}" style="top:${s.a * ppm + g / 2}px;height:${(s.b - s.a) * ppm - g}px"><span>${esc(s.name)}</span></div>`; }
+      $('#inTl').innerHTML = tl;
+      $('#inDate .n').innerHTML = `${two(plan.day)}<small>(${plan.wd})</small>`;
+      let lastTxt = '';
+      const setClock = min => {
+        const m = Math.floor(min), hh = Math.floor(((m % 1440) + 1440) % 1440 / 60), mm = ((m % 60) + 60) % 60, txt = `${hh}:${two(mm)}`;
+        $('#inTl').style.transform = `translateY(${H / 2 - min * ppm}px)`;
+        if (txt === lastTxt) return;
+        const old = lastTxt; lastTxt = txt;
+        const ch = String(hh).split('').concat([':'], two(mm).split(''));
+        const box = $('#inClock');
+        if (box.children.length !== ch.length) box.innerHTML = ch.map(c => c === ':' ? '<span class="c"></span>' : '<span class="inTile"></span>').join('');
+        [...box.children].forEach((el, i) => { if (ch[i] === ':') return; if (el.textContent !== ch[i]){ el.textContent = ch[i]; if (old){ el.classList.remove('f'); void el.offsetWidth; el.classList.add('f'); } } });
+      };
+      placeDays(1); setClock(plan.startMin);
+      $('#inA').classList.add('on'); $('#inB').classList.remove('on');
+      $('#inEyes').querySelectorAll('div').forEach(e => e.classList.remove('on'));
+      const t0 = performance.now(); let seDone = false, eyeN = 0, phB = false;
+      const eyes = [...$('#inEyes').children];
+      const tick = () => {
+        if (done) return;
+        const t = (performance.now() - t0) / 1000;
+        // ①
+        const lit = introEase(t / 3.0);
+        $('#inArt').style.filter = `brightness(${0.3 + 0.7 * lit})`; artW.style.transform = `scale(${1.06 - 0.06 * lit})`;
+        if (t >= 0.3 && !seDone){ seDone = true; introSE(); }
+        placeDays(1 + 2 * introEase((t - 0.3) / 1.6));
+        while (eyeN < eyes.length && t >= 2.0 + eyeN * 0.28){ eyes[eyeN].classList.add('on'); if (eyeN) eyes[eyeN - 1].classList.remove('on'); eyeN++; }
+        // ②
+        if (t >= 3.6 && !phB){ phB = true; $('#inB').classList.add('on'); setTimeout(() => $('#inA').classList.remove('on'), 500); }
+        if (t >= 4.1) setClock(plan.startMin + (plan.nowMin - plan.startMin) * introEase2((t - 4.1) / 2.8));
+        // ③
+        if (t >= 7.7){ setClock(plan.nowMin); finish(false); return; }
+        raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+    }catch(e){ log('warn', '日付の演出を出せませんでした：' + e.message); finish(true); }
+  });
+}
+$('#intro').addEventListener('click', e => { e.stopPropagation(); if (introSkip) introSkip(); });
+$('#intro').addEventListener('touchend', e => { e.preventDefault(); e.stopPropagation(); if (introSkip) introSkip(); }, { passive:false });
+window.addEventListener('pageshow', e => { if (e.persisted && novelReady){ introGate = playIntro(); } });   // 戻るボタンで、前の画面のまま戻ってきたときも出す
+
+/* --- 設定（素材の画面の「📅 日付の演出」） --- */
+function renderIntroUI(){
+  const box = $('#introSet'); if (!box) return;
+  const nm = id => { const r = id && REC.get(id); return r ? esc(r.name) : '未設定'; };
+  const th = id => id && REC.get(id) ? `<img src="${urlOf(id)}" style="height:44px;max-width:80px;object-fit:cover;border-radius:4px;vertical-align:middle">` : '';
+  let h = `<div class="row"><label><input type="checkbox" id="inOn" ${S.introOff ? '' : 'checked'}> 立ち絵モードを開くたびに出す</label><button class="b" id="inTry">▶ 今すぐ試す</button></div>`;
+  h += `<p class="note"><b>一枚絵</b>（Day が回るときの後ろの絵）：入れた中から、朝4:00〜翌朝3:59のあいだは同じ1枚をランダムに選びます。寝ている絵に「目のパーツ」（同じ大きさで、目のまわり以外が透明な画像）を足すと、明るくなったあとに入れた順に重ねて、目が覚めるように見せます。</p>`;
+  INTRO_CFG.arts.forEach((a, i) => {
+    h += `<div class="row">${th(a.id)}<span class="note">${nm(a.id)}${a.eyes.length ? `・目のパーツ ${a.eyes.length}枚 ` + a.eyes.map(th).join('') : ''}</span>
+      <button class="b s" data-inEye="${i}">＋目のパーツ</button>${a.eyes.length ? `<button class="b s" data-inEyeDel="${i}">目を消す</button>` : ''}<button class="b d s" data-inArtDel="${i}">消す</button></div>`;
+  });
+  h += `<div class="row"><button class="b" id="inArtAdd">＋ 一枚絵を足す</button></div>`;
+  h += `<p class="note"><b>時計の後ろの背景</b>（帯ごと）：入れていない帯では、素材の「背景」を使います。</p>`;
+  for (const s of INTRO_SLOTS){ const id = INTRO_CFG.bgs[s.k];
+    h += `<div class="row"><label style="min-width:9em">${esc(s.name)}<span class="note">（${s.label}）</span></label>${th(id)}<button class="b s" data-inBg="${s.k}">選ぶ</button>${id ? `<button class="b d s" data-inBgDel="${s.k}">消す</button>` : ''}</div>`; }
+  h += `<div class="row"><label>Day が回る音</label><button class="b s" id="inSePick">選ぶ</button><span class="note">${nm(INTRO_CFG.se)}</span>${INTRO_CFG.se ? `<button class="b s" id="inSeTest">鳴らす</button><button class="b d s" id="inSeDel">消す</button>` : ''}</div>`;
+  h += `<p class="note">ピンクの帯は、今日（朝4:00から）どの部屋でも立ち絵モードを開いた時刻と、今の時刻です（この端末の記録）。画面をタップすると演出を飛ばせます。iPhoneでは、ページを開いた直後は音が鳴らないことがあります（部屋を選び直したときは鳴ります）。素材はこの端末の中だけに保存し、サーバーには送りません。</p>`;
+  box.innerHTML = h;
+  $('#inOn').onchange = e => { S.introOff = !e.target.checked; saveS(); };
+  $('#inTry').onclick = () => { $('#menu').classList.remove('show'); introGate = playIntro(true); };
+  $('#inArtAdd').onclick = () => pickImage(async f => { INTRO_CFG.arts.push({ id: await putRec(f), eyes:[] }); await introSave(); renderIntroUI(); toast('一枚絵を足しました'); });
+  box.querySelectorAll('[data-inEye]').forEach(b => b.onclick = () => pickImage(async f => { const a = INTRO_CFG.arts[+b.dataset.ineye]; if (!a) return; a.eyes.push(await putRec(f)); await introSave(); renderIntroUI(); toast('目のパーツを足しました'); }));
+  box.querySelectorAll('[data-inEyeDel]').forEach(b => b.onclick = async () => { const a = INTRO_CFG.arts[+b.dataset.ineyedel]; if (!a) return; for (const id of a.eyes) await delRec(id); a.eyes = []; await introSave(); renderIntroUI(); });
+  box.querySelectorAll('[data-inArtDel]').forEach(b => b.onclick = async () => { const a = INTRO_CFG.arts.splice(+b.dataset.inartdel, 1)[0]; if (!a) return; for (const id of [a.id, ...a.eyes]) await delRec(id); await introSave(); renderIntroUI(); });
+  box.querySelectorAll('[data-inBg]').forEach(b => b.onclick = () => pickImage(async f => { const k = b.dataset.inbg, old = INTRO_CFG.bgs[k]; INTRO_CFG.bgs[k] = await putRec(f); await introSave(); if (old) await delRec(old); renderIntroUI(); toast('背景を入れました'); }));
+  box.querySelectorAll('[data-inBgDel]').forEach(b => b.onclick = async () => { const k = b.dataset.inbgdel, old = INTRO_CFG.bgs[k]; delete INTRO_CFG.bgs[k]; await introSave(); if (old) await delRec(old); renderIntroUI(); });
+  $('#inSePick').onclick = () => $('#fInSe').click();
+  if (INTRO_CFG.se){ $('#inSeTest').onclick = () => introSE(); $('#inSeDel').onclick = async () => { const old = INTRO_CFG.se; INTRO_CFG.se = null; await introSave(); await delRec(old); introSeFor = null; renderIntroUI(); }; }
+}
+$('#fInSe').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try{ const c = ensureCtx(); if (c) await decodeAudio(c, (await f.arrayBuffer()).slice(0)); }
+  catch(err){ toast('この音は読み込めませんでした（m4a・mp3・wav を試してください）', true); return; }
+  const old = INTRO_CFG.se; INTRO_CFG.se = await putRec(f); await introSave(); if (old) await delRec(old); introSeFor = null; renderIntroUI(); toast('Day が回る音を入れました');
+});
+
 (async function init(){
   $('#ver').textContent = `第${VERSION.no}回`; $('#verFull').textContent = VERSION_TEXT;
   drawAuto(); layout();
@@ -2810,6 +3049,8 @@ let envBad = false, persistState = '未確認';
   if (!wantMeet && (ROOMS.find(r => r.id === startId) || {}).kind === 'omote'){ const n = ROOMS.find(r => r.kind !== 'omote'); startId = n ? n.id : null; }
   if (wantUra){ const id = await uraRoomFor(wantUra, lineP); if (id) startId = id; }
   if (wantMeet){ const id = await meetRoomFor(wantMeet, lineP); if (id) startId = id; }
+  await introLoad(); renderIntroUI();
+  introGate = playIntro();   // 第35回：📅 日付の演出（開くたびに毎回）
   await openRoom(startId);
   const empty = !CHARS.some(c => c.base) && !GLOBAL.bg;
   novelReady = true; scheduleNovelSync();   // 会話・設定をサーバーに預ける（自動バックアップ用）

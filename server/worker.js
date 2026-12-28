@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第155版（2026-12-28 10:50:00 更新・📅 日付の演出の効果音が、タップしたときに遅れて鳴らないように）';
+const VERSION = '第156版（2026-12-28 11:05:00 更新・📅 日付の演出：音を出せないときは「タップで開始」で待ってから音つきで流す）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備

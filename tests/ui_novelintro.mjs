@@ -65,6 +65,33 @@ ok(await page.evaluate(() => JSON.parse(localStorage.getItem('novel.introVisits'
 await page.evaluate(() => { S.introOff = true; saveS(); });
 await page.reload(); await page.waitForTimeout(700);
 ok(await page.evaluate(() => !$('#intro').classList.contains('show')), 'off → no intro');
+
+// 第38回：音を入れてあって、まだ音を出せない（画面にさわる前）なら「タップで開始」で待つ → タップで音つきで始まる
+const b2 = await chromium.launch();
+const c2 = await b2.newContext({ viewport: { width: 667, height: 375 }, timezoneId: 'Asia/Tokyo' }); const p2 = await c2.newPage();
+p2.on('pageerror', (e) => { fails++; console.log('PAGE ERROR', e.message); });
+await p2.route('https://app.test/**', (r) => { const u = new URL(r.request().url()).pathname; try { r.fulfill({ body: readFileSync(REPO + u), contentType: u.endsWith('.html') ? 'text/html' : 'application/octet-stream' }); } catch (_) { r.fulfill({ status: 404, body: '' }); } });
+await p2.goto('https://app.test/chat/novel.html'); await p2.waitForTimeout(500); await p2.mouse.click(300, 200); await p2.waitForTimeout(400);
+ok(await p2.evaluate(() => $('#inWait').hidden), 'no sound set → no wait');
+await p2.evaluate(async () => {
+  const sr = 8000, n = 800, b = new ArrayBuffer(44 + n * 2), v = new DataView(b); const w = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(8000 * Math.sin(i / 3)), true);
+  INTRO_CFG.se = await putRec(new File([b], 'day.wav', { type: 'audio/wav' })); await introSave();
+});
+await p2.evaluate(async () => { await ensureCtx().suspend(); introGate = playIntro(true); }); await p2.waitForTimeout(900);   // 画面にさわる前（音を出せない状態）のかわりに suspend する
+ok(await p2.evaluate(() => $('#intro').classList.contains('show') && !$('#inWait').hidden && !$('#inA').classList.contains('on')), 'sound locked → black screen「タップで開始」');
+await p2.waitForTimeout(1500);
+ok(await p2.evaluate(() => !$('#inWait').hidden), 'keeps waiting until tapped');
+await p2.evaluate(() => { const c = ensureCtx(); const o = c.createBufferSource.bind(c); window.__se = 0; c.createBufferSource = () => { window.__se++; return o(); }; });
+await p2.mouse.click(300, 200); await p2.waitForTimeout(1400);
+ok(await p2.evaluate(() => $('#inWait').hidden && $('#inA').classList.contains('on') && ensureCtx().state === 'running'), 'tap → starts with sound enabled');
+ok(await p2.evaluate(() => window.__se >= 1), 'Day sound played at the roll');
+await p2.mouse.click(300, 200); await p2.waitForTimeout(400);
+ok(await p2.evaluate(() => !$('#intro').classList.contains('show')), 'next tap skips');
+await p2.evaluate(() => { introGate = playIntro(true); }); await p2.waitForTimeout(400);
+ok(await p2.evaluate(() => $('#inWait').hidden && $('#inA').classList.contains('on')), 'already unlocked → no wait');
+await b2.close();
 await browser.close();
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
 process.exit(fails ? 1 : 0);

@@ -231,6 +231,9 @@ body.rotmode #rotwrap{transform:var(--RT)}
 @keyframes inFlip{from{transform:scaleY(.55);filter:brightness(1.4)}to{transform:none}}
 #inClock .c{width:calc(var(--u)*2.4);display:flex;flex-direction:column;justify-content:center;align-items:center;gap:calc(var(--u)*2)}
 #inClock .c:before,#inClock .c:after{content:'';width:calc(var(--u)*1);height:calc(var(--u)*1);border-radius:50%;background:#fff}
+#inWait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:15px;letter-spacing:.2em;opacity:.8;font-family:var(--ff),sans-serif;animation:inBlink 1.6s ease-in-out infinite}
+#inWait[hidden]{display:none}
+@keyframes inBlink{50%{opacity:.35}}
 #inSkip{position:absolute;right:calc(env(safe-area-inset-right) + 10px);bottom:calc(env(safe-area-inset-bottom) + 8px);font-size:11px;opacity:.45;font-family:sans-serif}
 </style>
 </head>
@@ -300,6 +303,7 @@ body.rotmode #rotwrap{transform:var(--RT)}
   <div class="ph" id="inB"><div id="inBgW"><div id="inBg"></div></div><div id="inPanel"><div id="inTl"></div></div><div id="inNow"></div>
     <div id="inDate"><span class="l">Day</span><i></i><span class="n"></span></div><div id="inClock"></div></div>
   <div id="inSkip">タップで飛ばす</div>
+  <div id="inWait" hidden>タップで開始</div>
 </div>
 <div id="menu">
   <div id="nav">
@@ -429,13 +433,16 @@ body.rotmode #rotwrap{transform:var(--RT)}
 <script>
 'use strict';
 /* ====== 版 ====== */
-const VERSION = { no: 37, at: '2026-12-28 10:50:00' };
+const VERSION = { no: 38, at: '2026-12-28 11:05:00' };
 const VERSION_TEXT = `${/\/lab\//.test(location.pathname) ? '試作・' : ''}統合 第${VERSION.no}回（${VERSION.at} 更新・akari.html 第6回がもと）`;
 
 /* ====== 改善ログ（他のAIへの引き継ぎ用）======
    改善のたびに「## 第〜回」を先頭側へ追記し、概要も最新に保つ */
 const DEV_LOG = `# 朱里ノベル 統合の試作（lab/novel.html） 改善ログ
 ※ 本番 akari.html 第6回をもとにした試作。保存先は本番と分けている（localStorage lab.settings / lab.logs、IndexedDB akariLab）。
+## 統合 第38回（2026-12-28 11:05:00・LINE風 第156版）
+- 📅 日付の演出：Day が回る音を入れてあって、まだ音を出せない状態（トークから立ち絵画面に移った直後。iPhoneは画面にさわるまで音を出せない）のときは、真っ暗な画面に「タップで開始」を出して待つ。タップで AudioContext を resume してから最初から流すので、音つきになる（ユーザーが選んだ案1）。
+  音を入れていないとき・すでに音を出せるとき（部屋を選び直した・今すぐ試す）は待たずにすぐ始まる。音は introSePrep で先に読み込んでおく。
 ## 統合 第37回（2026-12-28 10:50:00・LINE風 第155版）
 - 📅 日付の演出の効果音が、iPhoneでページを開いた直後に鳴らず、あとで画面をタップした瞬間に（BGMと一緒に）遅れて鳴っていたのを直した。原因：音が出せない状態（AudioContext が suspended）のとき resume() を待っていたため、タップで resume が通った瞬間に再生まで進んでいた。今は、音が出せない状態ならその回は鳴らさない（遅れて鳴らない）。
 ## 統合 第36回（2026-12-28 10:35:00・LINE風 第154版）
@@ -2893,10 +2900,14 @@ function introPickArt(ds){
 async function introLoad(){ try{ INTRO_CFG = Object.assign({ arts:[], bgs:{}, se:null }, (await idb.get('intro')) || {}); }catch(e){}
   for (const id of [...INTRO_CFG.arts.flatMap(x => [x.id, ...(x.eyes || [])]), ...Object.values(INTRO_CFG.bgs), INTRO_CFG.se]) if (id) await loadRec(id); }
 async function introSave(){ try{ await idb.set('intro', INTRO_CFG); }catch(e){ log('error','日付の演出の素材を保存できませんでした：' + e.message); } }
+async function introSePrep(){   // 音を先に読み込んでおく（Day が回る瞬間に遅れないように）
+  if (!INTRO_CFG.se || introSeFor === INTRO_CFG.se) return; const c = ensureCtx(); if (!c) return;
+  try{ const r = await loadRec(INTRO_CFG.se); if (!r) return; introSeBuf = await decodeAudio(c, r.buf.slice(0)); introSeFor = INTRO_CFG.se; }catch(e){ log('warn', '日付の演出の効果音を読み込めませんでした：' + e.message); }
+}
 async function introSE(){
   if (!INTRO_CFG.se) return; const c = ensureCtx(); if (!c) return;
   try{
-    if (introSeFor !== INTRO_CFG.se){ const r = await loadRec(INTRO_CFG.se); if (!r) return; introSeBuf = await decodeAudio(c, r.buf.slice(0)); introSeFor = INTRO_CFG.se; }
+    await introSePrep(); if (!introSeBuf) return;
     // iPhone は、ページを開いた直後は画面にさわるまで音を出せない。そのとき resume() を待つと、タップした瞬間に遅れて鳴ってしまう（第37回で直した）ので、待たずにやめる
     if (c.state !== 'running'){ log('info', '日付の演出の効果音：まだ音を出せない状態だったので鳴らしませんでした（画面にさわる前）'); return; }
     const s = c.createBufferSource(), g = c.createGain(); s.buffer = introSeBuf; g.gain.value = 0.9; s.connect(g); g.connect(c.destination); s.start(0);
@@ -2961,6 +2972,16 @@ function playIntro(force){
       placeDays(2, 2, 1); setClock(plan.startMin);
       $('#inA').classList.add('on'); $('#inB').classList.remove('on');
       $('#inEyes').querySelectorAll('div').forEach(e => e.classList.remove('on'));
+      // 第38回：音を入れてあって、まだ音を出せない状態（トークから移った直後など）なら、真っ暗な画面で「タップで開始」を出して待つ。タップで音を出せる状態にしてから始める
+      await introSePrep();
+      const ac = INTRO_CFG.se && introSeBuf ? ensureCtx() : null;
+      if (ac && ac.state !== 'running'){
+        $('#inA').classList.remove('on'); $('#inWait').hidden = false; $('#inSkip').hidden = true;
+        await new Promise(go => { introSkip = () => { try{ ac.resume(); }catch(e){} introSkip = () => finish(true); go(); }; });
+        $('#inWait').hidden = true; $('#inSkip').hidden = false; $('#inA').classList.add('on');
+        await new Promise(r => setTimeout(r, 60));
+        if (done) return;
+      }
       const t0 = performance.now(); let seDone = false, eyeN = 0, phB = false;
       const eyes = [...$('#inEyes').children];
       const tick = () => {

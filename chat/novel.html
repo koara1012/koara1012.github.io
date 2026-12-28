@@ -429,13 +429,16 @@ body.rotmode #rotwrap{transform:var(--RT)}
 <script>
 'use strict';
 /* ====== 版 ====== */
-const VERSION = { no: 35, at: '2026-12-28 10:40:00' };
+const VERSION = { no: 36, at: '2026-12-28 10:35:00' };
 const VERSION_TEXT = `${/\/lab\//.test(location.pathname) ? '試作・' : ''}統合 第${VERSION.no}回（${VERSION.at} 更新・akari.html 第6回がもと）`;
 
 /* ====== 改善ログ（他のAIへの引き継ぎ用）======
    改善のたびに「## 第〜回」を先頭側へ追記し、概要も最新に保つ */
 const DEV_LOG = `# 朱里ノベル 統合の試作（lab/novel.html） 改善ログ
 ※ 本番 akari.html 第6回をもとにした試作。保存先は本番と分けている（localStorage lab.settings / lab.logs、IndexedDB akariLab）。
+## 統合 第36回（2026-12-28 10:35:00・LINE風 第154版）
+- 📅 日付の演出の Day の動きを本編どおりに作り直し（ユーザーが本編の動画で確認）：昨日が大きく出ている（0〜0.9秒）→ 元の大きさに縮む（0.1秒）→ 弧にそって1つぶんだけ、きっちりスライド（0.16秒・ここで効果音）→ 今日がほんの少し大きくなる（0.14秒・少し弾む）。
+  前回は前々日から2つぶん、ゆっくり回っていた。各項目は弧の向きに合わせて傾ける（rotate(角度)）。真ん中の点も大きいときは少し大きい。ふつうの大きさは 0.74、大きいときは 1.0。
 ## 統合 第35回（2026-12-28 10:40:00・LINE風 第153版）
 - 📅 日付の演出（ヘブバン本編の「日付が変わる」演出の再現）。立ち絵モードを開くたび（ページを開いたとき・トーク一覧で部屋を選んだとき・戻るボタンで戻ったとき）に毎回出す。画面タップで飛ばせる。
   ① Day が左の弧にそって回る（前々日→今日。後ろは一枚絵が暗い→明るく・少し寄る。目のパーツがあれば入れた順に重ねて目覚め。Day が回るときに効果音1つ）約3.6秒
@@ -2925,11 +2928,13 @@ function playIntro(force){
       $('#inArc').innerHTML = `<svg viewBox="0 0 ${Wd} ${H}"><circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="rgba(255,255,255,.9)" stroke-width="${Math.max(1.5, H * .004)}"/><g id="inDots"></g></svg>`
         + plan.days.map(n => `<div class="inDay"><div class="dl">Day</div><div class="dg">${two(n).split('').map(c => `<b>${c}</b>`).join('')}</div></div>`).join('');
       const items = [...$('#inArc').querySelectorAll('.inDay')], dots = $('#inDots');
-      const placeDays = pos => {   // pos：真ん中に来ている項目の番号（0〜4。3 が今日）
+      // 本編どおり：昨日が大きく出ている → 元の大きさに縮む → 弧にそって1つぶん、きっちりスライド → 今日がほんの少し大きくなる（第35回・2回目）
+      const placeDays = (pos, bigIdx, big) => {   // pos：真ん中に来ている項目の番号（0〜4。2 が昨日・3 が今日）。big：bigIdx の項目の大きさ（0＝ふつう・1＝大きい）
         let dh = '';
         items.forEach((el, i) => { const a = (i - pos) * step, x = cx + R * Math.cos(a), y = cy + R * Math.sin(a), d = Math.min(1, Math.abs(i - pos));
-          const s = 1 - 0.42 * d; el.style.transform = `translate(${x + H * .04}px,${y}px) scale(${s}) translateY(-50%)`; el.style.opacity = String(1 - 0.15 * d);
-          dh += `<circle cx="${x}" cy="${y}" r="${H * .016 * (1 - .25 * d)}" fill="#fff"/>`; });
+          const b = i === bigIdx ? big : 0, s = 0.74 + 0.26 * b;
+          el.style.transform = `translate(${x}px,${y}px) rotate(${a}rad) translate(${H * .035}px,0) scale(${s}) translateY(-50%)`; el.style.opacity = String(1 - 0.12 * d);
+          dh += `<circle cx="${x}" cy="${y}" r="${H * (.011 + .007 * b)}" fill="#fff"/>`; });
         dots.innerHTML = dh;
       };
       // ② 時計と時間割
@@ -2951,7 +2956,7 @@ function playIntro(force){
         if (box.children.length !== ch.length) box.innerHTML = ch.map(c => c === ':' ? '<span class="c"></span>' : '<span class="inTile"></span>').join('');
         [...box.children].forEach((el, i) => { if (ch[i] === ':') return; if (el.textContent !== ch[i]){ el.textContent = ch[i]; if (old){ el.classList.remove('f'); void el.offsetWidth; el.classList.add('f'); } } });
       };
-      placeDays(1); setClock(plan.startMin);
+      placeDays(2, 2, 1); setClock(plan.startMin);
       $('#inA').classList.add('on'); $('#inB').classList.remove('on');
       $('#inEyes').querySelectorAll('div').forEach(e => e.classList.remove('on'));
       const t0 = performance.now(); let seDone = false, eyeN = 0, phB = false;
@@ -2962,8 +2967,11 @@ function playIntro(force){
         // ①
         const lit = introEase(t / 3.0);
         $('#inArt').style.filter = `brightness(${0.3 + 0.7 * lit})`; artW.style.transform = `scale(${1.06 - 0.06 * lit})`;
-        if (t >= 0.3 && !seDone){ seDone = true; introSE(); }
-        placeDays(1 + 2 * introEase((t - 0.3) / 1.6));
+        // 0〜0.9秒：昨日が大きいまま → 0.9秒：縮む（0.1秒）→ 1.0秒：スライド（0.16秒・音）→ 1.42秒：今日が大きくなる（0.14秒・少し弾む）
+        if (t >= 1.0 && !seDone){ seDone = true; introSE(); }
+        if (t < 1.0) placeDays(2, 2, 1 - introEase2((t - 0.9) / 0.1));
+        else if (t < 1.42) placeDays(2 + introEase2((t - 1.0) / 0.16), -1, 0);
+        else { const g = Math.min(1, (t - 1.42) / 0.14), back = 1 + 2.2 * Math.pow(g - 1, 3) + 1.2 * Math.pow(g - 1, 2); placeDays(3, 3, g >= 1 ? 1 : back); }
         while (eyeN < eyes.length && t >= 2.0 + eyeN * 0.28){ eyes[eyeN].classList.add('on'); if (eyeN) eyes[eyeN - 1].classList.remove('on'); eyeN++; }
         // ②
         if (t >= 3.6 && !phB){ phB = true; $('#inB').classList.add('on'); setTimeout(() => $('#inA').classList.remove('on'), 500); }

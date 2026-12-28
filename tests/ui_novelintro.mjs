@@ -79,12 +79,12 @@ await p2.evaluate(async () => {
   for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(8000 * Math.sin(i / 3)), true);
   INTRO_CFG.se = await putRec(new File([b], 'day.wav', { type: 'audio/wav' })); await introSave();
 });
-await p2.evaluate(async () => { await ensureCtx().suspend(); introGate = playIntro(true); }); await p2.waitForTimeout(900);   // 画面にさわる前（音を出せない状態）のかわりに suspend する
+await p2.evaluate(async () => { const c = ensureCtx(); await c.suspend(); const r = c.resume.bind(c); c.resume = () => (window.__unlock ? r() : Promise.resolve()); introGate = playIntro(true); }); await p2.waitForTimeout(1200);   // 画面にさわるまで resume が通らない iPhone のかわりに suspend して、resume を止めておく
 ok(await p2.evaluate(() => $('#intro').classList.contains('show') && !$('#inWait').hidden && !$('#inA').classList.contains('on')), 'sound locked → black screen「タップで開始」');
 await p2.waitForTimeout(1500);
 ok(await p2.evaluate(() => !$('#inWait').hidden), 'keeps waiting until tapped');
 await p2.evaluate(() => { const c = ensureCtx(); const o = c.createBufferSource.bind(c); window.__se = 0; c.createBufferSource = () => { window.__se++; return o(); }; });
-await p2.mouse.click(300, 200); await p2.waitForTimeout(1400);
+await p2.evaluate(() => { window.__unlock = true; }); await p2.mouse.click(300, 200); await p2.waitForTimeout(1400);
 ok(await p2.evaluate(() => $('#inWait').hidden && $('#inA').classList.contains('on') && ensureCtx().state === 'running'), 'tap → starts with sound enabled');
 ok(await p2.evaluate(() => window.__se >= 1), 'Day sound played at the roll');
 await p2.mouse.click(300, 200); await p2.waitForTimeout(400);

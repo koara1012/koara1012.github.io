@@ -100,14 +100,14 @@ html,body{margin:0;height:100%;background:#000;color:#fff;overflow:hidden;
 /* 統合 第29回：選択肢モード・勉強会 */
 /* 第33回：⏸ 時止め */
 #app.ts #bg,#app.ts #charas,#app.ts #win{filter:grayscale(1) brightness(.8)}
-#tsPanel{position:absolute;z-index:6;left:max(calc(env(safe-area-inset-left) + 6px), calc(var(--sx) + var(--S)*12));top:calc(var(--sy) + var(--S)*12);width:calc(var(--S)*560);max-height:calc(var(--S)*500);overflow-y:auto;-webkit-overflow-scrolling:touch;background:rgba(20,20,24,.9);color:#fff;border-radius:calc(var(--S)*16);padding:calc(var(--S)*14);box-sizing:border-box;font:calc(var(--S)*20) var(--ff);display:none}
-#tsPanel.show{display:block}
-#tsPanel .h{font-weight:bold;margin:calc(var(--S)*6) 0}
-#tsPanel textarea,#tsPanel input{width:100%;box-sizing:border-box;font:calc(var(--S)*21) var(--ff);border-radius:calc(var(--S)*10);border:none;padding:calc(var(--S)*8)}
-#tsPanel .r{display:flex;gap:calc(var(--S)*8);margin-top:calc(var(--S)*6);align-items:center}
-#tsPanel button{font:calc(var(--S)*20) var(--ff);border:none;border-radius:calc(var(--S)*12);padding:calc(var(--S)*8) calc(var(--S)*14);background:#555;color:#fff;white-space:nowrap}
-#tsPanel button.p{background:#3a7bd5}
-#tsPanel .st{font-size:calc(var(--S)*18);color:#ddd}
+#tsPanel,#ttPanel{position:absolute;z-index:6;left:max(calc(env(safe-area-inset-left) + 6px), calc(var(--sx) + var(--S)*12));top:calc(var(--sy) + var(--S)*12);width:calc(var(--S)*560);max-height:calc(var(--S)*500);overflow-y:auto;-webkit-overflow-scrolling:touch;background:rgba(20,20,24,.9);color:#fff;border-radius:calc(var(--S)*16);padding:calc(var(--S)*14);box-sizing:border-box;font:calc(var(--S)*20) var(--ff);display:none}
+#tsPanel.show,#ttPanel.show{display:block}
+#tsPanel .h,#ttPanel .h{font-weight:bold;margin:calc(var(--S)*6) 0}
+#tsPanel textarea,#tsPanel input,#ttPanel select{width:100%;box-sizing:border-box;font:calc(var(--S)*21) var(--ff);border-radius:calc(var(--S)*10);border:none;padding:calc(var(--S)*8)}
+#tsPanel .r,#ttPanel .r{display:flex;gap:calc(var(--S)*8);margin-top:calc(var(--S)*6);align-items:center}
+#tsPanel button,#ttPanel button{font:calc(var(--S)*20) var(--ff);border:none;border-radius:calc(var(--S)*12);padding:calc(var(--S)*8) calc(var(--S)*14);background:#555;color:#fff;white-space:nowrap}
+#tsPanel button.p,#ttPanel button.p{background:#3a7bd5}
+#tsPanel .st,#ttPanel .st{font-size:calc(var(--S)*18);color:#ddd}
 #tsPanel .lg{font-size:calc(var(--S)*18);color:#cfe;margin-top:calc(var(--S)*4);white-space:pre-wrap}
 #modes{position:absolute;z-index:3;top:calc(var(--sy) + var(--S)*136);right:max(calc(env(safe-area-inset-right) + 6px), calc(var(--sx) + var(--S)*12));display:flex;gap:calc(var(--S)*10);align-items:center}
 .mb{font:calc(var(--S)*21) var(--ff);padding:calc(var(--S)*8) calc(var(--S)*16);border-radius:calc(var(--S)*26);border:calc(var(--S)*2) solid #b7a9bb;background:rgba(59,47,64,.88);color:#f3c9f2;white-space:nowrap}
@@ -260,9 +260,10 @@ body.rotmode #rotwrap{transform:var(--RT)}
   </div>
   <div id="ver"></div>
   <button id="contStop">■ 止める（ずっと話しています）</button>
-  <div id="modes"><button class="mb" id="mChoice" title="選択肢モード：4つの選択肢から選んで話す">選択肢</button><button class="mb" id="mStudy" title="勉強会モード">📖勉強会</button><button class="mb" id="mTs" hidden title="時止め（裏トーク・Grok の部屋）">⏸ 時止め</button><button class="mb" id="mTsAsk" hidden title="時止めのあとの反応を、キャラが蒸し返すかどうか">⏱ 蒸し返す</button><button class="mb" id="mFour" hidden title="勉強会の問題に、4つの選択肢から答える">4択</button></div>
+  <div id="modes"><button class="mb" id="mChoice" title="選択肢モード：4つの選択肢から選んで話す">選択肢</button><button class="mb" id="mStudy" title="勉強会モード">📖勉強会</button><button class="mb" id="mTt" title="🕒 タイムテーブルモード（その日の予定を会話で決めながら、場面が進む）">🕒 タイムテーブル</button><button class="mb" id="mTtNext" hidden title="自分で区切って、次の場面へ">⏭ 次へ</button><button class="mb" id="mTtEnd" hidden title="タイムテーブルモードを終える">終わる</button><button class="mb" id="mTs" hidden title="時止め（裏トーク・Grok の部屋）">⏸ 時止め</button><button class="mb" id="mTsAsk" hidden title="時止めのあとの反応を、キャラが蒸し返すかどうか">⏱ 蒸し返す</button><button class="mb" id="mFour" hidden title="勉強会の問題に、4つの選択肢から答える">4択</button></div>
   <div id="studyTag"></div>
   <div id="choiceOv"></div>
+  <div id="ttPanel"></div><!-- 第41回：🕒 タイムテーブルモードを始める欄 -->
   <div id="tsPanel"><div class="h">⏸ 時が止まっています</div>
     <div class="st">あなたの言葉・行動（送ると、合う効果音が次の言葉まで鳴り続けます）</div>
     <div class="r"><input id="tsAct" placeholder="例：ドアをそっと開ける"><button class="p" id="tsActGo">送る</button></div>
@@ -382,7 +383,8 @@ body.rotmode #rotwrap{transform:var(--RT)}
       <div class="row"><label>タップ音</label><button class="b" data-gpick="se">選ぶ</button><span id="aSe" class="note"></span><button class="b s" id="seTest">鳴らす</button><button class="b d s" data-gdel="se">消す</button></div>
       <div class="row"><label>BGM</label><button class="b" data-gpick="bgm">選ぶ</button><span id="aBgm" class="note"></span><button class="b s" id="bgmTest">再生／止める</button><button class="b d s" data-gdel="bgm">消す</button></div>
       <p class="note">タップ音は m4a・mp3・wav が使えます。動画ファイル（mov・mp4）からは音を取り出せません。前後の無音は自動で切り、音量も自動でそろえます。<br>BGM は m4a・mp3・wav などの音楽ファイルを1つ選ぶと、最後まで行ったら最初に戻ってくり返し流れます（ループ）。iPhoneでは、画面に一度さわったところから鳴り始めます。音量は「設定」で変えられます。</p>
-      <h3 style="margin-top:14px">📅 日付の演出（立ち絵モードを開いたとき）</h3><div id="introSet"></div>
+      <h3 style="margin-top:14px">🖼 背景の棚（🕒 タイムテーブルモード）</h3><div id="shelfSet"></div>
+  <h3 style="margin-top:14px">📅 日付の演出（立ち絵モードを開いたとき）</h3><div id="introSet"></div>
     </div>
 
     <div class="pn" id="pBak"><h3>バックアップ</h3>
@@ -433,13 +435,24 @@ body.rotmode #rotwrap{transform:var(--RT)}
 <script>
 'use strict';
 /* ====== 版 ====== */
-const VERSION = { no: 40, at: '2026-12-28 17:45:00' };
+const VERSION = { no: 41, at: '2026-12-29 02:30:00' };
 const VERSION_TEXT = `${/\/lab\//.test(location.pathname) ? '試作・' : ''}統合 第${VERSION.no}回（${VERSION.at} 更新・akari.html 第6回がもと）`;
 
 /* ====== 改善ログ（他のAIへの引き継ぎ用）======
    改善のたびに「## 第〜回」を先頭側へ追記し、概要も最新に保つ */
 const DEV_LOG = `# 朱里ノベル 統合の試作（lab/novel.html） 改善ログ
 ※ 本番 akari.html 第6回をもとにした試作。保存先は本番と分けている（localStorage lab.settings / lab.logs、IndexedDB akariLab）。
+## 統合 第41回（2026-12-29 02:30:00・LINE風 第159版）
+- 🕒 タイムテーブルモード（ユーザーの依頼）。［🕒 タイムテーブル］→ 始める欄 →［はじめる］。その日の予定（時間割）を会話の流れで作り・足し・書きかえ、話に区切りがつくたびに時間割の演出とともに次の場面へ進む。
+  ・はじめ：表（会う場面・ふつうの部屋）はそれまでの会話を参考に、裏はストーリー（GET /stories・グループ通話と同じ一覧。「なし」も可）から。時刻の手がかりがなければ 表＝今の時刻・裏＝7:00（係の時間割をそこへずらす）。Day 01（Day 1 の前は出さない）。Day の演出→時間割（4:00→最初の時刻）→キャラが場面の始まりから話す。
+  ・返事のたびに POST /tt/step（時間割の係・裏は Grok／表は Gemini・ふつうの部屋は端末の AI の種類に合わせる）が slots（自由な時刻と長さ・24:00〜27:59 は次の日の未明）・next・sleep・bg（🖼 背景の棚の名前）・style を返す。返事の AI には ttNote（今の場面・時間割・予定の立て方・ストーリー・着いた直後）を渡す（保存しない）。
+  ・next/sleep → 次に画面をタップしたとき（オート・ずっと話すなら声のあと）に、時間割の演出（Day なし・今のパートだけピンク・1秒止まる→2.8秒→2秒）→背景を替える→キャラが移った先の様子から話す（cont）。
+  ・寝る／朝4:00をこえる → Day が回って次の日（係が mode:newday で作る。手がかりなしは 7:00）。
+  ・［⏭ 次へ］：係に mode:force で聞いて、次のパートを作ってもらって進む。［🕒 Day N 時間割］：今の時間割を見る。［終わる］。部屋（room.tt）に持つので続きから。時刻の表示は画面に出さない（ユーザー指定）。
+  ・予定の立て方：キャラの設定に「🕒 予定の立て方（表）」おまかせ（既定・係が性格から決める→styleRes）／決めてくれる／一緒に考える、「（裏）」決めてくれる／一緒に考える（既定）。グループは始める欄で部屋ごとに選ぶ。
+  ・素材に「🖼 背景の棚」（GLOBAL.shelf：{id,name}。名前はユーザーがつける。allRecIds に入るので R2 経由でほかの端末にも届く）。合う背景がなければそのまま。
+  ・playIntro(force, X) に X（plan・bgId・dayRoll・holdStart・holdEnd）を足して、日付の演出の動きをそのまま使う。
+- テスト：tests/t_timetable.mjs（サーバー）・tests/ui_timetable.mjs（Playwright）。
 ## 統合 第40回（2026-12-28 17:45:00・LINE風 第158版）
 - 🧪 日付の演出テストの入り口を、トークの設定の「🎙 声づくり」の下（「📅 日付の演出テスト」）に移した（ユーザーの指示）。素材の欄の［🧪 テストのページを開く］は消した。テストのページの［‹］はトークに戻る。
 ## 統合 第39回（2026-12-28 18:10:00・LINE風 第157版）
@@ -853,6 +866,7 @@ async function applyGlobal(){
   if (GLOBAL.bg){ const i = await ensureImg(GLOBAL.bg);
     if (i) $('#bg').style.backgroundImage = `url("${urlOf(GLOBAL.bg)}")`; else { $('#bg').style.backgroundImage = ''; log('error', '背景を表示できませんでした' + envHint()); } }
   else $('#bg').style.backgroundImage = '';
+  if (TT_ON(ROOM)) ttApplyBg();   // 第41回
   if (GLOBAL.font && fontName !== GLOBAL.font){
     const r = await loadRec(GLOBAL.font);
     try{ const ff = new FontFace('AkariFont', r.buf); await ff.load(); document.fonts.add(ff); fontOk = true; fontName = GLOBAL.font; }
@@ -1305,6 +1319,7 @@ function advance(src){   // src: 'tap'（画面タップ）/'skip'（▷|）/'au
   if (state === 'typing'){ if (src === 'tap') playSE(); skipType = true; return; }
   if (state === 'pageDone'){ if (src === 'tap') playSE(); pageIdx++; playPage(); return; }
   if (state === 'error'){ if (src !== 'auto') send(null); return; }
+  if (state === 'idle' && src === 'tap' && ttPendGo()) return;   // 第41回：🕒 区切りがついていたら、次の場面へ
   if (state === 'idle' && src === 'tap'){ if (!ROOM){ openMenu('pRoom'); return; } if (choiceOn()){ onIdle(); return; } openInput(); }   // 選択肢モードのときは打ち込まない（第29回）
 }
 
@@ -1314,7 +1329,8 @@ function nowText(){
   return `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日(${w}) ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
 }
 const faceListText = c => usableFaces(c, roomKind(ROOM)).map(n => { const f = faceObj(c, n); return `  - ${n}${f && f.desc ? '：' + f.desc : ''}`; }).join('\n');
-function systemPrompt(ms){
+function systemPrompt(ms){ return systemPrompt0(ms) + (TT_ON(ROOM) ? '\n\n' + ttNote(ROOM) : ''); }   // 第41回：🕒 タイムテーブル
+function systemPrompt0(ms){
   const tsx = tsSys(ms.length > 1);   // 第33回：⏸ 時止め
   const ex = ROOM && ROOM.kind === 'ref' && (ROOM.extra || '').trim();
   const extra = ex ? (ms.length > 1
@@ -1503,7 +1519,7 @@ async function send(text, opt = {}){
     const lines = parseReply(c);
     if (looksRefused(lines)) throw refusedErr();
     if (!lines.length) throw new Error('返事に台詞が入っていませんでした');
-    HIST.push({ role:'chars', lines, t:Date.now() }); await saveHist();
+    HIST.push({ role:'chars', lines, t:Date.now() }); await saveHist(); ttAfterReply(room);   // 第41回：🕒
     room.tsJust = ''; const l = lines[lines.length-1]; room.last = { who:l.who, text:l.text }; room.updated = Date.now(); await saveRooms();
     clearInterval(thinkTimer); await showLines(lines);
   }catch(e){
@@ -1611,7 +1627,7 @@ async function sendUra(text, cont){
   try{
     const out = text || (cont ? null : room._pending);
     if (out){ room._pending = out; await srv('POST', '/send', { charId:room.target, text:out }); room._pending = null; }
-    const r = await srv('POST', '/reply', { charId:room.target, ...(cont && !out ? { cont:true } : {}), ...(room.study ? { study:room.study } : {}), ...(room.tsAsk && room.tsNotes && room.tsNotes.length ? { tsAsk:room.tsNotes } : {}), ...(room.tsJust ? { tsJust:room.tsJust } : {}) });   // 第33回：⏱ 蒸し返す・第34回：反応の次の返事で疑問に思う   // ずっと話す：サーバー（第44版）に「続けて」と頼む（メッセージは増やさない）
+    const r = await srv('POST', '/reply', { charId:room.target, ...(cont && !out ? { cont:true } : {}), ...(room.study ? { study:room.study } : {}), ...(room.tsAsk && room.tsNotes && room.tsNotes.length ? { tsAsk:room.tsNotes } : {}), ...(room.tsJust ? { tsJust:room.tsJust } : {}), ...(TT_ON(room) ? { ttNote: ttNote(room) } : {}) });   // 第33回：⏱ 蒸し返す・第34回：反応の次の返事で疑問に思う   // ずっと話す：サーバー（第44版）に「続けて」と頼む（メッセージは増やさない）
     if (room !== ROOM) return;
     if (r.paused){ stopCont(true); clearInterval(thinkTimer); state = 'idle'; showName(''); textEl.textContent = '（裏は今お休み中です。LINE風アプリの設定で再開できます）'; showHint('end'); return; }
     const msgs = r.messages || [];
@@ -1619,7 +1635,7 @@ async function sendUra(text, cont){
     if (!lines || !lines.length) throw new Error('返事がありませんでした');
     if (room !== ROOM) return;
     await pickFaces(lines);
-    HIST.push({ role:'chars', lines, t:Date.now() });
+    HIST.push({ role:'chars', lines, t:Date.now() }); ttAfterReply(room);   // 第41回：🕒
     room.tsJust = ''; const l = lines[lines.length-1]; room.last = { who:l.who, text:l.text }; room.updated = Date.now(); await saveRooms();
     clearInterval(thinkTimer); await showLines(lines);
   }catch(e){
@@ -1666,12 +1682,12 @@ async function sendMeet(text, cont){
   if (text) HIST.push({ role:'user', text, t:Date.now() });
   startThinking();
   try{
-    const r = await srv('POST', '/meet/say', { charId:room.target, text:text || '', ...(cont && !text ? { cont:true } : {}), ...(room.study ? { study:room.study } : {}) });
+    const r = await srv('POST', '/meet/say', { charId:room.target, text:text || '', ...(cont && !text ? { cont:true } : {}), ...(room.study ? { study:room.study } : {}), ...(TT_ON(room) ? { ttNote: ttNote(room) } : {}) });
     if (room !== ROOM) return;
     if (r.paused){ stopCont(true); clearInterval(thinkTimer); state = 'idle'; showName(''); textEl.textContent = '（表のAIは今お休み中です。LINE風アプリで再開すると、続きを話せます）'; showHint('end'); return; }
     const lines = meetToHist(r.lines || [], room).flatMap(h => h.lines || []);
     if (!lines.length) throw new Error('返事がありませんでした');
-    HIST.push({ role:'chars', lines, t:Date.now() });
+    HIST.push({ role:'chars', lines, t:Date.now() }); ttAfterReply(room);   // 第41回：🕒
     room.tsJust = ''; const l = lines[lines.length-1]; room.last = { who:l.who, text:l.text }; room.updated = Date.now(); await saveRooms();
     clearInterval(thinkTimer); await showLines(lines);
   }catch(e){
@@ -1776,6 +1792,7 @@ async function openRoom(id){
   drawModes(); CH.key = ''; $('#choiceOv').classList.remove('show');
   if (!ROOM){ showName(null); $('#nameplate').classList.add('hide'); textEl.textContent = CHARS.length ? '（右上の〈 →「トーク」で、話すトークを選んでください）' : '（右上の〈 →「キャラ」でキャラを作ってください）'; state = 'idle'; showHint(null); return; }
   await introGate;   // 第35回：日付の演出が終わるまで、話しはじめない
+  await ttApplyBg();   // 第41回：🕒 タイムテーブルの背景（なければ素材の背景）
   const noBase = STAGE.filter(s => !s.c.base).map(s => s.c.name);
   const last = [...HIST].reverse().find(h => h.role === 'chars');
   if (fresh && fresh.length){ HIST.push({ role:'chars', lines:fresh, t:Date.now() }); await showLines(fresh); }   // 会えた場面（表）は動かして見せる
@@ -1862,6 +1879,8 @@ function drawModes(){
   $('#mChoice').classList.toggle('on', !!(ROOM && ROOM.choice));
   $('#mStudy').classList.toggle('on', !!st); $('#mStudy').textContent = st ? '📖勉強会中' : '📖勉強会';
   $('#mFour').hidden = !st; $('#mFour').classList.toggle('on', !!(st && st.four));
+  $('#mTt').hidden = !ROOM; $('#mTt').classList.toggle('on', TT_ON(ROOM)); $('#mTt').textContent = TT_ON(ROOM) ? `🕒 Day ${ROOM.tt.day} 時間割` : '🕒 タイムテーブル';   // 第41回
+  $('#mTtNext').hidden = !TT_ON(ROOM); $('#mTtEnd').hidden = !TT_ON(ROOM); $('#mTtNext').classList.toggle('on', !!(TT_ON(ROOM) && ROOM.tt.pend));
   $('#mTs').hidden = !tsAvail(); $('#mTs').classList.toggle('on', TS.on); $('#mTs').textContent = TS.on ? '▶ 時を動かす' : '⏸ 時止め';   // 第33回
   const tn = ROOM && ROOM.tsNotes && ROOM.tsNotes.length; $('#mTsAsk').hidden = !tn; $('#mTsAsk').classList.toggle('on', !!(tn && ROOM.tsAsk)); $('#mTsAsk').textContent = tn && ROOM.tsAsk ? '⏱ 蒸し返す ON' : '⏱ 蒸し返す OFF';
   const tx = st && st.textId ? TXN[st.textId] : null; // 第31回：教材
@@ -1996,7 +2015,7 @@ const CONT_TEXT = DIR + '相手（ユーザー）は何も言わずに見守っ�
 function startCont(){ if (!ROOM){ toast('先にトークを開いてください', true, 3000); return; } contMode = true; $('#contStop').classList.add('show'); log('info', 'ずっと話す：開始'); }
 function stopCont(quiet){ const was = contMode; contMode = false; contPick = false; clearTimeout(contTimer); $('#contStop').classList.remove('show'); if (was && !quiet){ toast('ずっと話すのを止めました', false, 2500); log('info', 'ずっと話す：停止'); } }
 function contSchedule(ms){ clearTimeout(contTimer); if (!contMode) return; contTimer = setTimeout(() => { if (contMode && state === 'idle' && !$('#inputOv').classList.contains('show') && !$('#menu').classList.contains('show')) contNext(); }, ms); }
-function contNext(){ if (TS.on || TS.busy){ contSchedule(3000); return; } if (!contMode || !ROOM || state === 'thinking') return; send(null, { cont:true }); }
+function contNext(){ if (TS.on || TS.busy){ contSchedule(3000); return; } if (!contMode || !ROOM || state === 'thinking') return; if (ttPendGo()) return; send(null, { cont:true }); }
 $('#contStop').onclick = (e) => { e.stopPropagation(); stopCont(); };
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && contMode) stopCont(true); });   // 画面を消したら止める（料金のため）
 $('#send').onclick = doSend; $('#cancel').onclick = closeInput;
@@ -2397,6 +2416,8 @@ function renderCharEditor(c){
       <div class="row"><label>声の名前（読み上げ）</label><input type="text" id="ceVoice" list="ttsVoiceList" value="${esc(c.voice || '')}" placeholder="voices.json の名前（例：akari）"><button class="b s" id="ceVoiceTry">▶ 声を試す</button><span class="note" id="ceVoiceState">空なら声なし</span></div>
       <div class="row"><label>立ち絵ベース</label><div class="tile ${c.base ? 'full' : ''}" id="ceBase" style="width:48px;height:96px">${c.base ? `<img data-thw="${c.base}" alt="">` : '＋'}</div><span class="note">${c.base ? esc((REC.get(c.base) || {}).name || '') + (DIMS.get(c.base) ? `（${DIMS.get(c.base).join('×')}）` : '') : 'タップして選ぶ'}</span></div>
       <div class="row"><label>大きさ（画面高さの%）</label><input type="number" id="ceScale" step="0.5" value="${c.scale}"><label>上の位置（%）</label><input type="number" id="ceTop" step="0.2" value="${c.top}"><label>左右ずれ（%）</label><input type="number" id="ceX" step="0.5" value="${c.xoff}"></div>
+      <div class="row"><label>🕒 予定の立て方（表）</label><select id="ceTt"><option value="auto" ${(c.ttStyle || 'auto') === 'auto' ? 'selected' : ''}>おまかせ（AIが性格から決める）</option><option value="decide" ${c.ttStyle === 'decide' ? 'selected' : ''}>予定を決めてくれる</option><option value="together" ${c.ttStyle === 'together' ? 'selected' : ''}>一緒に考える</option></select></div>
+      <div class="row"><label>🕒 予定の立て方（裏）</label><select id="ceTtU"><option value="decide" ${c.ttStyleUra === 'decide' ? 'selected' : ''}>予定を決めてくれる</option><option value="together" ${c.ttStyleUra !== 'decide' ? 'selected' : ''}>一緒に考える</option></select><span class="note">タイムテーブルモードで、次に何をするかを、このキャラが決めるか、一緒に考えるか</span></div>
       <h4>キャラ設定（AIへの指示）</h4><textarea id="cePrompt" placeholder="性格・口調・一人称など">${esc(c.prompt)}</textarea>
       ${/伊達/.test(c.name) ? '<div class="row"><button class="b s" id="ceAkari">伊達朱里の最初のキャラ設定を入れる</button></div>' : ''}
     </div>
@@ -2416,6 +2437,8 @@ function renderCharEditor(c){
   $('#ceBack').onclick = () => { editChar = null; renderChars(); };
   $('#ceName').addEventListener('input', e => { c.name = e.target.value.trim() || '名無し'; saveCharsSoon(); menuDirty = true; });
   $('#ceCall').addEventListener('input', e => { c.callName = e.target.value.trim(); saveCharsSoon(); });
+  $('#ceTt').addEventListener('change', e => { c.ttStyle = e.target.value; saveCharsSoon(); });   // 第41回：🕒
+  $('#ceTtU').addEventListener('change', e => { c.ttStyleUra = e.target.value; saveCharsSoon(); });
   $('#ceVoice').addEventListener('input', e => { c.voice = e.target.value.trim(); ttsBad.clear(); saveCharsSoon(); });
   if (S.ttsOn && S.ttsUrl && !TTS_VOICES) ttsLoadVoices().catch(() => {});
   $('#ceVoiceTry').onclick = () => ttsTryVoice(c.voice, ttsSample(c, null), $('#ceVoiceState'));
@@ -2605,7 +2628,7 @@ async function saveFile(name, data){
   log('info','書き出しました：' + name); toast('書き出しました'); return true;
 }
 function allRecIds(){
-  const s = new Set([GLOBAL.bg, GLOBAL.font, GLOBAL.se, GLOBAL.bgm]);
+  const s = new Set([GLOBAL.bg, GLOBAL.font, GLOBAL.se, GLOBAL.bgm, ...(GLOBAL.shelf || []).map(x => x.id)]);   // 第41回：🖼 背景の棚も
   for (const c of CHARS){ s.add(c.base); for (const f of c.faces) for (const k of ['eye','mouth']) Object.values(f[k] || {}).forEach(v => s.add(v)); }
   s.delete(null); s.delete(undefined); return [...s];
 }
@@ -2924,9 +2947,10 @@ async function introSE(){
 }
 const introEase = x => x < 0 ? 0 : x > 1 ? 1 : 1 - Math.pow(1 - x, 3), introEase2 = x => x < 0 ? 0 : x > 1 ? 1 : (x < .5 ? 4*x*x*x : 1 - Math.pow(-2*x + 2, 3) / 2);
 const two = n => String(n).padStart(2, '0');
-function playIntro(force){
-  if (S.introOff && !force) return Promise.resolve();
-  const now = Date.now(); const plan = introPlan(now, introVisits()); introRecord(now);
+function playIntro(force, X){   // X（第41回・🕒 タイムテーブルモード）：{ plan, bgId, dayRoll, holdStart, holdEnd }。あれば、その中身で流す（訪問は数えない）
+  if (S.introOff && !force && !X) return Promise.resolve();
+  const now = Date.now(); const plan = X ? X.plan : introPlan(now, introVisits()); if (!X) introRecord(now);
+  const roll = !X || X.dayRoll !== false, hS = X ? X.holdStart || 0 : 0, hE = X && X.holdEnd != null ? X.holdEnd : 0.8;
   const ov = $('#intro'); if (!ov) return Promise.resolve();
   return new Promise(async resolve => {
     let done = false, raf = 0;
@@ -2936,24 +2960,24 @@ function playIntro(force){
     introSkip = () => finish(true);
     try{
       // 素材
-      const art = introPickArt(plan.dayKey);
-      for (const id of [art && art.id, ...((art && art.eyes) || []), INTRO_CFG.bgs[plan.slot.k], INTRO_CFG.se]) if (id) await loadRec(id);
+      const art = roll ? introPickArt(introDayStart(now)) : null;
+      for (const id of [art && art.id, ...((art && art.eyes) || []), X ? X.bgId : INTRO_CFG.bgs[plan.slot.k], INTRO_CFG.se]) if (id) await loadRec(id);
       const artW = $('#inArtW'); artW.classList.toggle('noart', !art);
       $('#inArt').style.backgroundImage = art ? `url("${urlOf(art.id)}")` : '';
       $('#inEyes').innerHTML = ((art && art.eyes) || []).map(id => `<div style="background-image:url('${urlOf(id)}')"></div>`).join('');
-      const bgId = INTRO_CFG.bgs[plan.slot.k] || GLOBAL.bg;
+      const bgId = X ? X.bgId : INTRO_CFG.bgs[plan.slot.k] || GLOBAL.bg;
       $('#inBg').style.backgroundImage = bgId && REC.get(bgId) ? `url("${urlOf(bgId)}")` : 'linear-gradient(#2a2440,#141020)';
       ov.style.opacity = ''; ov.classList.add('show');
       const H = ov.clientHeight || innerHeight, Wd = ov.clientWidth || innerWidth; ov.style.setProperty('--u', (H / 100) + 'px');
       // ① Day の弧
       const cx = -1.107 * H, cy = H / 2, R = 1.364 * H, step = 0.234;
       $('#inArc').innerHTML = `<svg viewBox="0 0 ${Wd} ${H}"><circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="rgba(255,255,255,.9)" stroke-width="${Math.max(1.5, H * .004)}"/><g id="inDots"></g></svg>`
-        + plan.days.map(n => `<div class="inDay"><div class="dl">Day</div><div class="dg">${two(n).split('').map(c => `<b>${c}</b>`).join('')}</div></div>`).join('');
+        + plan.days.map(n => n < 1 ? '<div class="inDay" style="display:none"></div>' : `<div class="inDay"><div class="dl">Day</div><div class="dg">${two(n).split('').map(c => `<b>${c}</b>`).join('')}</div></div>`).join('');
       const items = [...$('#inArc').querySelectorAll('.inDay')], dots = $('#inDots');
       // 本編どおり：昨日が大きく出ている → 元の大きさに縮む → 弧にそって1つぶん、きっちりスライド → 今日がほんの少し大きくなる（第35回・2回目）
       const placeDays = (pos, bigIdx, big) => {   // pos：真ん中に来ている項目の番号（0〜4。2 が昨日・3 が今日）。big：bigIdx の項目の大きさ（0＝ふつう・1＝大きい）
         let dh = '';
-        items.forEach((el, i) => { const a = (i - pos) * step, x = cx + R * Math.cos(a), y = cy + R * Math.sin(a), d = Math.min(1, Math.abs(i - pos));
+        items.forEach((el, i) => { if (plan.days[i] < 1) return; const a = (i - pos) * step, x = cx + R * Math.cos(a), y = cy + R * Math.sin(a), d = Math.min(1, Math.abs(i - pos));
           const b = i === bigIdx ? big : 0, s = 0.74 + 0.26 * b;
           el.style.transform = `translate(${x}px,${y}px) rotate(${a}rad) translate(${H * .035}px,0) scale(${s}) translateY(-50%)`; el.style.opacity = String(1 - 0.12 * d);
           dh += `<circle cx="${x}" cy="${y}" r="${H * (.011 + .007 * b)}" fill="#fff"/>`; });
@@ -2978,12 +3002,13 @@ function playIntro(force){
         if (box.children.length !== ch.length) box.innerHTML = ch.map(c => c === ':' ? '<span class="c"></span>' : '<span class="inTile"></span>').join('');
         [...box.children].forEach((el, i) => { if (ch[i] === ':') return; if (el.textContent !== ch[i]){ el.textContent = ch[i]; if (old){ el.classList.remove('f'); void el.offsetWidth; el.classList.add('f'); } } });
       };
-      placeDays(2, 2, 1); setClock(plan.startMin);
-      $('#inA').classList.add('on'); $('#inB').classList.remove('on');
+      placeDays(2, 2, 1); $('#inClock').innerHTML = ''; setClock(plan.startMin);
+      if (roll){ $('#inA').classList.add('on'); $('#inB').classList.remove('on'); } else { $('#inA').classList.remove('on'); $('#inB').classList.add('on'); }
+      $('#inSkip').hidden = false;
       $('#inEyes').querySelectorAll('div').forEach(e => e.classList.remove('on'));
       // 第38回：音を入れてあって、まだ音を出せない状態（トークから移った直後など）なら、真っ暗な画面で「タップで開始」を出して待つ。タップで音を出せる状態にしてから始める
       await introSePrep();
-      const ac = INTRO_CFG.se && introSeBuf ? ensureCtx() : null;
+      const ac = roll && INTRO_CFG.se && introSeBuf ? ensureCtx() : null;
       if (ac && ac.state !== 'running'){
         $('#inA').classList.remove('on'); $('#inWait').hidden = false; $('#inSkip').hidden = true;
         await new Promise(go => { introSkip = () => { try{ ac.resume(); }catch(e){} introSkip = () => finish(true); go(); }; });
@@ -2996,6 +3021,11 @@ function playIntro(force){
       const tick = () => {
         if (done) return;
         const t = (performance.now() - t0) / 1000;
+        if (!roll){   // 第41回：Day を飛ばす（タイムテーブルの場面の切りかわり）：時間割が出る → hS 秒止まる → 2.8秒で進む → hE 秒止まる → ふわっと消える
+          if (t >= 0.5 + hS) setClock(plan.startMin + (plan.nowMin - plan.startMin) * introEase2((t - 0.5 - hS) / 2.8));
+          if (t >= 0.5 + hS + 2.8 + hE){ setClock(plan.nowMin); finish(false); return; }
+          raf = requestAnimationFrame(tick); return;
+        }
         // ①
         const lit = introEase(t / 3.0);
         $('#inArt').style.filter = `brightness(${0.3 + 0.7 * lit})`; artW.style.transform = `scale(${1.06 - 0.06 * lit})`;
@@ -3007,9 +3037,9 @@ function playIntro(force){
         while (eyeN < eyes.length && t >= 2.0 + eyeN * 0.28){ eyes[eyeN].classList.add('on'); if (eyeN) eyes[eyeN - 1].classList.remove('on'); eyeN++; }
         // ②
         if (t >= 3.6 && !phB){ phB = true; $('#inB').classList.add('on'); setTimeout(() => $('#inA').classList.remove('on'), 500); }
-        if (t >= 4.1) setClock(plan.startMin + (plan.nowMin - plan.startMin) * introEase2((t - 4.1) / 2.8));
+        if (t >= 4.1 + hS) setClock(plan.startMin + (plan.nowMin - plan.startMin) * introEase2((t - 4.1 - hS) / 2.8));
         // ③
-        if (t >= 7.7){ setClock(plan.nowMin); finish(false); return; }
+        if (t >= 6.9 + hS + hE){ setClock(plan.nowMin); finish(false); return; }
         raf = requestAnimationFrame(tick);
       };
       raf = requestAnimationFrame(tick);
@@ -3057,6 +3087,214 @@ $('#fInSe').addEventListener('change', async e => {
   const old = INTRO_CFG.se; INTRO_CFG.se = await putRec(f); await introSave(); if (old) await delRec(old); introSeFor = null; renderIntroUI(); toast('Day が回る音を入れました');
 });
 
+/* ====== 🕒 タイムテーブルモード（統合 第41回 / LINE風 第159版） ======
+   その日の予定（時間割）を会話の流れで作り・足し・書きかえながら、話に区切りがつくたびに、時間割の演出とともに次の場面へ進む。
+   ・はじめ：表（会う場面・ふつうの部屋）はそれまでの会話を参考に、裏はストーリー（グループ通話と同じ一覧）から始める。最初の時刻は、手がかりがなければ 表＝今の時刻・裏＝7:00。Day 01 から。
+   ・返事のたびに、サーバーの POST /tt/step（時間割の係のAI）が、時間割の更新・次へ進むか（next）・寝るか（sleep）・背景（棚の名前）を決める。
+   ・next/sleep が出たら、次に画面をタップしたとき（オート・ずっと話すなら声のあと）に、時間割の演出（今のパート→次のパートの時刻・今のパートだけピンク・1秒止まる→進む→2秒）→背景を替える→キャラが移った先の様子から話しはじめる。
+   ・朝4:00をこえるか、寝る流れになったら、Day が回る演出から次の日へ。次の日の時間割も係が作る（一緒に考えるなら朝のパートだけ）。
+   ・予定の立て方：表の1対1はキャラの設定（おまかせ・予定を決めてくれる・一緒に考える。おまかせは係がキャラの性格から決める）、裏の1対1はキャラの設定（決めてくれる／一緒に考える・はじめは一緒に考える）。グループは始めるときに選ぶ。
+   ・状態は部屋（room.tt）に持つので、閉じても続きから。背景は素材の「🖼 背景の棚」（名前つき・GLOBAL.shelf）から選ぶ。 */
+function TT_ON(room){ return !!(room && room.tt && room.tt.on); }
+const ttHm = m => { m = Math.round(m); const h = Math.floor(m / 60), mm = ((m % 60) + 60) % 60; return `${h}:${String(mm).padStart(2, '0')}`; };
+function ttMin(t){ const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '').trim()); if (!m) return null; let v = +m[1] * 60 + +m[2]; if (v < 240) v += 1440; return v; }   // 1日は4:00〜。4:00より前は次の日の未明
+const ttWorld = room => room.kind === 'ura' ? 'ura' : room.kind === 'omote' ? 'omote' : (provOf(room) === 'grok' ? 'ura' : 'omote');
+const ttIsUra = room => room.kind === 'ura';
+function ttCur(tt){ return (tt.slots || []).find(s => s.a === tt.cur) || null; }
+function ttNext(tt){ const c = ttCur(tt); return (tt.slots || []).filter(s => s.a > (c ? c.a : -1)).sort((x, y) => x.a - y.a)[0] || null; }
+function ttShelfId(name){ const n = String(name || '').trim(); if (!n) return null; const sh = GLOBAL.shelf || []; const hit = sh.find(x => x.name === n) || sh.find(x => x.name && (x.name.includes(n) || n.includes(x.name))); return hit ? hit.id : null; }
+function ttStyleOf(room){
+  const tt = room.tt || {}; if ((room.members || []).length > 1) return tt.style || (ttIsUra(room) ? 'together' : 'auto');
+  const c = charById(room.members[0]) || {};
+  return ttIsUra(room) ? (c.ttStyleUra || 'together') : (c.ttStyle || 'auto');
+}
+const ttStyleNow = room => { const s = ttStyleOf(room); return s === 'auto' ? (room.tt.styleRes || '') : s; };
+function ttSetSlots(tt, list){   // 係の返事（{start,end,name}）→ 分に直して並べる。今のパートが消えていたら残す
+  const cur = ttCur(tt);
+  let out = (list || []).map(x => { const a = ttMin(x.start); let b = ttMin(x.end); if (a == null || b == null) return null; if (b <= a) b = a + 30; return { a, b, name:String(x.name || '').slice(0, 20) }; }).filter(Boolean).sort((x, y) => x.a - y.a);
+  const keep = [];
+  for (const s of out){ const p = keep[keep.length - 1]; if (p && s.a < p.b){ if (s.a <= p.a) continue; p.b = s.a; } keep.push(s); }
+  if (cur && !keep.some(s => s.a === cur.a)){ keep.push(cur); keep.sort((x, y) => x.a - y.a); }
+  for (const s of tt.slots || []) if (cur && s.b <= cur.a && !keep.some(k => k.a === s.a)) keep.push(s);   // 終わったパートは消さない
+  tt.slots = keep.sort((x, y) => x.a - y.a).slice(0, 40);
+}
+function ttLines(room, n){
+  const out = [];
+  for (const h of HIST.slice(-60)){
+    if (h.role === 'user'){ if (h.text) out.push({ who:'あなた', text:h.text }); continue; }
+    for (const l of h.lines || []){ const c = l.who && charById(l.who); out.push({ who: c ? c.name : '', text:l.text }); }
+  }
+  return out.slice(-(n || 40));
+}
+function ttReq(room, mode){
+  const tt = room.tt, cur = ttCur(tt);
+  return { world: ttWorld(room), mode, day: tt.day, now: cur ? ttHm(cur.a % 1440) : '', style: ttStyleNow(room) || (ttStyleOf(room) === 'auto' ? '' : ttStyleOf(room)),
+    chars: (room.members || []).map(id => { const c = charById(id); return c ? { name:c.name, prompt:(promptOf(c) || '').slice(0, 600) } : null; }).filter(Boolean),
+    story: tt.story || null, slots: (tt.slots || []).map(s => ({ start:ttHm(s.a), end:ttHm(s.b), name:s.name, cur: cur && s.a === cur.a })),
+    bgs: (GLOBAL.shelf || []).map(x => x.name).filter(Boolean),
+    lines: mode === 'init' && ttIsUra(room) ? [] : ttLines(room, 40) };
+}
+function ttNote(room){   // 返事を作るAIに伝える「今の時間割と場面」（保存しない）
+  const tt = room.tt, cur = ttCur(tt), group = (room.members || []).length > 1;
+  const names = (room.members || []).map(id => (charById(id) || {}).name).filter(Boolean).join('・');
+  const who = group ? 'キャラクターたち' : 'あなた';
+  const bgn = ((GLOBAL.shelf || []).find(x => x.id === tt.bg) || {}).name || '';
+  const sty = ttStyleNow(room);
+  const styTxt = sty === 'decide' ? `${group ? '（' + names + 'のうち、リードする子が）' : ''}次に何をするかは${who}が自分から決めて、ユーザーを引っぱっていく（予定を提案して、リードする）。`
+    : sty === 'together' ? `次に何をするかは、ユーザーと相談しながら一緒に決める（勝手に決めず「次どうしようか？」と話し合う）。` : '';
+  const list = (tt.slots || []).map(s => `  - ${ttHm(s.a)}〜${ttHm(s.b)} ${s.name}${cur && s.a === cur.a ? '　←いま' : cur && s.b <= cur.a ? '（済）' : ''}`).join('\n');
+  let t = `# 🕒 タイムテーブル（今日の予定と、今の場面）
+- 今日は Day ${tt.day}。いまは ${cur ? ttHm(cur.a % 1440) + ' ごろ' : '—'}。今の場面：「${cur ? cur.name : '—'}」${cur ? `（${ttHm(cur.a)}〜${ttHm(cur.b)}）` : ''}${bgn ? `。場所の様子：${bgn}` : ''}
+- 今日の時間割：
+${list || '  - （まだない）'}
+${styTxt ? '- 予定の立て方：' + styTxt + '\n' : ''}- 今の場面にふさわしい会話・行動をする（別の場所にいるように話さない）。時計は話の区切りで次の場面へ進み、時間割は会話から自動で書きかわるので、新しくしたいこと（「このあとパフェ食べに行かない？」など）は会話の中で自然に話せばよい。時間割のことや「Day」「パート」という言葉は口に出さない。`;
+  const st = tt.story;
+  if (st) t += `\n# ストーリー（この状況で過ごす）\n- 題名：${st.title}\n- 状況：${st.situation}${st.userName ? `\n- ユーザーの名前：${st.userName}` : ''}${st.userRole ? `\n- ユーザーの立場：${st.userRole}` : ''}${st.events && st.events.length ? `\n- 出来事の流れ（目安。時間割の場面に合わせて、急がず自然に）：${st.events.join(' → ')}` : ''}`;
+  const ar = tt.arrive;
+  if (ar) t += ar.newday ? `\n- **たった今、夜が明けて新しい日（Day ${tt.day}）になった。最初の場面「${ar.name}」から、${who}の朝の様子で自然に話しはじめる。**`
+    : ar.start ? `\n- **たった今、「${ar.name}」の場面から一日が始まった。その場の様子から、${who}が自然に話しはじめる。**`
+    : `\n- **たった今、前の場面「${ar.from}」から時間がたって、「${ar.name}」の場面に移ったところ。移った先の様子（着いた・始まった）から、${who}が自然に話しはじめる。**`;
+  return t;
+}
+function ttPlan(tt, from, to, pinkA){
+  const d0 = new Date(tt.d0 || Date.now()); d0.setDate(d0.getDate() + (tt.day - 1));
+  return { day: tt.day, wd: '日月火水木金土'[d0.getDay()], days: [-3, -2, -1, 0, 1].map(k => tt.day + k), startMin: from, nowMin: to,
+    slots: (tt.slots || []).map(s => ({ a:s.a, b:s.b, name:s.name, pink: s.a === pinkA })) };
+}
+function ttBgShow(tt){ return (tt.bg && REC.get(tt.bg)) ? tt.bg : GLOBAL.bg; }
+async function ttApplyBg(){
+  const room = ROOM, id = TT_ON(room) && room.tt.bg;
+  if (id){ await loadRec(id); if (room !== ROOM) return; if (REC.get(id)){ $('#bg').style.backgroundImage = `url("${urlOf(id)}")`; return; } }
+  if (GLOBAL.bg && REC.get(GLOBAL.bg)) $('#bg').style.backgroundImage = `url("${urlOf(GLOBAL.bg)}")`; else $('#bg').style.backgroundImage = '';
+}
+let ttBusy = false;
+async function ttStep(room, mode){   // 係に聞く（返事のあと・次へ・次の日・はじめ）
+  const r = await srv('POST', '/tt/step', ttReq(room, mode));
+  if (r.paused) throw new Error('AIがお休み中です');
+  const tt = room.tt;
+  if (r.style && ttStyleOf(room) === 'auto') tt.styleRes = r.style;
+  return r;
+}
+function ttAfterReply(room){   // 返事が届いたとき（画面に出しているあいだに、係に聞いておく）
+  if (!TT_ON(room)) return;
+  const tt = room.tt; tt.arrive = null; tt.pend = null; saveRooms();
+  const my = tt.stepN = (tt.stepN || 0) + 1;
+  ttStep(room, 'step').then(r => {
+    if (room.tt !== tt || tt.stepN !== my || !tt.on) return;
+    ttSetSlots(tt, r.slots);
+    if (r.next || r.sleep) tt.pend = { bg: r.bg || '', sleep: !!r.sleep };
+    saveRooms(); if (room === ROOM) drawModes();
+    if (tt.pend && room === ROOM && state === 'idle' && (S.auto || contMode)) afterVoice(() => setTimeout(() => { if (room === ROOM && state === 'idle' && tt.pend) ttGo(room); }, 1500));
+  }).catch(e => log('warn', '🕒 時間割の係に聞けませんでした（このままの場面で続けます）：' + e.message));
+}
+function ttPendGo(){ if (!TT_ON(ROOM) || !ROOM.tt.pend || ttBusy) return false; ttGo(ROOM); return true; }
+async function ttGo(room, force){   // 次の場面へ（force：［⏭ 次のパートへ］）
+  if (ttBusy || room !== ROOM || !TT_ON(room)) return; ttBusy = true;
+  const tt = room.tt;
+  try{
+    stopCont(true);
+    let p = tt.pend; tt.pend = null;
+    if (force){
+      toast('🕒 次の場面を決めています…', false, 3000);
+      const r = await ttStep(room, 'force'); ttSetSlots(tt, r.slots); p = { bg: r.bg || '', sleep: !!r.sleep };
+    }
+    if (!p) return;
+    const cur = ttCur(tt), nx = ttNext(tt);
+    if (p.sleep || (nx && nx.a >= 1680) || (!nx && cur && cur.b >= 1680)) await ttNewDay(room);   // 朝4時をこえる・寝る → 次の日
+    else if (!nx){ toast('次の予定がまだ決まっていないので、この場面のまま続けます', false, 4000); return; }
+    else {
+      tt.cur = nx.a; tt.bg = ttShelfId(p.bg) || tt.bg; tt.arrive = { from: cur ? cur.name : '', name: nx.name };
+      await saveRooms(); drawModes();
+      await playIntro(true, { plan: ttPlan(tt, cur ? cur.a : nx.a, nx.a, nx.a), bgId: ttBgShow(tt), dayRoll:false, holdStart:1, holdEnd:2 });
+      await ttApplyBg();
+    }
+  }catch(e){ log('warn', '🕒 次の場面へ進めませんでした：' + e.message); toast('次の場面へ進めませんでした（このまま続けます）', true, 4000); return; }
+  finally{ ttBusy = false; }
+  if (room === ROOM && tt.arrive) send(null, { cont:true });
+}
+async function ttNewDay(room){   // 朝4時をこえた・寝た → Day が回って次の日
+  const tt = room.tt;
+  toast('🌙 次の日の予定を考えています…', false, 4000);
+  tt.day++; tt.slots = []; tt.cur = null; tt.pend = null;
+  let r = null; try{ r = await ttStep(room, 'newday'); }catch(e){ log('warn', '次の日の予定を作れませんでした（朝7:00から始めます）：' + e.message); }
+  ttStartAt(tt, r, 7 * 60);
+  tt.arrive = { newday:true, name: (ttCur(tt) || {}).name || '' };
+  await saveRooms(); drawModes();
+  await playIntro(true, { plan: ttPlan(tt, 240, tt.cur, tt.cur), bgId: ttBgShow(tt), dayRoll:true, holdEnd:2 });
+  await ttApplyBg();
+}
+function ttStartAt(tt, r, defMin){   // 係の返事から、最初のパートと時刻を決める
+  if (r) ttSetSlots(tt, r.slots);
+  const clue = r ? ttMin(r.start) : null, st = clue != null ? clue : defMin;
+  if (clue == null && tt.slots.length){ const d = st - tt.slots[0].a; tt.slots = tt.slots.map(s => ({ ...s, a: s.a + d, b: s.b + d })); }   // 時刻の手がかりなし：係の時間割を、最初のパートが今（裏は7:00）になるようにずらす
+  let cur = tt.slots.find(s => st >= s.a && st < s.b) || tt.slots.find(s => s.a >= st);
+  if (!cur){ const nx = tt.slots.find(s => s.a > st); cur = { a: st, b: nx ? nx.a : st + 60, name: 'ひと休み' }; tt.slots.push(cur); tt.slots.sort((x, y) => x.a - y.a); }
+  tt.cur = cur.a; if (r) tt.bg = ttShelfId(r.bg) || tt.bg;
+}
+async function ttBegin(room, opt){   // ［はじめる］
+  if (!S.srvUrl){ toast('タイムテーブルモードは、LINE風アプリのサーバーにつないでいるときに使えます', true, 5000); return; }
+  stopCont(true);
+  room.tt = { on:true, day:1, d0:Date.now(), slots:[], cur:null, bg:null, style: opt.style || '', styleRes:'', story: opt.story || null, arrive:null, pend:null };
+  const tt = room.tt; await saveRooms(); drawModes();
+  toast('🕒 時間割を作っています…', false, 3000);
+  let r = null; try{ r = await ttStep(room, 'init'); }catch(e){ log('warn', '時間割を作れませんでした（このまま始めます）：' + e.message); }
+  if (room.tt !== tt) return;
+  const now = new Date(), def = ttIsUra(room) ? 7 * 60 : (() => { let m = now.getHours() * 60 + now.getMinutes(); if (m < 240) m += 1440; return m; })();
+  ttStartAt(tt, r, def);
+  tt.arrive = { start:true, name:(ttCur(tt) || {}).name || '' };
+  await saveRooms(); drawModes();
+  await playIntro(true, { plan: ttPlan(tt, 240, tt.cur, tt.cur), bgId: ttBgShow(tt), dayRoll:true, holdEnd:2 });
+  await ttApplyBg();
+  if (room === ROOM) send(null, { cont:true });
+}
+async function ttEnd(room){ if (!room || !room.tt) return; room.tt.on = false; await saveRooms(); drawModes(); await ttApplyBg(); toast('🕒 タイムテーブルモードを終えました'); }
+async function ttView(room){ const tt = room.tt, c = ttCur(tt); if (!c) return; await playIntro(true, { plan: ttPlan(tt, c.a, c.a, c.a), bgId: ttBgShow(tt), dayRoll:false, holdStart:0, holdEnd:2.2 }); }
+/* --- 始めるときの欄 --- */
+let ttStories = null;
+async function ttOpenPanel(){
+  const room = ROOM; if (!room) return;
+  if (!S.srvUrl){ toast('タイムテーブルモードは、LINE風アプリのサーバーにつないでいるときに使えます', true, 5000); return; }
+  const group = (room.members || []).length > 1, ura = ttIsUra(room);
+  let h = `<div class="h">🕒 タイムテーブルモードを始める</div><div class="st">${ura ? '裏の部屋：それまでの会話は使わず、ストーリーの状況から一日を始めます（時刻の手がかりがなければ朝7:00）。' : 'それまでの会話を参考に、一日を始めます（時刻の手がかりがなければ今の時刻）。'}Day 01 から。予定は会話の流れで足したり書きかえたりして、話に区切りがつくと次の場面へ進みます。</div>`;
+  if (ura){
+    h += `<div class="h">ストーリー</div><div class="r"><select id="ttStory" style="flex:1"><option value="">（読み込み中…）</option></select></div>`;
+  }
+  if (group){
+    h += `<div class="h">予定の立て方（この部屋）</div><div class="r"><select id="ttStyle" style="flex:1">${ura ? '' : '<option value="auto">おまかせ（AIがキャラの性格から決める）</option>'}<option value="decide">予定を決めてくれる</option><option value="together" ${ura ? 'selected' : ''}>一緒に考える</option></select></div>`;
+  } else {
+    const s = ttStyleOf(room);
+    h += `<div class="st">予定の立て方：${{ auto:'おまかせ（AIがキャラの性格から決める）', decide:'予定を決めてくれる', together:'一緒に考える' }[s]}（〈 →「キャラ」で変えられます）</div>`;
+  }
+  h += `<div class="st">背景は素材の「🖼 背景の棚」の名前から、AIが選びます（${(GLOBAL.shelf || []).length}枚）。</div><div class="r"><button class="p" id="ttGoB">はじめる</button><button id="ttNoB">やめる</button></div>`;
+  const P = $('#ttPanel'); P.innerHTML = h; P.classList.add('show');
+  $('#ttNoB').onclick = () => P.classList.remove('show');
+  $('#ttGoB').onclick = async () => {
+    let story = null;
+    if (ura){ const id = $('#ttStory').value; const st = (ttStories || []).find(x => x.id === id); if (st) story = { title:st.title, situation:st.situation, userName:st.userName || '', userRole:st.userRole || '', events:(st.events || []).slice(0, 12) }; }
+    const style = group ? $('#ttStyle').value : '';
+    P.classList.remove('show'); await ttBegin(room, { story, style });
+  };
+  if (ura){
+    try{ if (!ttStories) ttStories = (await srv('GET', '/stories')).stories || []; }catch(e){ ttStories = []; log('warn', 'ストーリーを読めませんでした：' + e.message); }
+    const sel = $('#ttStory'); if (sel) sel.innerHTML = `<option value="">（ストーリーなし・自由に）</option>` + ttStories.map(s => `<option value="${esc(s.id)}">${esc(s.title)}</option>`).join('');
+  }
+}
+$('#ttPanel').addEventListener('click', e => e.stopPropagation());
+$('#mTt').onclick = e => { e.stopPropagation(); if (!ROOM) return; if (TT_ON(ROOM)) ttView(ROOM); else ttOpenPanel(); };
+$('#mTtNext').onclick = e => { e.stopPropagation(); if (!TT_ON(ROOM) || state === 'thinking') return; ttGo(ROOM, true); };
+$('#mTtEnd').onclick = e => { e.stopPropagation(); if (!TT_ON(ROOM)) return; if (confirm('タイムテーブルモードを終えますか？（時間割は消えます）')) ttEnd(ROOM); };
+/* --- 素材：🖼 背景の棚 --- */
+async function renderShelf(){
+  const box = $('#shelfSet'); if (!box) return;
+  const sh = GLOBAL.shelf || [];
+  for (const x of sh) if (x.id && !REC.get(x.id)) await loadRec(x.id);
+  box.innerHTML = sh.map((x, i) => `<div class="row">${REC.get(x.id) ? `<img src="${urlOf(x.id)}" style="height:44px;max-width:80px;object-fit:cover;border-radius:4px">` : ''}<input type="text" data-shname="${i}" value="${esc(x.name)}" placeholder="名前（例：水族館・夜の公園）" style="flex:1;min-width:8em"><button class="b d s" data-shdel="${i}">消す</button></div>`).join('')
+    + `<div class="row"><button class="b" id="shAdd">＋ 背景を足す</button></div><p class="note">タイムテーブルモードで、AIが話の流れに合う背景を、この名前から選びます（合うものがなければ、今の背景のまま）。名前は場所や時間帯がわかるように（例：「夜の水族館」「駅前の朝」）。</p>`;
+  box.querySelectorAll('[data-shname]').forEach(i => i.addEventListener('change', async () => { const x = (GLOBAL.shelf || [])[+i.dataset.shname]; if (!x) return; x.name = i.value.trim(); await saveGlobal(); }));
+  box.querySelectorAll('[data-shdel]').forEach(b => b.onclick = async () => { const x = (GLOBAL.shelf || []).splice(+b.dataset.shdel, 1)[0]; await saveGlobal(); if (x && x.id !== GLOBAL.bg) await delRec(x.id); renderShelf(); });
+  $('#shAdd').onclick = () => pickImage(async f => { const id = await putRec(f); (GLOBAL.shelf = GLOBAL.shelf || []).push({ id, name: f.name.replace(/\.[^.]+$/, '') }); await saveGlobal(); renderShelf(); toast('背景の棚に足しました。名前を確かめてください'); });
+}
+
 (async function init(){
   $('#ver').textContent = `第${VERSION.no}回`; $('#verFull').textContent = VERSION_TEXT;
   drawAuto(); layout();
@@ -3090,7 +3328,7 @@ $('#fInSe').addEventListener('change', async e => {
   if (!wantMeet && (ROOMS.find(r => r.id === startId) || {}).kind === 'omote'){ const n = ROOMS.find(r => r.kind !== 'omote'); startId = n ? n.id : null; }
   if (wantUra){ const id = await uraRoomFor(wantUra, lineP); if (id) startId = id; }
   if (wantMeet){ const id = await meetRoomFor(wantMeet, lineP); if (id) startId = id; }
-  await introLoad(); renderIntroUI();
+  await introLoad(); renderIntroUI(); renderShelf();
   introGate = playIntro();   // 第35回：📅 日付の演出（開くたびに毎回）
   await openRoom(startId);
   const empty = !CHARS.some(c => c.base) && !GLOBAL.bg;

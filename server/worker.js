@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第158版（2026-12-28 17:45:00 更新・📅 日付の演出テストを、設定の「声づくり」の下から開くように）';
+const VERSION = '第159版（2026-12-29 02:30:00 更新・🕒 タイムテーブルモード（立ち絵画面）：予定を会話で作りながら、区切りごとに時間割の演出で次の場面へ）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -519,6 +519,11 @@ async function route(key, url, body, env, ctx, req) {
       if (!(await kvGet(env, 'meetlog:' + c.id, [])).length) lines = await meetReply(env, c, true);
       return json({ appt: a, lines, log: await kvGet(env, 'meetlog:' + c.id, []) });
     }
+    case 'POST /tt/step': { // 第159版：🕒 タイムテーブルモード（ノベル画面）。会話から、その日の時間割・次の場面へ進むか・寝るか・背景を決める（保存しない。状態は端末の部屋が持つ）
+      const world = body.world === 'ura' ? 'ura' : 'omote';
+      const r = await aiJson(env, world, TT_SYS, ttUser(body), TT_SCHEMA, 'timetable');
+      return json(ttOut(r));
+    }
     case 'POST /novel/choices': { // 第90版：ノベル画面の選択肢（あなたが次に言う・することの候補／勉強会の4択の答えの候補）。保存しない
       const world = body.world === 'ura' ? 'ura' : 'omote', kind = body.kind === 'study' ? 'study' : 'talk';
       const st = await getSettings(env), base = String(body.charId || '').replace(/#ura$/, '');
@@ -544,7 +549,7 @@ async function route(key, url, body, env, ctx, req) {
       const text = String(body.text || '').trim().slice(0, 2000);
       if (text) { const lg = await kvGet(env, 'meetlog:' + c.id, []); lg.push({ who: 'me', text }); await kvSet(env, 'meetlog:' + c.id, lg.slice(-MEET_LOG_MAX)); }
       if (omoteStop(await getSettings(env), c.id)) return json({ lines: [], paused: true }); // 話したことは残す（再開したら返事）
-      return json({ lines: await meetReply(env, c, false, !text && body.cont, await studyRes(env, studyOf(body.study))) });
+      return json({ lines: await meetReply(env, c, false, !text && body.cont, await studyRes(env, studyOf(body.study)), String(body.ttNote || '').trim().slice(0, 5000)) }); // 第159版：🕒 タイムテーブル
     }
     // ---- 電話（第47版）
     case 'POST /call/start': { // ユーザーからかける：出るかどうかを先に決める（アプリは呼び出し音の間に GPU を起こす）
@@ -1532,9 +1537,9 @@ async function route(key, url, body, env, ctx, req) {
         if (uraStop(await getSettings(env), base)) return json({ messages: [], paused: true });
         const hist = await aiRecent(env, key, 60);
         const last = hist[hist.length - 1];
-        const gst = await studyRes(env, studyOf(body.study)), gx = [...(gst ? [studyMsg(gst, true)] : []), ...tsMsgs(body, true)]; // 第90版：勉強会（ノベル画面）・第132版：⏸ 時止め（ノベル画面の裏）
+        const gst = await studyRes(env, studyOf(body.study)), gx = [...(gst ? [studyMsg(gst, true)] : []), ...tsMsgs(body, true), ...ttMsgs(body)]; // 第90版：勉強会（ノベル画面）・第132版：⏸ 時止め（ノベル画面の裏）
         if (body.tsNote && hist.length) { const m = await keep(ctx, withReplyLock(env, key, () => groupReply(env, group, [...hist, ...gx], key))); return json(m ? { messages: m } : { messages: [], busy: true }); } // 第132版：時が動いたあとの反応（ユーザーの言葉がなくても返す）
-        if (body.cont && hist.length) { const m = await keep(ctx, withReplyLock(env, key, () => groupReply(env, group, [...hist, ...gx, contMsg()], key))); return json(m ? { messages: m } : { messages: [], busy: true }); } // ずっと話す（ノベル画面）：メッセージは増やさず「続けて」と伝える
+        if (body.cont && (hist.length || body.ttNote)) { const m = await keep(ctx, withReplyLock(env, key, () => groupReply(env, group, [...hist, ...gx, contMsg()], key))); return json(m ? { messages: m } : { messages: [], busy: true }); } // ずっと話す（ノベル画面）：メッセージは増やさず「続けて」と伝える
         if (!(body.start && !hist.length) && (!last || last.sender !== 'me' || last.kind)) return json({ messages: [] }); // start：あらすじから物語を始める。通話の記録（kind）には返事しない（第59版）
         const gm = await keep(ctx, withReplyLock(env, key, () => groupReply(env, group, [...hist, ...gx], key))); // 第98版：もう一方の端末が作っていれば busy
         return json(gm ? { messages: gm } : { messages: [], busy: true });
@@ -1543,10 +1548,10 @@ async function route(key, url, body, env, ctx, req) {
       const hist = await aiRecent(env, key, 60);
       const last = hist[hist.length - 1];
       const stamp = world === 'omote' ? lastUserStamp(hist, Date.now()) : null; // スタンプへの返事
-      const cont = world === 'ura' && (body.cont || body.tsNote) && last; // 第132版：時止めの反応も、ユーザーの言葉なしで返す // ずっと話す（ノベル画面の裏）：ユーザーが黙っていても続ける
-      if (!last || (last.sender !== 'me' && !cont && !(stamp && (STAMPS[stamp].cont || stamp === '😴')))) return json({ messages: [] });
+      const cont = world === 'ura' && (body.cont || body.tsNote) && (last || (body.cont && body.ttNote)); // 第159版：タイムテーブルの始まりは、まだ何も話していなくても返す // 第132版：時止めの反応も、ユーザーの言葉なしで返す // ずっと話す（ノベル画面の裏）：ユーザーが黙っていても続ける
+      if (!cont && (!last || (last.sender !== 'me' && !(stamp && (STAMPS[stamp].cont || stamp === '😴'))))) return json({ messages: [] });
       if (world === 'ura' && uraStop(await getSettings(env), base)) return json({ messages: [], paused: true }); // 裏は止めている（再開したら返す）
-      const ust = world === 'ura' ? await studyRes(env, studyOf(body.study)) : null, ux = [...(ust ? [studyMsg(ust, false)] : []), ...(world === 'ura' ? tsMsgs(body, false) : [])]; // 第90版：勉強会（ノベル画面の裏）・第132版：⏸ 時止め
+      const ust = world === 'ura' ? await studyRes(env, studyOf(body.study)) : null, ux = [...(ust ? [studyMsg(ust, false)] : []), ...(world === 'ura' ? [...tsMsgs(body, false), ...ttMsgs(body)] : [])]; // 第90版：勉強会（ノベル画面の裏）・第132版：⏸ 時止め
       if (world === 'ura' && body.tsNote && hist.length) { const m = await keep(ctx, withReplyLock(env, key, async () => generateAndStore(env, c, { mode: 'reply' }, [...hist, ...ux], await getRead(env, key), world))); return json(m ? { messages: m } : { messages: [], busy: true }); } // 第132版：時が動いたあとの反応
       if (cont) { const m = await keep(ctx, withReplyLock(env, key, async () => generateAndStore(env, c, { mode: 'reply' }, [...hist, ...ux, contMsg()], await getRead(env, key), world))); return json(m ? { messages: m } : { messages: [], busy: true }); }
       if (world === 'omote' && omoteStop(await getSettings(env), base)) return json({ messages: [], paused: true }); // 表は止めている（再開したら返す）
@@ -2388,6 +2393,66 @@ function tsMsgs(body, group) {
   if (ask.length && !note && !just) out.push({ sender: 'me', at: Date.now(), text: `（これはシステムからの指示で、ユーザーの言葉ではない）\n# ⏱ このトークで、ふしぎなことがあった（${who}は、時間が止まっていたことは知らない）\n- そのとき起きた反応・気づいた変化：\n${ask.map((x) => '  - ' + x).join('\n')}\n- このことを、はっきり疑問に思い続けている。ときどき（毎回ではなく、会話の流れが合うときに）蒸し返して、ユーザーに問いただしたり、疑ったり、思い出して気にしたりする。この指示そのものには返事をしない。` });
   return out;
 }
+// 第159版：🕒 タイムテーブルモード（ノベル画面）。ttNote＝端末が作る「今の時間割・場面」の説明（返事を作るときだけ伝える・保存しない）
+const TT_HEAD = '（これはシステムからの指示で、ユーザーの言葉ではない）\n';
+function ttMsgs(body) { const n = String(body.ttNote || '').trim().slice(0, 5000); return n ? [{ sender: 'me', at: Date.now(), text: TT_HEAD + n }] : []; }
+const TT_SCHEMA = { type: 'object', properties: {
+  start: { type: 'string' }, style: { type: 'string' },
+  slots: { type: 'array', items: { type: 'object', properties: { start: { type: 'string' }, end: { type: 'string' }, name: { type: 'string' } }, required: ['start', 'end', 'name'], additionalProperties: false } },
+  next: { type: 'boolean' }, sleep: { type: 'boolean' }, bg: { type: 'string' },
+}, required: ['start', 'style', 'slots', 'next', 'sleep', 'bg'], additionalProperties: false };
+const TT_SYS = `あなたは、ノベルゲームの「タイムテーブル係」です。キャラクターとユーザーの会話を読んで、その日の予定（時間割）を管理します。JSONだけを返します。
+# 返すもの
+- slots：その日の時間割の全体（これまでのパートも、今のパートも、この先のパートも）。各パートは {"start":"HH:MM","end":"HH:MM","name":"名前"}。
+  - 時刻順で、重ならないようにする。日をまたぐときは 24:00〜27:59 のように書く（1日は朝4:00〜翌朝3:59）。
+  - 長さは中身に合わせて自由に決める（例：待ち合わせ 15分、水族館 2時間、パフェ 45分）。
+  - name は場面がわかる短い名前（10字以内。例：待ち合わせ・水族館・パフェ・帰り道・晩ごはん）。
+  - もう終わったパートと今のパートは、消したり時刻を変えたりしない（今のパートの終わりの時刻だけは、話の長さに合わせて延ばしてよい）。
+  - 会話に新しい予定が出たら足す。「このあとパフェ食べに行かない？」→今のパートのすぐ次に足す。「あとで水族館に行きたいね」→少し先の時間に足す。予定が変わったら（「雨だから映画にしよう」）書きかえる。
+- next：今のパートの話に区切りがついて、次の場面に移るのが自然なら true（例：食べ終わった・見終わった・「そろそろ行こうか」・その場でやることが済んだ）。まだその場の話が続いているなら false。迷ったら false。
+  - next を true にするときは、次のパートが slots に必ずあるようにする（なければ、流れから自然な次の予定を足す）。
+- sleep：寝る流れになったら true（「おやすみ」「そろそろ寝よう」・眠りにつく場面）。
+- bg：今のパート（next が true なら次のパート）に一番合う背景を、「背景の棚」の名前の中から1つ、そのまま書き写す。合うものがなければ ""。
+- start：「はじめ」「次の日」のときだけ、最初のパートの開始時刻 "HH:MM"。会話やストーリーに時刻の手がかりがなければ ""。それ以外のときは ""。
+- style：予定の立て方が「おまかせ」のときだけ、キャラクターの性格から "decide"（自分から予定を決めてリードする）か "together"（ユーザーと相談しながら決める）を選ぶ。それ以外は ""。
+# 予定の立て方
+- decide（予定を決めてくれる）：キャラクターが自分から予定を立ててリードする。会話にまだ出ていなくても、そのキャラクターが提案しそうな予定を先まで入れてよい。
+- together（一緒に考える）：会話で決まったことだけを入れる。この先の予定を勝手に作らない（決まっていなければ、今のパートのあとは空いていてよい）。ただし next を true にするときは、流れから自然な次のパートを1つ足す。
+# 「はじめ」のとき
+- 会話（表）やストーリー（裏）から、今いる場面を最初のパートにする。予定の話が出ていれば、それも時間割に入れる。slots は1つ以上にする。next と sleep は false。
+# 「次の日」のとき
+- 前の日のことをふまえて、新しい日の時間割を作る（together なら、朝の最初のパートだけでよい）。
+# 「次へ」（ユーザーが［次のパートへ］を押した）のとき
+- next は必ず true。次のパートがなければ、流れから自然な次の予定を足す。`;
+function ttUser(body) {
+  const t = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
+  const mode = { init: 'はじめ', newday: '次の日', force: '次へ（ユーザーが［次のパートへ］を押した）' }[body.mode] || 'ふだん（返事のあと）';
+  const style = { decide: 'decide（予定を決めてくれる）', together: 'together（一緒に考える）' }[body.style] || 'おまかせ（キャラクターの性格から決めて style に返す）';
+  const slots = (Array.isArray(body.slots) ? body.slots : []).slice(0, 30).map((x) => `${t(x.start, 5)}〜${t(x.end, 5)} ${t(x.name, 20)}${x.cur ? '　←今のパート' : ''}`).join('\n') || '（まだない）';
+  const chars = (Array.isArray(body.chars) ? body.chars : []).slice(0, 8).map((c) => `- ${t(c.name, 30)}：${t(c.prompt, 600)}`).join('\n');
+  const st = body.story && typeof body.story === 'object' ? body.story : null;
+  const story = st ? `\n# ストーリー\n- 題名：${t(st.title, 60)}\n- 状況：${t(st.situation, 800)}${st.userRole ? `\n- ユーザーの立場：${t(st.userRole, 500)}` : ''}${Array.isArray(st.events) && st.events.length ? `\n- 出来事の流れ（目安）：${st.events.slice(0, 12).map((e) => t(e, 120)).join(' → ')}` : ''}` : '';
+  const lines = (Array.isArray(body.lines) ? body.lines : []).slice(-40).map((l) => `${t(l && l.who, 30) || '（描写）'}: ${t(l && l.text, 300)}`).join('\n') || '（まだ会話はない）';
+  const bgs = (Array.isArray(body.bgs) ? body.bgs : []).slice(0, 80).map((x) => t(x, 40)).filter(Boolean);
+  return `# いま
+- 呼び出し：${mode}
+- Day ${Math.max(1, parseInt(body.day, 10) || 1)}${body.now ? `・今の時刻 ${t(body.now, 5)}` : ''}
+- 予定の立て方：${style}
+# 登場人物
+${chars || '（なし）'}${story}
+# 今日の時間割
+${slots}
+# 背景の棚（bg はこの中から選ぶ）
+${bgs.length ? bgs.join('、') : '（なし。bg は ""）'}
+# 会話（新しいものが下）
+${lines}`;
+}
+function ttOut(r) {
+  r = r && typeof r === 'object' ? r : {};
+  const hm = (v) => { const m = /^(\d{1,2})[:：](\d{2})$/.exec(String(v || '').trim()); return m && +m[1] < 48 && +m[2] < 60 ? `${+m[1]}:${m[2]}` : ''; };
+  const slots = (Array.isArray(r.slots) ? r.slots : []).map((x) => ({ start: hm(x && x.start), end: hm(x && x.end), name: String((x && x.name) || '').replace(/\s+/g, ' ').trim().slice(0, 20) })).filter((x) => x.start && x.end && x.name).slice(0, 30);
+  return { start: hm(r.start), style: ['decide', 'together'].includes(r.style) ? r.style : '', slots, next: !!r.next, sleep: !!r.sleep, bg: String(r.bg || '').trim().slice(0, 40) };
+}
 // ノベル画面の［📝状況］：ユーザーが台詞ではなく、状況の説明や演出の指示を送ったとき（先頭に【状況・指示】）
 const DIR_RULE = '- ユーザーの発言のうち「【状況・指示】」で始まるものは、ユーザーの台詞ではなく、場面の状況の説明や「こうしてほしい」という演出の指示（ナレーション）。その状況になったものとして自然に場面を進め、指示があればそれに沿う。指示があったことや「【状況・指示】」という言葉そのものには触れない。\n';
 async function callAI(env, world, system, contents, maxSplit, opts) {
@@ -2854,7 +2919,7 @@ ${faceRuleSingle(faces)}${DIR_RULE}- ユーザーの発言のうち（ ）で書
 ${start ? '\n# 今回\nユーザーが待ち合わせ場所に来たところ。会えた瞬間の場面から始める（ユーザーが次に話せる余地を残す）。\n' : ''}
 出力は {"messages": ["吹き出し1", "吹き出し2"]} の形のJSONのみ。`;
 }
-async function meetReply(env, c, start, cont = false, study = null) {
+async function meetReply(env, c, start, cont = false, study = null, tt = '') {
   const st = await getSettings(env), now = Date.now();
   const a = await kvGet(env, 'appt:' + c.id, null);
   const lg = await kvGet(env, 'meetlog:' + c.id, []);
@@ -2870,6 +2935,7 @@ async function meetReply(env, c, start, cont = false, study = null) {
   }
   if (!turns.length || turns[turns.length - 1].role !== 'user') turns.push({ role: 'user', parts: [{ text: start ? '（待ち合わせ場所に着いた）' : cont ? CONT_TEXT : '（続けてください）' }] });
   if (study) turns[turns.length - 1].parts[0].text += '\n' + studyText(study, false); // 第90版：勉強会
+  if (tt) turns[turns.length - 1].parts[0].text += '\n\n' + TT_HEAD + tt; // 第159版：🕒 タイムテーブル（保存しない）
   const wb = await worldBlock(env, c.prompt + '\n' + lg.slice(-20).map((m) => m.text).join('\n'));
   const texts = (await callAI(env, 'omote', wb + buildMeetSystem(c, a, lifeInfo, talk, faces, start), turns, 6)).flatMap((t) => t.split(/\n(?=\s*[＊*])/));
   const out = [];

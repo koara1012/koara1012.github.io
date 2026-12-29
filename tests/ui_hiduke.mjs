@@ -118,6 +118,25 @@ await page.waitForTimeout(6800);
 await page.check('#toneDay'); await page.dispatchEvent('#toneDay', 'change'); await page.check('#toneTl'); await page.dispatchEvent('#toneTl', 'change'); await page.selectOption('#tone', 'mono'); await page.dispatchEvent('#tone', 'change');
 await page.click('#goBtn'); await page.waitForTimeout(500);
 ok(await page.evaluate(() => /grayscale/.test($('#inA').style.filter) && /grayscale/.test($('#inBgW').style.filter) && /grayscale/.test($('#inPanel').style.filter) && /grayscale/.test($('#inNow').style.filter)), 'mono everywhere when both checked');
+
+// 第7版：時間割を逆に流す（今 2:10 → 戻る先 19:43。時計がさかのぼり、時間割は上から下へ。ピンクは2つ）
+await page.waitForTimeout(9500);
+await page.uncheck('#toneTl'); await page.dispatchEvent('#toneTl', 'change');
+await page.check('#revTl'); await page.dispatchEvent('#revTl', 'change');
+ok(await page.evaluate(() => !$('#fromTimeRow').hidden && /^\d\d:\d\d$/.test($('#fromTime').value)), 'reverse: current time field (defaults to now)');
+await page.fill('#fromTime', '02:10'); await page.dispatchEvent('#fromTime', 'change');
+await page.click('#goBtn');
+const tlY = () => page.evaluate(() => +(/translateY\(([-\d.]+)px\)/.exec($('#inTl').style.transform) || [0, 0])[1]);
+const clk = () => page.evaluate(() => [...$('#inClock').children].map((e) => e.textContent).join(''));
+await page.waitForTimeout(4700);
+ok(await clk() === '210', 'reverse: clock starts at 2:10');
+const y1 = await tlY();
+await page.waitForTimeout(1500);
+const c2 = await clk(), y2 = await tlY();
+ok(+c2 < 2400 && +c2 > 1943 && y2 > y1, 'reverse: clock goes back past midnight, timetable moves top → down');
+await page.waitForTimeout(1800);
+ok(await clk() === '1943', 'reverse: stops at 19:43');
+ok(await page.evaluate(() => [...document.querySelectorAll('.inSl.pk')].map((e) => e.textContent).sort().join()) === ['未明02', '夜01'].sort().join(), 'reverse: pink = now (未明02) and target (夜01) only');
 await page.click('[data-del="0"]', { force: true }).catch(() => {});
 await browser.close();
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');

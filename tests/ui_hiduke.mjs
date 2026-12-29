@@ -44,7 +44,7 @@ ok(await page.evaluate(() => !document.querySelector('#inSkip') && !/タップ�
 await page.mouse.click(400, 200); await page.waitForTimeout(800);
 ok(await page.evaluate(() => $('#play').classList.contains('show')), 'tap does not stop it');
 ok(await page.evaluate(() => window.__se >= 1), 'Day sound played');
-await page.waitForTimeout(5600);
+await page.waitForTimeout(5800);
 ok(await page.evaluate(() => [...$('#inClock').children].map((e) => e.textContent).join('') === '1545'), 'clock stops at 15:45');
 ok(await page.evaluate(() => { const pk = [...document.querySelectorAll('.inSl.pk')]; return pk.length === 1 && pk[0].textContent === 'テスト帯'; }), 'only the 15:45 slot is pink, with the renamed label');
 ok(await page.evaluate(() => /url/.test($('#inBg').style.backgroundImage)), 'normal background used');
@@ -89,6 +89,35 @@ ok(await page.evaluate(() => { const pk = [...document.querySelectorAll('.inSl.p
 ok(await page.evaluate(() => !$('#black').classList.contains('on')), 'skip: holds 2秒');
 await page.waitForTimeout(1700);
 ok(await page.evaluate(() => $('#black').classList.contains('on')), 'skip: blacks out');
+
+// 第5版：⏪ 振り返り（Day 23 → Day 18 の 19:43・セピア・Day のところは色なし）
+await page.waitForTimeout(8000);
+await page.uncheck('#skipDay'); await page.dispatchEvent('#skipDay', 'change');
+await page.check('#rewind'); await page.dispatchEvent('#rewind', 'change');
+ok(await page.evaluate(() => !$('#fromRow').hidden && !$('#rwBox').hidden && $('#dayLb').textContent === '戻る先 Day'), 'rewind: fields shown');
+await page.fill('#fromDay', '10'); await page.fill('#day', '18'); await page.dispatchEvent('#day', 'change');
+await page.click('#goBtn'); await page.waitForTimeout(400);
+ok(await page.evaluate(() => !$('#play').classList.contains('show') && /今より前/.test($('#toast').textContent)), 'rewind: target must be earlier');
+await page.fill('#fromDay', '23'); await page.dispatchEvent('#fromDay', 'change');
+await page.fill('#time', '19:43'); await page.selectOption('#tone', 'sepia'); await page.dispatchEvent('#tone', 'change');
+ok(await page.evaluate(() => T.cur.rewind && T.cur.fromDay === '23' && T.cur.tone === 'sepia' && !T.cur.toneDay), 'rewind settings saved');
+await page.setViewportSize({ width: 844, height: 390 });
+await page.evaluate(() => { const C = window.AudioContext; if (!C.prototype.__wrapped){ const o = C.prototype.createBufferSource; C.prototype.createBufferSource = function () { window.__se = (window.__se || 0) + 1; return o.call(this); }; C.prototype.__wrapped = true; } window.__se = window.__se || 0; });
+const se0 = await page.evaluate(() => window.__se);
+await page.click('#goBtn'); await page.waitForTimeout(600);
+const big = () => page.evaluate(() => { const it = [...document.querySelectorAll('#inArc .inDay')]; const sc = (e) => +(/scale\(([\d.]+)\)/.exec(e.style.transform) || [0, 0])[1]; let m = null; for (const e of it) if (e.style.display !== 'none' && (!m || sc(e) > sc(m))) m = e; return m ? m.textContent.replace(/\D/g, '') : ''; });
+ok(await big() === '23', 'starts with the current Day 23 big');
+ok(await page.evaluate(() => $('#inA').style.filter === '' && /sepia/.test($('#inB').style.filter)), 'sepia only on the timetable (Day part unchecked)');
+await page.waitForTimeout(900);
+ok(await page.evaluate(() => window.__se) === se0, 'no sound during the spin');
+await page.waitForTimeout(1300);
+ok(await big() === '18' && await page.evaluate(() => window.__se) === se0 + 1, 'stops at Day 18 big, sound once');
+await page.waitForTimeout(5800);
+ok(await page.evaluate(() => [...$('#inClock').children].map((e) => e.textContent).join('') === '1943' && [...document.querySelectorAll('.inSl.pk')].map((e) => e.textContent).join() === '夜01' && $('#inDate .n').textContent.startsWith('18')), 'clock 0:00 → 19:43, pink 夜01, Day 18 in the box');
+await page.waitForTimeout(6800);
+await page.check('#toneDay'); await page.dispatchEvent('#toneDay', 'change'); await page.selectOption('#tone', 'mono'); await page.dispatchEvent('#tone', 'change');
+await page.click('#goBtn'); await page.waitForTimeout(500);
+ok(await page.evaluate(() => /grayscale/.test($('#inA').style.filter) && /grayscale/.test($('#inB').style.filter)), 'mono on both when checked');
 await page.click('[data-del="0"]', { force: true }).catch(() => {});
 await browser.close();
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');

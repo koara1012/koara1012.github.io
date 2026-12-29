@@ -109,7 +109,8 @@ body.rotmode #rotwrap{width:var(--RW);height:var(--RH);transform-origin:0 0;tran
     <div id="rwBox" hidden>
       <div class="row"><label>色</label><select id="tone"><option value="">そのまま</option><option value="sepia">セピア</option><option value="mono">白黒</option></select></div>
       <div class="row"><label style="min-width:0"><input type="checkbox" id="toneDay"> Day が回るところにも色をかける</label></div>
-      <p class="note">今の Day が大きく出る → 縮む → 弧にそって一気に逆回し（約1.2秒）→ 戻る先の Day で止まって少し大きくなる（音はここで1回）。時計は 0:00 から戻る先の時刻まで進みます。色は時間割の画面にかかります（Day のところは、チェックしたときだけ）。</p>
+      <div class="row"><label style="min-width:0"><input type="checkbox" id="toneTl"> 右の時間割にも色をかける</label></div>
+      <p class="note">今の Day が大きく出る → 縮む → 弧にそって一気に逆回し（約1.2秒）→ 戻る先の Day で止まって少し大きくなる（音はここで1回）。時計は 0:00 から戻る先の時刻まで進みます。色は時間割の画面の左（背景・日付・時計）にいつもかかります。右の時間割と Day のところは、チェックしたときだけかかります（白黒でもピンクが見えるように、右の時間割は最初はかけません）。</p>
     </div>
     <p class="note">時計はいつも 0:00 から、ここで決めた時刻までパタパタ進みます。ピンクになるのは、その時刻の帯だけです。<br>「Day の演出を飛ばす」にすると、時間割の画面から始まり、朝 4:00 で3秒止まってから、決めた時刻まで進みます（4:00 より前の時刻は、次の日の未明まで進みます。Day が回る音は鳴りません）。</p>
   </div>
@@ -149,8 +150,9 @@ body.rotmode #rotwrap{width:var(--RW);height:var(--RH);transform-origin:0 0;tran
 <script>
 'use strict';
 /* ===== 版（画面の一番上に出す）。直したら VERSION を上げ、VER_LOG の先頭に足す ===== */
-const VERSION = '第5版（2026-12-29 11:10:00 更新）';
+const VERSION = '第6版（2026-12-29 11:20:00 更新）';
 const VER_LOG = [
+  '第6版：振り返りの色（セピア・白黒）を、右の時間割にもかけるかどうかを選べるようにしました（最初はかけないので、白黒でもピンクの帯が分かります）。左の背景・日付・時計にはいつもかかります。',
   '第5版：「⏪ 振り返り（過去の Day に戻る）」を足しました。今の Day から戻る先の Day へ、弧にそって一気に逆回しします（音は最後に1回）。時間割の画面をセピアか白黒にでき、Day のところにもかけるか選べます。テンプレートにも入ります。',
   '第4版：線が止まってから暗転するまでを3秒から2秒にしました。「Day の演出を飛ばして、時間割から始める」を足しました（朝 4:00 の時間割で3秒止まってから、決めた時刻まで進みます）。テンプレートにも入ります。',
   '第3版：時計とピンクの線が止まったあと、すぐ暗転せずに約3秒そのまま見せてから暗転するようにしました。',
@@ -198,7 +200,7 @@ let GLOBAL = {}, INTRO_CFG = { arts:[], bgs:{}, se:null };
 let T = null;   // テストの内容 { cur:{…}, tpls:[{name, …}] }
 const blank = () => ({ day: new Date().getDate(), wd: WD[new Date().getDay()], time: two(new Date().getHours()) + ':' + two(new Date().getMinutes()), names:{}, art:null, eyes:[], bg:null });
 async function saveT(){ try{ await idb.set('introTest', T); }catch(e){ toast('保存できませんでした：' + e.message); } }
-function readForm(){ const c = T.cur; c.day = $('#day').value.trim(); c.wd = $('#wd').value; c.time = $('#time').value; c.skipDay = $('#skipDay').checked; c.rewind = $('#rewind').checked; c.fromDay = $('#fromDay').value.trim(); c.tone = $('#tone').value; c.toneDay = $('#toneDay').checked;
+function readForm(){ const c = T.cur; c.day = $('#day').value.trim(); c.wd = $('#wd').value; c.time = $('#time').value; c.skipDay = $('#skipDay').checked; c.rewind = $('#rewind').checked; c.fromDay = $('#fromDay').value.trim(); c.tone = $('#tone').value; c.toneDay = $('#toneDay').checked; c.toneTl = $('#toneTl').checked;
   c.names = {}; document.querySelectorAll('#slots input').forEach(i => { const v = i.value.trim(); if (v) c.names[i.dataset.k] = v; }); }
 async function gcImages(){   // どこからも使われなくなったテスト用の画像を消す
   const used = new Set(); [T.cur, ...T.tpls].forEach(x => [x.art, x.bg, ...(x.eyes || [])].forEach(id => id && used.add(id)));
@@ -212,7 +214,7 @@ function defaultArt(){   // ふだんの演出で、今日選ばれている一�
 function minOf(t){ const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? Math.min(1439, +m[1] * 60 + +m[2]) : 0; }
 function render(){
   const c = T.cur;
-  $('#day').value = c.day; $('#wd').innerHTML = [...WD].map(w => `<option ${c.wd === w ? 'selected' : ''}>${w}</option>`).join(''); $('#time').value = c.time; $('#skipDay').checked = !!c.skipDay; $('#rewind').checked = !!c.rewind; $('#fromDay').value = c.fromDay || ''; $('#tone').value = c.tone || ''; $('#toneDay').checked = !!c.toneDay;
+  $('#day').value = c.day; $('#wd').innerHTML = [...WD].map(w => `<option ${c.wd === w ? 'selected' : ''}>${w}</option>`).join(''); $('#time').value = c.time; $('#skipDay').checked = !!c.skipDay; $('#rewind').checked = !!c.rewind; $('#fromDay').value = c.fromDay || ''; $('#tone').value = c.tone || ''; $('#toneDay').checked = !!c.toneDay; $('#toneTl').checked = !!c.toneTl;
   $('#fromRow').hidden = !c.rewind; $('#rwBox').hidden = !c.rewind; $('#dayLb').textContent = c.rewind ? '戻る先 Day' : 'Day';
   const th = id => id && REC.get(id) ? `<img class="thumb" src="${urlOf(id)}">` : '';
   const da = defaultArt();
@@ -234,7 +236,7 @@ $('#eyeDel').onclick = async () => { readForm(); T.cur.eyes = []; await gcImages
 $('#artDel').onclick = async () => { readForm(); T.cur.art = null; T.cur.eyes = []; await gcImages(); await saveT(); render(); };
 $('#bgPick').onclick = () => { readForm(); pickImage(async f => { T.cur.bg = own(await putRec(f)); await gcImages(); await saveT(); render(); }); };
 $('#bgDel').onclick = async () => { readForm(); T.cur.bg = null; await gcImages(); await saveT(); render(); };
-['#day', '#wd', '#time', '#skipDay', '#rewind', '#fromDay', '#tone', '#toneDay'].forEach(q => $(q).addEventListener('change', () => { readForm(); saveT(); render(); }));
+['#day', '#wd', '#time', '#skipDay', '#rewind', '#fromDay', '#tone', '#toneDay', '#toneTl'].forEach(q => $(q).addEventListener('change', () => { readForm(); saveT(); render(); }));
 $('#slots').addEventListener('change', () => { readForm(); saveT(); });
 const copyCur = () => JSON.parse(JSON.stringify(T.cur));
 $('#tplSave').onclick = async () => { readForm(); const name = $('#tplName').value.trim() || `Day ${T.cur.day}(${T.cur.wd}) ${T.cur.time}`;
@@ -259,7 +261,7 @@ function testPlan(c){
   const rw = !!c.rewind, from = Math.max(d + 1, parseInt(c.fromDay, 10) || d + 1);
   // 振り返り：戻る先 d-2 〜 今 from+2 を弧に並べる（戻る先は 2 番目・今は 2+(from-d) 番目）。ふつう：昨日が 2 番目・今日が 3 番目
   const days = rw ? Array.from({ length: from - d + 5 }, (_, i) => d - 2 + i) : [-3, -2, -1, 0, 1].map(k => d + k);
-  return { day:d, wd:c.wd || '', days, startMin:start, nowMin:end, slots, slot: slotAt(end), skip, rw, iFrom: rw ? 2 + (from - d) : 2, iTo: rw ? 2 : 3, tone: c.tone || '', toneDay: !!c.toneDay };
+  return { day:d, wd:c.wd || '', days, startMin:start, nowMin:end, slots, slot: slotAt(end), skip, rw, iFrom: rw ? 2 + (from - d) : 2, iTo: rw ? 2 : 3, tone: c.tone || '', toneDay: !!c.toneDay, toneTl: !!c.toneTl };
 }
 function applyRot(){
   const iw = innerWidth, ih = innerHeight, on = !!S.rotMode && ih > iw, r = document.documentElement.style;
@@ -318,7 +320,8 @@ async function playTest(){
   };
   $('#inClock').innerHTML = '';
   const TONE = { sepia:'sepia(.85) saturate(.85) brightness(.97)', mono:'grayscale(1) contrast(1.05)' }[plan.tone] || '';   // 第5版：振り返りの色
-  $('#inB').style.filter = TONE; $('#inA').style.filter = plan.toneDay ? TONE : '';
+  // 第6版：左（背景・日付・時計）はいつも、右の時間割（とピンクの線）はチェックしたときだけ
+  ['#inBgW', '#inDate', '#inClock'].forEach(q => $(q).style.filter = TONE); ['#inPanel', '#inNow'].forEach(q => $(q).style.filter = plan.toneTl ? TONE : ''); $('#inB').style.filter = ''; $('#inA').style.filter = plan.toneDay ? TONE : '';
   placeDays(plan.iFrom, plan.iFrom, 1); setClock(plan.startMin);
   if (plan.skip){ $('#inA').classList.remove('on'); $('#inB').classList.add('on'); } else { $('#inA').classList.add('on'); $('#inB').classList.remove('on'); }
   const eyes = [...$('#inEyes').children];

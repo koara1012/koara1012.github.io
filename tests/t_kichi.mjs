@@ -7,8 +7,9 @@ const call = async (m, p, b) => { const r = await W.fetch(new Request('https://w
 let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log(c ? 'ok' : 'FAIL', m); };
 const calls = []; let answer = {}; let imgCalls = 0;
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+let lastUrl = '';
 globalThis.fetch = async (u, i) => {
-  u = String(u);
+  u = String(u); if (!u.includes('open-meteo') && !u.includes('news.google')) lastUrl = u;
   if (u.startsWith('https://api.open-meteo.com/')) return new Response(JSON.stringify({ current: { temperature_2m: 18.2, weather_code: 61 }, daily: { weather_code: [63, 3], temperature_2m_max: [20, 22], temperature_2m_min: [14, 15], precipitation_probability_max: [80, 20] } }));
   if (u.startsWith('https://news.google.com/')) return new Response('<rss></rss>');
   if (u.includes('-image')) { imgCalls++; const b = JSON.parse(i.body); calls.push({ image: true, prompt: b.contents[0].parts.map(p => p.text || '[img]').join('|') }); return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: PNG } }] } }] })); }
@@ -62,6 +63,17 @@ const ta = last((c) => c.sch && c.sch.includes('"end"'));
 ok(ta.user.includes('朝の散歩') && ta.user.includes('ユーザー: いいよ') && ta.user.includes('朱里: ちょっとだけ') && ta.user.includes('まだ始まったばかり'), 'talk prompt: title and history');
 await call('POST', '/kichi/talk', { id: a.id, title: 't', turn: 7, hist: [] });
 ok(last((c) => c.sch && c.sch.includes('"end"')).user.includes('締めくくって'), 'talk: wrap up after many turns');
+// 第163版：AIを選ぶ・シナリオ・選択肢モード・次へ
+const n0 = calls.length;
+await call('POST', '/kichi/prep', { ai: 'grok', slot: '夕方', chars: [a.id], kouryu: [a.id], scenario: { title: '文化祭の準備', text: '1. 看板を作る 2. 夜に完成', done: ['看板'] } });
+const gp = calls.slice(n0).find((c) => c.sch && c.sch.includes('"pass"'));
+ok(gp && gp.user.includes('シナリオ「文化祭の準備」') && gp.user.includes('済んだ交流：看板') && gp.user.includes('今の段階に合わせる'), 'prep: scenario in prompt');
+ok(JSON.stringify(calls.slice(n0)).length > 0 && lastUrl.includes('x.ai'), 'prep: ai=grok uses Grok');
+await call('POST', '/kichi/prep', { ai: 'gemini', chars: [a.id] });
+ok(!lastUrl.includes('x.ai'), 'prep: ai=gemini uses Gemini');
+await call('POST', '/kichi/talk', { id: a.id, title: 't', turn: 1, hist: [], wantChoices: true, cont: true, scenario: { title: 'S', text: 'ながれ' } });
+const tl = last((c) => c.sch && c.sch.includes('"end"'));
+ok(tl.user.includes('選択肢モード') && tl.user.includes('続きを待っている') && tl.user.includes('シナリオ「S」'), 'talk: choices mode, continue, scenario');
 let e = ''; try { await call('POST', '/kichi/talk', { id: 'nope' }); } catch (x) { e = x.message; }
 ok(e.includes('見つかりません'), 'talk: unknown char 404');
 await Promise.all(waits);

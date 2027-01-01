@@ -47,6 +47,10 @@ await page.evaluate(async () => {
 await page.goto('https://site.test/chat/kichi.html?' + (t ? 't=' + t + '&' : '') + (INTRO ? '' : 'nointro=1'));
 await page.waitForFunction(() => document.querySelector('#stOk') || document.querySelector('#err').style.display === 'block', null, { timeout: 180000 });
 check(/この日を【.+】からプレイしますか/.test(await page.textContent('#msg')), '始まりに「この日を〜からプレイしますか？」');
+check(/Gemini/.test(await page.textContent('#msg')) && /会える人.*伊達朱里/.test(await page.textContent('#msg')), '始まりで AI を選べる・会える人が出る');
+await page.click('input[name=ai][value=grok]');
+await page.click('#scEdit'); await page.fill('#scT', '文化祭の準備'); await page.check('.scM'); await page.fill('#scX', '1. 看板を作る'); await page.click('#scOk');
+check(/文化祭の準備/.test(await page.textContent('#scSel')), 'シナリオを書いて選べる');
 if (await page.$('#stOk')) await page.click('#stOk');
 if (INTRO){
   await page.waitForTimeout(1500); check(await page.$eval('#intro', (e) => e.classList.contains('show')), '日付の演出が出る');
@@ -59,7 +63,7 @@ check(await page.waitForFunction(() => document.querySelector('#freeT').classLis
 const err = await page.$eval('#err', (e) => e.style.display === 'block' ? e.textContent : '');
 check(!err, '読み込みでエラーが出ない ' + err.slice(0, 300));
 check(/第[0-9]+版/.test(await page.textContent('#ver')), '一番上に第〜版が出る');
-check(PREPQ.length === 1 && PREPQ[0].chars.join() === 'a1' && PREPQ[0].kouryu.join() === 'a1' && PREPQ[0].slot, '準備：3点そろった人だけ（茅森さんは形が自分なので出ない）・交流は1人 ' + JSON.stringify(PREPQ[0] || {}));
+check(PREPQ.length === 1 && PREPQ[0].chars.join() === 'a1' && PREPQ[0].kouryu.join() === 'a1' && PREPQ[0].slot && PREPQ[0].ai === 'grok' && PREPQ[0].scenario && PREPQ[0].scenario.title === '文化祭の準備', '準備：3点そろった人だけ（茅森さんは形が自分なので出ない）・交流は1人 ' + JSON.stringify(PREPQ[0] || {}));
 check(TTSQ.length === 6, '声をまとめて先に作る（すれ違い3・あいさつ1・話しかけ1・交流1）' + TTSQ.length);
 check(await page.evaluate(() => __kichi.npcs().length) === 1, 'すれ違う人が置かれる');
 // すれ違い：近くへ行くとひとこと
@@ -74,14 +78,16 @@ check(/少し、お話しませんか/.test(await page.textContent('#ttext')), '
 await shot('k_talk');
 await page.waitForFunction(() => window.__wt >= 1); await page.waitForTimeout(250); await page.mouse.click(300, 300); await page.waitForSelector('#ask.on');
 check(/交流しますか/.test(await page.textContent('#askQ')) && /朝の散歩/.test(await page.textContent('#askT')), '「交流しますか？」と題');
-await page.click('#askYes'); await page.waitForSelector('#tin.on');
+await page.click('#askYes'); await page.waitForSelector('#kmodes.on');
+check(await page.$$eval('#kmodes .mb', (b) => b.map((x) => x.textContent).join()) === '選択肢,次へ,終わる', '右に 選択肢・次へ・終わる');
+await page.waitForTimeout(300); await page.mouse.click(300, 330); await page.waitForSelector('#kin.on');
 await page.fill('#tinput', 'いいよ'); await page.click('#tsend');
 await page.waitForFunction(() => /そう、なんですね/.test(document.querySelector('#ttext').textContent));
-check(TALKQ[0].hist.some((h) => h.who === 'me' && h.text === 'いいよ'), '自分の言葉が送られる');
-await page.waitForFunction(() => window.__wt >= 2); await page.waitForTimeout(250); await page.mouse.click(300, 200); await page.waitForSelector('#tch button');
+check(TALKQ[0].hist.some((h) => h.who === 'me' && h.text === 'いいよ') && TALKQ[0].ai === 'grok' && TALKQ[0].scenario, '自分の言葉・AI・シナリオが送られる');
+await page.waitForFunction(() => window.__wt >= 2); await page.waitForTimeout(250); await page.mouse.click(300, 200); await page.waitForSelector('#tch.on');
 check(await page.$$eval('#tch button', (b) => b.length) === 2, 'ときどき選択肢');
-await page.click('#tch button'); 
-
+await shot('k_choice');
+await page.click('#tch button');
 await page.waitForFunction(() => window.__wt >= 3); await page.waitForTimeout(250); await page.mouse.click(300, 200);
 await page.waitForSelector('#clear.on', { timeout: 10000 });
 check(true, '話し終わると CLEAR の演出');

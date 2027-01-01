@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第160版（2027-01-01 15:30:00 更新・🎙 声の使い分け：感情などで声が変わるキャラは、AIが選んだ台詞だけ別の声で読む）';
+const VERSION = '第161版（2027-01-01 23:50:00 更新・🏫 基地を歩く（試し）：メイン通りを茅森さんで歩けるページを、設定の日付の演出テストの下に足した）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備

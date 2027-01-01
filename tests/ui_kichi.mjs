@@ -165,6 +165,19 @@ check(await p2.$eval('#cfU', (e) => e.value) === 'https://srv.test', '合言葉�
 await p2.fill('#cfT', 'x'); await p2.click('#cfOk');
 await p2.waitForSelector('#stOk', { timeout: 180000 });
 check(true, '入れ直すと始まりの画面まで進む');
+// 探索モード：セリフも声も作らず、立っているだけ
+{ const PQ = PREPQ.length, TQ = TTSQ.length;
+  await page.goto('https://site.test/chat/kichi.html?nointro=1');
+  await page.waitForSelector('#stOk', { timeout: 180000 });
+  await page.check('#exMode'); await page.click('#stOk');
+  await page.waitForFunction(() => document.querySelector('#freeT').classList.contains('go'), null, { timeout: 60000 }).catch(() => {});
+  check(PREPQ.length === PQ && TTSQ.length === TQ, '探索モード：AI にセリフを頼まず、声も作らない');
+  check(await page.evaluate(() => __kichi.npcs().length) === 1, '探索モード：キャラは立っている');
+  await page.evaluate(() => { __kichi.S = __kichi.npcs()[0].u; }); await page.waitForTimeout(1200);
+  { const st = await page.evaluate(() => ({ t: __kichi.npcs()[0].bub.textContent, vis: __kichi.npcs()[0].bub.style.display, talk: __kichi.talking() })); check(!st.t && !st.talk, '探索モード：近づいても話さない ' + JSON.stringify(st)); }
+  await page.evaluate(() => __kichi.openTalk(0)); await page.waitForTimeout(500);
+  check(!(await page.$eval('#talk', (e) => e.classList.contains('on'))), '探索モード：話しかけられない');
+  await page.evaluate(() => localStorage.setItem('kichi.explore', '0')); }
 check(errs.length === 0, 'ページのエラーなし ' + errs.join(' / '));
 await browser.close();
 console.log(`\n${ok} OK / ${ng} NG`);

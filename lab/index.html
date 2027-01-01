@@ -612,6 +612,10 @@ body.ura #list.tlMode{background:#efe9f0}
       <label class="t" for="edVoice">電話の声（声の名前）</label>
       <input type="text" id="edVoice" maxlength="40" placeholder="例：akari（空なら電話を使いません）" autocapitalize="off" autocorrect="off">
       <div class="hint">ノベル画面の「読み上げ」で使っている、Irodori-TTS の声の名前です。声の名前を入れた子だけが電話を使います（あなたからかける・この子からかかってくる・留守電）。</div>
+      <label class="t" style="margin-top:10px">🎙 声の使い分け</label>
+      <div id="edVoices"></div>
+      <button type="button" class="btn sub" id="edVoiceAdd" style="margin-top:6px">＋ 声を足す</button>
+      <div class="hint">気持ちや様子で声が別人のように変わる子のために、いつもの声のほかに5つまで登録できます。左に様子の名前（例：ハイテンション・泣きそう。AIが読んで選びます）、右に声の名前。AIが、合うセリフだけその声で読みます（迷ったときはいつもの声）。トーク・ボイスメッセージ・電話・グループ通話・ノベル画面のどれでも使います。声は、いつもどおりパソコンの voices に入れて送っておいてください。</div>
     </div>
     <div class="field" id="edPauseBox">
       <label class="chk"><input type="checkbox" id="edPause"> この子の表のAIを止める</label>
@@ -1242,7 +1246,7 @@ body.ura #list.tlMode{background:#efe9f0}
 // 置き場所で切り替える：/lab/（試作）と /chat/（本番）で同じファイルを使う
 // 試作は本番と同じサイトなので、保存の名前に「lab.」を付けて本番の chat.* には書き込まない。通知も登録しない
 const IS_LAB = /\/lab\//.test(location.pathname);
-const APP_VERSION = '第159版（2026-12-29 02:30:00 更新・🕒 タイムテーブルモード（立ち絵画面）：予定を会話で作りながら、区切りごとに時間割の演出で次の場面へ）' + (IS_LAB ? '【試作】' : '');
+const APP_VERSION = '第160版（2027-01-01 15:30:00 更新・🎙 声の使い分け：感情などで声が変わるキャラは、AIが選んだ台詞だけ別の声で読む）' + (IS_LAB ? '【試作】' : '');
 if (IS_LAB) { document.title = '【試作】トーク（統合）'; const mt = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (mt) mt.content = 'トーク試作'; }
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -2348,6 +2352,7 @@ function openEdit(id) {
   edit.uraUseOmoteMem = !!(c && c.uraUseOmoteMem); // 第92版
   edit.uraLength = c && c.uraLength ? c.uraLength : 'normal';
   $('edVoice').value = c ? c.voice || '' : '';
+  edit.voices = c && Array.isArray(c.voices) ? c.voices.map((v) => ({ ...v })) : []; drawEdVoices(); // 第160版：🎙 声の使い分け
   edit.callFreq = c && c.callFreq ? c.callFreq : 'normal';
   edit.vmsgFreq = c && c.vmsgFreq ? c.vmsgFreq : 'rare';
   edit.uraCallFreq = c && c.uraCallFreq ? c.uraCallFreq : 'rare';
@@ -2440,9 +2445,11 @@ async function saveEdit() {
     newsKeywords: $('edNewsKw').value.trim(), jealous: edit.jealous || 'auto', replySpeed: edit.replySpeed || 'auto',
     birthday: $('edBdM').value && $('edBdD').value ? $('edBdM').value + '-' + $('edBdD').value : '',
     uraOnly: !!edit.uraOnly,
-    voice: $('edVoice').value.trim(), callFreq: edit.callFreq || 'normal', vmsgFreq: edit.vmsgFreq || 'rare', uraCallFreq: edit.uraCallFreq || 'rare',
+    voice: $('edVoice').value.trim(), voices: (edit.voices || []).map((v) => ({ label: String(v.label || '').trim(), voice: String(v.voice || '').trim() })).filter((v) => v.label && v.voice), callFreq: edit.callFreq || 'normal', vmsgFreq: edit.vmsgFreq || 'rare', uraCallFreq: edit.uraCallFreq || 'rare',
   };
   if (char.voice && !/^[\w.-]{1,40}$/.test(char.voice)) return toast('電話の声の名前は、半角の英数字と _ - . だけにしてください');
+  if (char.voices.some((v) => !/^[\w.-]{1,40}$/.test(v.voice))) return toast('声の使い分けの声の名前は、半角の英数字と _ - . だけにしてください');
+  if (new Set(char.voices.map((v) => v.label)).size !== char.voices.length) return toast('声の使い分けの様子の名前が重なっています');
   if (($('edBdM').value === '') !== ($('edBdD').value === '')) return toast('誕生日は月と日の両方を選んでください');
   if (char.birthday && ['02-30', '02-31', '04-31', '06-31', '09-31', '11-31'].includes(char.birthday)) return toast('その日付はありません');
   if (edit.icon !== undefined) char.icon = edit.icon;
@@ -3637,6 +3644,22 @@ function phoneIdb(op, key, val) {
 function speakText(t) { return String(t || '').replace(/《[^》]*》/g, '').replace(/[（(][^）)]*[）)]/g, '').replace(/^[＊*]+/, '').trim(); }
 const vmCache = {};
 const TTSPRE = new Map(); // 第128版：先に作っておいた声（時止め中に用意した反応）
+// 第160版：🎙 声の使い分け。サーバーが返すセリフの vo（声の名前）があれば、その声で読む。なければいつもの声
+const vOf = (c, vo) => (vo && /^[\w.-]{1,40}$/.test(vo) ? vo : c && c.voice) || '';
+function drawEdVoices() {
+  const vs = edit.voices || [];
+  $('edVoices').innerHTML = vs.map((v, i) => `<div class="row" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="text" data-vl="${i}" value="${esc(v.label || '')}" maxlength="16" placeholder="様子（例：ハイテンション）" style="flex:1;min-width:0"><input type="text" data-vv="${i}" value="${esc(v.voice || '')}" maxlength="40" placeholder="声の名前（例：karen_hi）" autocapitalize="off" autocorrect="off" style="flex:1;min-width:0"><button type="button" class="btn sub" data-vt="${i}" style="width:auto;padding:6px 10px">▶</button><button type="button" class="btn sub" data-vd="${i}" style="width:auto;padding:6px 10px">✕</button></div>`).join('');
+  $('edVoiceAdd').style.display = vs.length >= 5 ? 'none' : '';
+}
+$('edVoices').addEventListener('input', (e) => { const t = e.target, vs = edit.voices || []; if (t.dataset.vl != null && vs[+t.dataset.vl]) vs[+t.dataset.vl].label = t.value; if (t.dataset.vv != null && vs[+t.dataset.vv]) vs[+t.dataset.vv].voice = t.value.trim(); });
+$('edVoices').addEventListener('click', async (e) => {
+  const b = e.target.closest('button'); if (!b) return; const vs = edit.voices || [];
+  if (b.dataset.vd != null) { vs.splice(+b.dataset.vd, 1); drawEdVoices(); return; }
+  if (b.dataset.vt != null) { const v = vs[+b.dataset.vt]; if (!v || !/^[\w.-]{1,40}$/.test(v.voice || '')) { toast('声の名前を入れてください'); return; }
+    ac(); toast(`「${v.label || v.voice}」の声で読んでいます…`);
+    try { const bf = await ttsBuf(v.voice, `${$('edName').value.trim() || 'わたし'}です。今は、${v.label || 'この'}の声で話しています。`), s0 = ac().createBufferSource(); s0.buffer = bf; s0.connect(ac().destination); s0.start(); } catch (er) { toast(er.message); } }
+});
+$('edVoiceAdd').onclick = () => { edit.voices = edit.voices || []; if (edit.voices.length >= 5) return; edit.voices.push({ label: '', voice: '' }); drawEdVoices(); };
 async function ttsBuf(voice, text, opt) { // opt（第116版）：{ caption, seed }＝効果音を声で作るとき
   if (!opt) { const k = voice + '\n' + text, pre = TTSPRE.get(k); if (pre) { TTSPRE.delete(k); const b = await pre; if (b) return b; } }
   const cfg = ttsCfg();
@@ -3753,7 +3776,7 @@ function vmsgAudio(m) {
       const c = charById(baseId(m.charId));
       if (!c || !c.voice) throw new Error('この子には声の名前がありません（キャラ編集の「電話の声」）');
       parts = [];
-      for (const t of vmsgChunks(m.text)) parts.push(await ttsMp3(c.voice, t));
+      for (const t of vmsgChunks(m.text)) parts.push(await ttsMp3(vOf(c, (m.meta || {}).vo || m.vo), t)); // 第160版：🎙
       if (!parts.length) throw new Error('声にする言葉がありません');
       made = true;
     }
@@ -4393,11 +4416,11 @@ function tsPrep(noteArg) {
     if (cur.group) {
       const heard = redo ? 0 : cur.batchDone ? null : cur.started;
       d = await api('POST', '/gcall/say', { id: cur.id, text: '', heard, tsNote: note, auto: false, video: !!cur.video, ...(redo ? { tsRedo: true } : {}) });
-      for (const x of d.lines || []) { const c = charById(x.id), t = speakText(x.text); if (c && c.voice && t) { const k = c.voice + '\n' + t; if (!TTSPRE.has(k)) TTSPRE.set(k, ttsBuf(c.voice, t).catch(() => null)); } }
+      for (const x of d.lines || []) { const c = charById(x.id), t = speakText(x.text), v = vOf(c, x.vo); if (c && v && t) { const k = v + '\n' + t; if (!TTSPRE.has(k)) TTSPRE.set(k, ttsBuf(v, t).catch(() => null)); } }
     } else {
       d = await api('POST', '/call/say', { id: cur.id, text: '', tsNote: note, video: !!cur.video, ...(redo ? { tsRedo: true } : { heard: cur.speaking ? cur.heardN || 0 : null }) });
-      const v = (charById(cur.charId) || {}).voice;
-      for (const t0 of d.lines || []) { const t = speakText(t0); if (v && t) { const k = v + '\n' + t; if (!TTSPRE.has(k)) TTSPRE.set(k, ttsBuf(v, t).catch(() => null)); } }
+      const ch0 = charById(cur.charId) || {};
+      for (const [i, t0] of (d.lines || []).entries()) { const t = speakText(t0), v = vOf(ch0, d.vos && d.vos[i]); if (v && t) { const k = v + '\n' + t; if (!TTSPRE.has(k)) TTSPRE.set(k, ttsBuf(v, t).catch(() => null)); } }
     }
     await Promise.all([...TTSPRE.values()]);
     P.d = d; P.done = true;
@@ -4430,15 +4453,15 @@ async function tsSay(text) {
   if (TS.on && hfOn(cur)) hfSoon(500);
 }
 // --- 話す（キャラの声）。話している途中にあなたが話し始めたら止める
-async function speakLines(lines, faces) { // faces：言葉ごとの表情（ビデオ通話・第83版）
+async function speakLines(lines, faces, vos) { // faces：言葉ごとの表情（ビデオ通話・第83版）。vos（第160版）：言葉ごとの声（🎙 声の使い分け）
   const cur = CALL.cur; if (!cur) return;
   cur.speaking = true;
-  try { await speakLines0(cur, lines, faces); } finally { cur.speaking = false; sfxAmbStop(0.6); vTalk(''); hfSoon(700); } // 第120版：あなたの番では環境音を止める
+  try { await speakLines0(cur, lines, faces, vos); } finally { cur.speaking = false; sfxAmbStop(0.6); vTalk(''); hfSoon(700); } // 第120版：あなたの番では環境音を止める
 }
-async function speakLines0(cur, lines, faces) {
+async function speakLines0(cur, lines, faces, vos) {
   const tok = cur.speakTok = (cur.speakTok || 0) + 1; cur.heardN = 0; // heardN（第128版）：言い始めた言葉の数
-  const voice = (charById(cur.charId) || {}).voice;
-  const jobs = lines.map((t) => { const s = speakText(t); return s ? ttsBuf(voice, s).catch((e) => { logDiag('電話の声: ' + e.message); return null; }) : Promise.resolve(null); });
+  const ch = charById(cur.charId) || {};
+  const jobs = lines.map((t, i) => { const s = speakText(t); return s ? ttsBuf(vOf(ch, vos && vos[i]), s).catch((e) => { logDiag('電話の声: ' + e.message); return null; }) : Promise.resolve(null); });
   for (let i = 0; i < lines.length; i++) {
     if (!CALL.cur || CALL.cur.speakTok !== tok) return;
     if (faces && faces[i]) vFace(cur.charId, faces[i]);
@@ -4490,7 +4513,7 @@ async function startOutgoing(c, test, opt) { // test：必ず出るテスト発�
     const d = await api('POST', '/call/connect', { id: r.call.id });
     stopTones();
     if (!d.answered) { setStat('応答がありません'); if (d.message) { addMsg(d.message); renderAll(true); } await sleep(2200); closeCallScreen(); return; }
-    beginActive(d.call, d.lines, d.hangup);
+    beginActive(d.call, d.lines, d.hangup, d.vos);
   } catch (e) { toast(e.message); closeCallScreen(); }
 }
 // --- かかってきた
@@ -4510,7 +4533,7 @@ function showIncoming(call) {
 async function answerCall() {
   const cur = CALL.cur; if (!cur) return;
   ac(); stopTones(); clearTimeout(CALL.ringTo); setStat('接続中…');
-  try { const d = await api('POST', '/call/answer', { id: cur.id, dev: devId() }); beginActive(d.call, d.lines, d.hangup); }
+  try { const d = await api('POST', '/call/answer', { id: cur.id, dev: devId() }); beginActive(d.call, d.lines, d.hangup, d.vos); }
   catch (e) { setStat(e.message.includes('切れ') ? '電話は切れました' : e.message); await sleep(1800); closeCallScreen(); sync(); }
 }
 async function declineCall() {
@@ -4519,7 +4542,7 @@ async function declineCall() {
   api('POST', '/call/decline', { id: cur.id }).then(() => setTimeout(sync, 4000)).catch((e) => toast(e.message));
 }
 // --- 通話中
-function beginActive(call, lines, hangup) {
+function beginActive(call, lines, hangup, vos) {
   if (!CALL.cur) return;
   Object.assign(CALL.cur, { id: call.id, answeredAt: Date.now() });
   const c = charById(CALL.cur.charId);
@@ -4530,7 +4553,7 @@ function beginActive(call, lines, hangup) {
   clearInterval(CALL.hb);
   CALL.hb = setInterval(() => { wakeTTS(); if (++n % 3 === 0 && CALL.cur) api('POST', '/call/ping', { id: CALL.cur.id }).catch(() => {}); }, 20000);
   sleepBegin(CALL.cur);
-  speakLines(lines || []).then(() => { if (hangup && !(CALL.cur && CALL.cur.sleep)) endCall('char'); });
+  speakLines(lines || [], null, vos).then(() => { if (hangup && !(CALL.cur && CALL.cur.sleep)) endCall('char'); });
 }
 async function sayInCall(text) {
   if (TS.on) return tsSay(text); // 第125版：時止め中は、誰も返事をしない（効果音だけ）
@@ -4554,7 +4577,7 @@ async function callAfterSay(cur, d) { // 話した・状況を書いたあとの
     if (d.rems) { d.rems.forEach((o) => remSeen.add(o.op === 'cancel' ? 'x' + o.id : o.op === 'change' ? o.id + o.at + o.what : o.id)); remToast(d.rems, CALL.cur && CALL.cur.charId); sync(); } // 予定のお知らせ（第72版）
     if (CALL.cur === cur) setStat('通話中');
     if (d.askPhoto) vAsk(); // 「見せて」（第83版）
-    await speakLines(d.lines || [], d.faces);
+    await speakLines(d.lines || [], d.faces, d.vos);
     if (d.hangup && CALL.cur === cur && !cur.sleep) endCall('char');
     hfSoon(500);
 }
@@ -5890,7 +5913,7 @@ async function sleepCheckRun(kind) { // 'ask'：まだ聞いてますか？／'b
       const len = (d.lines || []).reduce((a, x) => a + String(x.text || x || '').length, 0);
       cur.sleepHard = setTimeout(() => { if (CALL.cur === cur) endCall(how); }, Math.min(60000, 15000 + len * 400));
     }
-    if (cur.group) await gcPlay(d.lines || [], false); else await speakLines(d.lines || [], d.faces);
+    if (cur.group) await gcPlay(d.lines || [], false); else await speakLines(d.lines || [], d.faces, d.vos);
   } catch (e) { logDiag((cur.sleep ? '寝落ち通話' : '通話') + 'の確認: ' + e.message); if (kind === 'bye' && CALL.cur === cur) cur.sleepStage = 'final'; }
   if (CALL.cur !== cur) return;
   if (kind === 'ask') { if (cur.sleepStage !== 'ask') return; cur.sleepStage = 'asked'; cur.askedAt = Date.now(); hfSoon(300); return; }
@@ -6162,7 +6185,7 @@ async function gcPlay0(lines, wait) {
   if (rec) { cur.pending = { lines, wait }; return; } // 🎤で話している最中に届いた：話し終えるまで待つ
   const tok = cur.speakTok = (cur.speakTok || 0) + 1;
   cur.started = 0; cur.batchDone = false;
-  const jobs = lines.map((x) => { const c = charById(x.id), t = speakText(x.text); return c && c.voice && t ? ttsBuf(c.voice, t).catch((e) => { logDiag('グループ通話の声: ' + e.message); return null; }) : Promise.resolve(null); });
+  const jobs = lines.map((x) => { const c = charById(x.id), t = speakText(x.text), v = vOf(c, x.vo); return c && v && t ? ttsBuf(v, t).catch((e) => { logDiag('グループ通話の声: ' + e.message); return null; }) : Promise.resolve(null); });
   for (let i = 0; i < lines.length; i++) {
     if (!CALL.cur || CALL.cur.speakTok !== tok) return;
     const buf = await jobs[i];

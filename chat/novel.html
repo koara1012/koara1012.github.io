@@ -435,13 +435,18 @@ body.rotmode #rotwrap{transform:var(--RT)}
 <script>
 'use strict';
 /* ====== 版 ====== */
-const VERSION = { no: 41, at: '2026-12-29 02:30:00' };
+const VERSION = { no: 42, at: '2027-01-01 15:30:00' };
 const VERSION_TEXT = `${/\/lab\//.test(location.pathname) ? '試作・' : ''}統合 第${VERSION.no}回（${VERSION.at} 更新・akari.html 第6回がもと）`;
 
 /* ====== 改善ログ（他のAIへの引き継ぎ用）======
    改善のたびに「## 第〜回」を先頭側へ追記し、概要も最新に保つ */
 const DEV_LOG = `# 朱里ノベル 統合の試作（lab/novel.html） 改善ログ
 ※ 本番 akari.html 第6回をもとにした試作。保存先は本番と分けている（localStorage lab.settings / lab.logs、IndexedDB akariLab）。
+## 統合 第42回（2027-01-01 15:30:00・LINE風 第160版）
+- 🎙 声の使い分け（LINE風アプリのキャラの設定 voices：[{label, voice}]・5つまで）。AIが台詞の頭に《声：label》と書いた台詞だけ、その声で読む（迷ったら書かない＝いつもの声）。
+  ・裏の部屋（/reply）・会う場面（/meet/say）：サーバーが《声：…》を外して、台詞に vo（声の名前）を付けて返す → uraToHist / meetToHist が line.vo に。
+  ・ふつうの部屋（端末のAI）：systemPrompt に vRuleLocal（LINE.chars の voices）を足し、vTakeLine で《声：…》を外して line.vo に。
+  ・読む声：ttsVoiceFor は line.vo → 表情の声（f.voice）→ キャラの声 の順。
 ## 統合 第41回（2026-12-29 02:30:00・LINE風 第159版）
 - 🕒 タイムテーブルモード（ユーザーの依頼）。［🕒 タイムテーブル］→ 始める欄 →［はじめる］。その日の予定（時間割）を会話の流れで作り・足し・書きかえ、話に区切りがつくたびに時間割の演出とともに次の場面へ進む。
   ・はじめ：表（会う場面・ふつうの部屋）はそれまでの会話を参考に、裏はストーリー（GET /stories・グループ通話と同じ一覧。「なし」も可）から。時刻の手がかりがなければ 表＝今の時刻・裏＝7:00（係の時間割をそこへずらす）。Day 01（Day 1 の前は出さない）。Day の演出→時間割（4:00→最初の時刻）→キャラが場面の始まりから話す。
@@ -1099,6 +1104,7 @@ function ttsVoiceFor(line){
   if (!line) return '';
   if (line.who === '') return S.ttsNarrVoice || '';
   const c = charById(line.who); if (!c) return '';
+  if (line.vo && /^[\w.-]{1,40}$/.test(line.vo)) return line.vo;   // 第42回：🎙 声の使い分け（AIが選んだ声・LINE風アプリのキャラの設定）
   const f = faceObj(c, line.face);
   return (f && f.voice) || c.voice || '';
 }
@@ -1329,7 +1335,21 @@ function nowText(){
   return `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日(${w}) ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
 }
 const faceListText = c => usableFaces(c, roomKind(ROOM)).map(n => { const f = faceObj(c, n); return `  - ${n}${f && f.desc ? '：' + f.desc : ''}`; }).join('\n');
-function systemPrompt(ms){ return systemPrompt0(ms) + (TT_ON(ROOM) ? '\n\n' + ttNote(ROOM) : ''); }   // 第41回：🕒 タイムテーブル
+function systemPrompt(ms){ return systemPrompt0(ms) + (TT_ON(ROOM) ? '\n\n' + ttNote(ROOM) : '') + vRuleLocal(ms); }
+// 第42回：🎙 声の使い分け（ふつうの部屋＝端末のAI）。LINE風アプリのキャラの設定（voices）を使う
+const lineVoices = c => { const lc = c && c.lineId && (LINE.chars || []).find(x => x.id === c.lineId); return (lc && Array.isArray(lc.voices)) ? lc.voices : []; };
+function vRuleLocal(ms){
+  const xs = (ms || []).map(m => (typeof m === 'string' ? charById(m) : m)).filter(c => c && lineVoices(c).length);
+  if (!xs.length) return '';
+  return `\n\n# 🎙 声の使い分け（読み上げ）\n- 次のキャラクターは、気持ちや様子によって、声が別人のように変わる。その声で読まれるべき台詞だけ、台詞の頭に《声：名前》と書く（名前は下からそのまま）。書かない台詞は、ふだんの声で読まれる。\n${xs.map(c => `- ${c.name}：${lineVoices(c).map(v => `《声：${v.label}》`).join('・')}`).join('\n')}\n- 本当にその様子の台詞だけに書く。迷ったら書かない。1つの台詞に1つまで。《声：…》は読まれず、画面にも出ない。`;
+}
+function vTakeLine(l){
+  if (!l || !l.text) return l; let lb = '';
+  const text = String(l.text).replace(/《\s*声\s*[：:]\s*([^》\n]{1,20})》\s*/g, (_, x) => { if (!lb) lb = x.trim(); return ''; });
+  if (!lb) return l;
+  const vs = lineVoices(charById(l.who)), hit = vs.find(v => v.label === lb) || vs.find(v => lb.includes(v.label) || v.label.includes(lb));
+  return { ...l, text, ...(hit ? { vo:hit.voice } : {}) };
+}   // 第41回：🕒 タイムテーブル
 function systemPrompt0(ms){
   const tsx = tsSys(ms.length > 1);   // 第33回：⏸ 時止め
   const ex = ROOM && ROOM.kind === 'ref' && (ROOM.extra || '').trim();
@@ -1516,7 +1536,7 @@ async function send(text, opt = {}){
     CONT_EXTRA = opt.cont ? CONT_TEXT : '';   // ずっと話す：会話には残さず、AIにだけ「続けて」と伝える
     const c = await callAI().finally(() => { CONT_EXTRA = ''; });
     if (room !== ROOM) return;
-    const lines = parseReply(c);
+    const lines = parseReply(c).map(vTakeLine);   // 第42回：🎙 《声：…》を外して、その声で読む
     if (looksRefused(lines)) throw refusedErr();
     if (!lines.length) throw new Error('返事に台詞が入っていませんでした');
     HIST.push({ role:'chars', lines, t:Date.now() }); await saveHist(); ttAfterReply(room);   // 第41回：🕒
@@ -1569,7 +1589,8 @@ function uraToHist(msgs, room){   // サーバーのメッセージ → ノベ�
     const ch = who ? charById(who) : null;
     const ok = n => n && ch && resolveFace(ch, n, 'ura');
     const srvFace = ok(m.face);   // サーバーが返事と一緒に選んだ表情（第38版〜）
-    const line = { who, face: ch ? (srvFace || ok(uraFaceCache[m.id]) || defaultFace(ch)) : '', text, sid:m.id, ...(srvFace || m.face ? { srvFace:true } : {}) };
+    const vo = m.vo || (m.meta && m.meta.vo) || '';   // 第42回：🎙 声の使い分け
+    const line = { who, face: ch ? (srvFace || ok(uraFaceCache[m.id]) || defaultFace(ch)) : '', text, sid:m.id, ...(srvFace || m.face ? { srvFace:true } : {}), ...(vo ? { vo } : {}) };
     const last = out[out.length-1];
     if (last && last.role === 'chars') last.lines.push(line); else out.push({ role:'chars', lines:[line], t:m.at });
   }
@@ -1661,7 +1682,7 @@ function meetToHist(log, room){
   const out = []; const who0 = room.members[0]; const ch = charById(who0);
   for (const m of log){
     if (m.who === 'me'){ out.push({ role:'user', text:m.text, t:0 }); continue; }
-    const line = m.who === 'narr' ? { who:'', face:'', text:m.text } : { who:who0, face: ch ? (resolveFace(ch, m.face, 'omote') || defaultFace(ch)) : '', text:m.text };
+    const line = m.who === 'narr' ? { who:'', face:'', text:m.text } : { who:who0, face: ch ? (resolveFace(ch, m.face, 'omote') || defaultFace(ch)) : '', text:m.text, ...(m.vo ? { vo:m.vo } : {}) };   // vo：第42回
     const last = out[out.length-1];
     if (last && last.role === 'chars') last.lines.push(line); else out.push({ role:'chars', lines:[line], t:0 });
   }

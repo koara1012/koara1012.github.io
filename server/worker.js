@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第159版（2026-12-29 02:30:00 更新・🕒 タイムテーブルモード（立ち絵画面）：予定を会話で作りながら、区切りごとに時間割の演出で次の場面へ）';
+const VERSION = '第160版（2027-01-01 15:30:00 更新・🎙 声の使い分け：感情などで声が変わるキャラは、AIが選んだ台詞だけ別の声で読む）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -267,10 +267,46 @@ function normChar(c) {
     uraOnly: !!c.uraOnly, // 裏だけに登場する（表のトーク・表のTL・くらしには出てこない）
     uraUseOmoteMem: !!c.uraUseOmoteMem && !c.uraOnly, // 第92版：裏のトーク・通話で、表の記憶（予定・約束以外）と表のトークの最近のやり取りを使う（読むだけ。裏で話したことは表に入れない）
     voice: /^[\w.-]{1,40}$/.test(String(c.voice || '').trim()) ? String(c.voice).trim() : '', // 電話の声（Irodori-TTS の声の名前）。空なら電話を使わない
+    voices: normVoices(c.voices), // 第160版：🎙 声の使い分け（[{label, voice}] 5つまで。AIがセリフの頭に《声：label》と書いたら、その声で読む）
     callFreq: ['none', 'rare', 'normal', 'often'].includes(c.callFreq) ? c.callFreq : 'normal', // キャラからの着信の頻度
     vmsgFreq: ['none', 'rare', 'normal', 'often'].includes(c.vmsgFreq) ? c.vmsgFreq : 'rare', // キャラから気まぐれに送るボイスメッセージの頻度（第70版）
     uraCallFreq: ['none', 'rare', 'normal', 'often'].includes(c.uraCallFreq) ? c.uraCallFreq : 'rare', // 裏でのキャラからの着信の頻度（第70版）
   };
+}
+// 第160版：🎙 声の使い分け。返事を作るプロンプトの最後に《声：…》の決まりを足す（声の使い分けがあるキャラがいるときだけ）
+function buildSystem(c, ...a) { return buildSystem0(c, ...a) + voiceRule(c); }
+function buildUraSystem(c, ...a) { return buildUraSystem0(c, ...a) + voiceRule(c); }
+function buildGroupSystem(g, members, ...a) { return buildGroupSystem0(g, members, ...a) + voiceRule(members, (c) => (g.ura ? gcName(c, g) : c.name)); }
+function buildMeetSystem(c, ...a) { return buildMeetSystem0(c, ...a) + voiceRule(c); }
+function buildUraCallSystem(c, ...a) { return buildUraCallSystem0(c, ...a) + voiceRule(c); }
+function buildCallSystem(c, ...a) { return buildCallSystem0(c, ...a) + voiceRule(c); }
+function buildGroupCallSystem(g, ms, ...a) { return buildGroupCallSystem0(g, ms, ...a) + voiceRule(ms); }
+function buildUraGroupCallSystem(g, ms, ...a) { return buildUraGroupCallSystem0(g, ms, ...a) + voiceRule(ms, (c) => gcName(c, g)); }
+// 第160版：🎙 声の使い分け。感情などで声が別人のように変わるキャラ用。label＝AIに見せる名前（自由）、voice＝Irodori の声の名前
+function normVoices(v) {
+  const out = [];
+  for (const x of Array.isArray(v) ? v : []) {
+    const label = String((x && x.label) || '').replace(/[《》\s]+/g, ' ').trim().slice(0, 16), voice = String((x && x.voice) || '').trim();
+    if (label && /^[\w.-]{1,40}$/.test(voice) && !out.some((o) => o.label === label)) out.push({ label, voice });
+    if (out.length >= 5) break;
+  }
+  return out;
+}
+const VTAG_RE = /《\s*声\s*[：:]\s*([^》\n]{1,20})》/g;
+function splitVoice(text) { let vl = ''; const t = String(text == null ? '' : text).replace(VTAG_RE, (_, l) => { if (!vl) vl = l.trim(); return ''; }); return { text: vl ? t.replace(/^\s+/, '') : t, vl }; }
+function voiceOf(c, vl) { // 《声：label》の label → 声の名前（なければ ''＝ふつうの声）
+  const vs = (c && c.voices) || [], l = String(vl || '').trim(); if (!l || !vs.length) return '';
+  const hit = vs.find((x) => x.label === l) || vs.find((x) => l.includes(x.label) || x.label.includes(l));
+  return hit ? hit.voice : '';
+}
+function voiceRule(cs, nameOf = (c) => c.name) {
+  const xs = (Array.isArray(cs) ? cs : [cs]).filter((c) => c && c.voices && c.voices.length);
+  if (!xs.length) return '';
+  return `
+# 🎙 声の使い分け（読み上げ）
+- 次のキャラクターは、気持ちや様子によって、声が別人のように変わる。その声で読まれるべきセリフだけ、セリフの**頭**に《声：名前》と書く（名前は下からそのまま）。書かないセリフは、ふだんの声で読まれる。
+${xs.map((c) => `- ${nameOf(c)}：${c.voices.map((v) => `《声：${v.label}》`).join('・')}`).join('\n')}
+- 本当にその様子のセリフだけに書く（例：テンションが上がって一気にまくしたてる → 《声：ハイテンション》）。迷ったら書かない。1つのセリフに1つまで。《声：…》は読まれず、画面にも出ない（セリフの中身に「声」のことは書かない）。`;
 }
 function validMD(v) { const m = /^(\d{2})-(\d{2})$/.exec(String(v || '')); return !!m && +m[1] >= 1 && +m[1] <= 12 && +m[2] >= 1 && +m[2] <= [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][+m[1] - 1]; }
 const mdText = (md) => `${+md.slice(0, 2)}月${+md.slice(3)}日`;
@@ -592,7 +628,7 @@ async function route(key, url, body, env, ctx, req) {
       const r = await keep(ctx, callReply(env, cl, c));
       cl.transcript.push(...r.lines.map((t) => ({ who: 'char', text: t, at: Date.now() })));
       await putCall(env, cl);
-      return json({ answered: true, call: callPublic(cl), lines: r.lines, hangup: r.hangup });
+      return json({ answered: true, call: callPublic(cl), lines: r.lines, hangup: r.hangup, ...(r.vos ? { vos: r.vos } : {}) }); // vos：第160版 🎙
     }
     case 'POST /call/answer': { // キャラからの着信に出た
       const cl = await getCall(env, body.id);
@@ -607,7 +643,7 @@ async function route(key, url, body, env, ctx, req) {
       const r = await keep(ctx, callReply(env, cl, c));
       cl.transcript.push(...r.lines.map((t) => ({ who: 'char', text: t, at: Date.now() })));
       await putCall(env, cl);
-      return json({ call: callPublic(cl), lines: r.lines, hangup: r.hangup });
+      return json({ call: callPublic(cl), lines: r.lines, hangup: r.hangup, ...(r.vos ? { vos: r.vos } : {}) });
     }
     case 'POST /call/decline': { // 着信を拒否した：留守電を残すかはキャラしだい
       const cl = await getCall(env, body.id);
@@ -648,14 +684,14 @@ async function route(key, url, body, env, ctx, req) {
         if (ph) { photoDescIn(now2, r.photoDesc); if (!r.photoDesc) await log(env, `ビデオ通話の写真（${c.name}・${PHOTO_KB(ph)}KB）：AI が写真の中身を書きませんでした（暗い・ぼやけた写真かもしれません）`); }
         gameApply(now2, r.game); // 第99版：ゲームの答え・画面の情報
         now2.transcript.push(...r.lines.map((t) => ({ who: 'char', text: t, at: Date.now(), ...(ph && ph.illust ? { illust: true } : {}), ...(body.tsNote ? { tsr: 1 } : {}) }))); now2.lastN = r.lines.length; // lastN：最後の返事の言葉の数（第128版）・tsr：時止め中に用意した反応（作り直すときに消す・第128版）
-        if (ph && ph.pid) now2.photoAns = { pid: ph.pid, lines: r.lines, ...(r.faces ? { faces: r.faces } : {}), ...(r.askPhoto ? { askPhoto: true } : {}) };
+        if (ph && ph.pid) now2.photoAns = { pid: ph.pid, lines: r.lines, ...(r.vos ? { vos: r.vos } : {}), ...(r.faces ? { faces: r.faces } : {}), ...(r.askPhoto ? { askPhoto: true } : {}) };
         now2.lastAt = Date.now();
         await putCall(env, now2);
         return { r, now2 };
       })());
       if (out.ended) return json({ lines: [], ended: true });
       const { r, now2 } = out;
-      return json({ lines: r.lines, hangup: r.hangup, ...(r.faces ? { faces: r.faces } : {}), ...(r.askPhoto ? { askPhoto: true } : {}), ...(sc ? { scene: now2.scene || '' } : {}), ...(sc || now2.game ? { mode: gamePublic(now2) } : {}), ...(cl._tx ? { studyProg: studyPub(cl) } : {}), ...(r.promise ? { promise: r.promise } : {}), ...(r.rems ? { rems: r.rems } : {}) });
+      return json({ lines: r.lines, hangup: r.hangup, ...(r.vos ? { vos: r.vos } : {}), ...(r.faces ? { faces: r.faces } : {}), ...(r.askPhoto ? { askPhoto: true } : {}), ...(sc ? { scene: now2.scene || '' } : {}), ...(sc || now2.game ? { mode: gamePublic(now2) } : {}), ...(cl._tx ? { studyProg: studyPub(cl) } : {}), ...(r.promise ? { promise: r.promise } : {}), ...(r.rems ? { rems: r.rems } : {}) });
     }
     case 'GET /call/photo': { // 第85版：写真を見せたのに返事を受け取れなかった（通信が切れた）とき、アプリがあとで取りに来る。state：done（返事あり）・pending（作っている）・failed（届かなかった）
       const cl = await kvGet(env, 'call:' + String(url.searchParams.get('id') || ''), null), pid = String(url.searchParams.get('pid') || '');
@@ -2085,7 +2121,7 @@ function situation(d, hist, now) {
   }
 }
 
-function buildSystem(c, d, hist, now, tlInfo = '', lifeInfo = '') {
+function buildSystem0(c, d, hist, now, tlInfo = '', lifeInfo = '') {
   return `あなたは次のキャラクターになりきって、ユーザーとスマホのメッセージアプリ（LINEのようなチャット）でやり取りしています。
 
 # キャラクター: ${c.name}
@@ -2173,6 +2209,10 @@ function faceRuleSingle(faces) {
 const faceCore = (n) => String(n || '').trim().replace(/^[0-9０-９]+[\s._\-・:：、)）]*/, '').trim() || String(n || '').trim();
 // 先頭の《表情名》を外す。候補にある名前なら face として返す（番号の有無は気にしない）
 function takeFace(text, faces) {
+  const sv = splitVoice(text); text = sv.text; // 第160版：《声：…》は表情の印より先に外して、vl に残す
+  const r = takeFace0(text, faces); r.vl = sv.vl; return r;
+}
+function takeFace0(text, faces) {
   text = faces ? String(text).replace(/^(\s*「)\s*(《[^》\n]{1,20}》)/, '$2$1') : text; // 「《照れ》…」→《照れ》「…」
   const m = faces && String(text).match(/^\s*《([^》\n]{1,20})》\s*/);
   if (!m) return { text, face: null };
@@ -2180,7 +2220,7 @@ function takeFace(text, faces) {
   return { text: String(text).slice(m[0].length), face: hit ? hit.name : null };
 }
 
-function buildUraSystem(c, tlInfo = '', faceRule = '') {
+function buildUraSystem0(c, tlInfo = '', faceRule = '') {
   const own = c.uraCharPrompt && c.uraCharPrompt.trim();
   const alias = !own && c.uraName && c.uraName !== c.name ? `\n（キャラクター設定では「${c.name}」と書かれていますが、この場面では「${c.uraName}」として振る舞います）` : '';
   const len = c.uraLength || 'normal';
@@ -2653,7 +2693,7 @@ async function generateAndStore(env, c, d, hist, lastRead, world = 'omote') {
     const f = takeFace(t, uraFaces);
     const m2 = uraFaces && f.text.match(/^\s*[＊*]+\s*([\s\S]*)$/); // 《》のあとに＊が来たら、ナレーションとして扱う
     if (m2) return { sender: 'narr', text: m2[1].trim() };
-    return { sender: 'char', text: f.text.trim().replace(/^「([\s\S]*)」$/, '$1'), ...(f.face ? { face: f.face } : {}) };
+    return { sender: 'char', text: f.text.trim().replace(/^「([\s\S]*)」$/, '$1'), ...(f.face ? { face: f.face } : {}), ...(f.vl ? { vl: f.vl } : {}) };
   }).filter((x) => x.text);
   // スタンプ（表）：ユーザーの最後のメッセージに付ける
   if (rich && rich.stamp) {
@@ -2682,9 +2722,10 @@ async function generateAndStore(env, c, d, hist, lastRead, world = 'omote') {
   }
   const t0 = Date.now();
   for (const x of items) if (x.voice) { x.kind = 'voice'; x.meta = { est: vmsgEst(x.text) }; delete x.replyTo; }
+  for (const x of items) if (x.sender === 'char' && x.text) { const sv = splitVoice(x.text); x.text = sv.text; const vo = voiceOf(c, x.vl || sv.vl); if (vo) x.meta = { ...(x.meta || {}), vo }; } // 第160版：🎙 声の使い分け（meta.vo）
   const res = await env.DB.batch(items.map((x, i) =>
     env.DB.prepare('INSERT INTO messages (char_id,sender,text,at,image,alt,reply_to,face,kind,meta) VALUES (?,?,?,?,?,?,?,?,?,?)').bind(key, x.sender, x.text, t0 + i, x.image || null, x.alt || null, x.replyTo || null, x.face || null, x.kind || null, x.meta ? JSON.stringify(x.meta) : null)));
-  const out = items.map((x, i) => ({ id: res[i].meta.last_row_id, charId: key, sender: x.sender, text: x.text, at: t0 + i, ...(x.image ? { image: x.image, alt: x.alt } : {}), ...(x.replyTo ? { replyTo: x.replyTo } : {}), ...(x.face ? { face: x.face } : {}), ...(x.kind ? { kind: x.kind, meta: x.meta } : {}) }));
+  const out = items.map((x, i) => ({ id: res[i].meta.last_row_id, charId: key, sender: x.sender, text: x.text, at: t0 + i, ...(x.image ? { image: x.image, alt: x.alt } : {}), ...(x.replyTo ? { replyTo: x.replyTo } : {}), ...(x.face ? { face: x.face } : {}), ...(x.kind ? { kind: x.kind, meta: x.meta } : {}), ...(x.meta && x.meta.vo ? { vo: x.meta.vo } : {}) }));
   // モーニングコールの約束（第70版）：トークで頼まれて引き受けた
   if (rich && rich.wake) await mcFromAI(env, c, rich.wake, { keep: true, src: 'talk' }).catch((e) => log(env, 'モーニングコールの約束: ' + e.message));
   if (rich && rich.reminders && rich.reminders.length) await remFromAI(env, c, rich.reminders, { keep: true, src: 'talk' }).catch((e) => log(env, '予定のお知らせ: ' + e.message)); // 予定のお知らせ（第72版）
@@ -2707,7 +2748,7 @@ const GROUP_SCHEMA = {
   required: ['messages'], additionalProperties: false,
 };
 const NARR_WHO = ['ナレーション', 'narration', 'narr', '地の文', '＊', '*'];
-function buildGroupSystem(g, members, st, start, faces = {}) {
+function buildGroupSystem0(g, members, st, start, faces = {}) {
   const nm = (c) => c.uraName || c.name;
   const narr = g.narration
     ? { short: '- 情景・動作・表情の描写（ナレーション）は who を "ナレーション" にして、三人称・現在形で1〜3文。セリフは短めに。',
@@ -2785,14 +2826,15 @@ async function groupReply(env, g, hist, key) {
     const text = tf.text.trim().replace(/^「([\s\S]*)」$/, '$1');
     if (!text) continue;
     if (NARR_WHO.includes(who) || /^[＊*]/.test(text)) { items.push({ sender: 'narr', text: text.replace(/^[＊*]+\s*/, '') }); continue; }
-    items.push(c ? { sender: 'char', text, speaker: c.id, ...(tf.face && faces[c.id] ? { face: tf.face } : {}) } : { sender: 'narr', text: `${who}「${text}」` }); // 登場人物にいない名前は、地の文として残す
+    const vo = c ? voiceOf(c, tf.vl) : ''; // 第160版：🎙
+    items.push(c ? { sender: 'char', text, speaker: c.id, ...(tf.face && faces[c.id] ? { face: tf.face } : {}), ...(vo ? { vo } : {}) } : { sender: 'narr', text: `${who}「${text}」` }); // 登場人物にいない名前は、地の文として残す
   }
   const out = items.slice(0, Math.min(g.maxSplit, 12) + 2);
   if (!out.length) throw new Error('返答が空でした');
   if (looksRefused(out.map((x) => x.text))) throw new AiRefused(); // 断った（保存しない）
   const t0 = Date.now();
-  const res = await env.DB.batch(out.map((x, i) => env.DB.prepare('INSERT INTO messages (char_id,sender,text,at,speaker,face) VALUES (?,?,?,?,?,?)').bind(key, x.sender, x.text, t0 + i, x.speaker || null, x.face || null)));
-  return out.map((x, i) => ({ id: res[i].meta.last_row_id, charId: key, sender: x.sender, text: x.text, at: t0 + i, ...(x.speaker ? { speaker: x.speaker } : {}), ...(x.face ? { face: x.face } : {}) }));
+  const res = await env.DB.batch(out.map((x, i) => env.DB.prepare('INSERT INTO messages (char_id,sender,text,at,speaker,face,meta) VALUES (?,?,?,?,?,?,?)').bind(key, x.sender, x.text, t0 + i, x.speaker || null, x.face || null, x.vo ? JSON.stringify({ vo: x.vo }) : null)));
+  return out.map((x, i) => ({ id: res[i].meta.last_row_id, charId: key, sender: x.sender, text: x.text, at: t0 + i, ...(x.speaker ? { speaker: x.speaker } : {}), ...(x.face ? { face: x.face } : {}), ...(x.vo ? { vo: x.vo } : {}) }));
 }
 
 // ノベル画面のデータ（kv novel:data）。会話の行数で「急に減った」を見る
@@ -2895,7 +2937,7 @@ async function meetNotify(env, st, c, title, body) {
   if (st.notifyVia !== 'web') await sendBark(env, st, { title, body, cid: c.id, group: c.name, url }).catch((e) => log(env, '会う約束の通知（Bark）: ' + e.message));
 }
 // 会っている場面（ノベル画面の表トーク）の返事。AIは表と同じ。トークの記憶・くらしを知っている
-function buildMeetSystem(c, a, lifeInfo, talk, faces, start) {
+function buildMeetSystem0(c, a, lifeInfo, talk, faces, start) {
   return `あなたは次のキャラクターになりきって、ユーザーと「実際に会っている場面」のロールプレイをしています。
 相手は、ふだんスマホのメッセージアプリ（トーク）でやり取りしている人です。約束をして、いま実際に会っています。トークでのやり取りや、これまでの記憶はそのまま覚えています。
 
@@ -2945,7 +2987,8 @@ async function meetReply(env, c, start, cont = false, study = null, tt = '') {
     const n = body.match(/^[＊*]+\s*([\s\S]*)$/);
     if (n) { if (n[1].trim()) out.push({ who: 'narr', text: n[1].trim() }); continue; }
     const text = body.replace(/^「([\s\S]*)」$/, '$1');
-    if (text) out.push({ who: 'char', text, ...(f.face ? { face: f.face } : {}) });
+    const vo = voiceOf(c, f.vl); // 第160版：🎙
+    if (text) out.push({ who: 'char', text, ...(f.face ? { face: f.face } : {}), ...(vo ? { vo } : {}) });
   }
   if (!out.length) throw new Error('返答が空でした');
   if (looksRefused(out.map((x) => x.text))) throw new AiRefused(); // 断った（保存しない）
@@ -3296,7 +3339,7 @@ ${await callTalk(env, c, 14, true) || '（なし）'}
   try { const r = await aiJson(env, 'ura', sys, '（いま着信が鳴っている）', ANSWER_SCHEMA, 'answer_call'); return { ...r, after: r && r.after === 'line' ? 'none' : (r && r.after) || 'none' }; }
   catch (e) { await log(env, `裏の電話に出るか（${c.name}）: ${e.message}`); return { answer: true, after: 'none', line: '' }; }
 }
-function buildUraCallSystem(c, cl, talk, now, check = '') {
+function buildUraCallSystem0(c, cl, talk, now, check = '') {
   const nm = c.uraName || c.name;
   return `あなたは次のキャラクターになりきって、ユーザーと「電話で」話しています。声だけのやり取りです。ユーザーとは、下の「これまでの物語」の関係で、これまでのことはそのまま覚えています。
 
@@ -3805,7 +3848,7 @@ function videoSchema(base, photo) { // 表の通話：ask_photo（いつも）�
 }
 // --- 通話中の返事
 const CALL_SCHEMA = { type: 'object', properties: { messages: { type: 'array', items: { type: 'string' } }, hangup: { type: 'boolean' } }, required: ['messages', 'hangup'], additionalProperties: false };
-function buildCallSystem(c, cl, lifeInfo, talk, state, now, check = '', wake = false) {
+function buildCallSystem0(c, cl, lifeInfo, talk, state, now, check = '', wake = false) {
   const el = cl.answeredAt ? now - cl.answeredAt : 0;
   return `あなたは次のキャラクターになりきって、ユーザーと「電話で」話しています。声だけのやり取りです。ふだんスマホのメッセージアプリ（トーク）でやり取りしている相手で、これまでの記憶はそのまま覚えています。
 
@@ -3854,7 +3897,7 @@ async function callReply(env, cl, c, check = '', photo = null) {
   const faces = cl.video ? await facesOf(env, c.id, 'omote') : null; // カメラがオン：立ち絵の表情を選ぶ
   const wb = await worldBlock(env, c.prompt + '\n' + cl.transcript.slice(-20).map((m) => m.text).join('\n'));
   const r = await callAIObj(env, 'omote', wb + buildCallSystem(c, cl, lifeInfo, talk, state, now, check, wake) + videoRule(cl, photo, faces ? callFaceRule(faces) : '') + (rem ? remRule(rem, now) : ''), turns, studySchema(gameSchema(videoSchema(callSchema(wake, !!rem), !!photo), cl), cl, check), 'call_reply');
-  const fl = (Array.isArray(r && r.messages) ? r.messages : []).map((t) => takeFace(String(t || '').replace(/^「([\s\S]*)」$/, '$1').trim(), faces)).map((x) => ({ text: String(x.text).replace(/^「([\s\S]*)」$/, '$1').trim(), face: x.face })).filter((x) => x.text).slice(0, gameOf(cl) && gameOf(cl).long ? GAME_MAX_LINES : 3);
+  const fl = (Array.isArray(r && r.messages) ? r.messages : []).map((t) => takeFace(String(t || '').replace(/^「([\s\S]*)」$/, '$1').trim(), faces)).map((x) => ({ text: String(x.text).replace(/^「([\s\S]*)」$/, '$1').trim(), face: x.face, vo: voiceOf(c, x.vl) })).filter((x) => x.text).slice(0, gameOf(cl) && gameOf(cl).long ? GAME_MAX_LINES : 3);
   const lines = fl.map((x) => x.text);
   if (!lines.length) throw new Error('返答が空でした');
   if (looksRefused(lines)) throw new AiRefused();
@@ -3863,7 +3906,7 @@ async function callReply(env, cl, c, check = '', photo = null) {
   if (wake) promise = await mcFromAI(env, c, r && r.wake, { keep: !cl.nokeep, src: cl.sleep ? 'sleep' : 'call' }).catch((e) => { log(env, 'モーニングコールの約束: ' + e.message); return null; });
   let rems = null;
   if (rem) rems = await remFromAI(env, c, r && r.reminders, { keep: !cl.nokeep, src: cl.sleep ? 'sleep' : cl.morning ? 'morning' : cl.remind ? 'remind' : 'call' }).catch((e) => { log(env, '予定のお知らせ: ' + e.message); return null; });
-  const vid = { ...(faces ? { faces: fl.map((x) => x.face || '').slice(0, check === 'ask' ? 1 : GAME_MAX_LINES) } : {}), ...(r && r.ask_photo ? { askPhoto: true } : {}), ...(photo ? { photoDesc: String((r && r.photo_desc) || '') } : {}) };
+  const vid = { ...(fl.some((x) => x.vo) ? { vos: fl.map((x) => x.vo || '').slice(0, check === 'ask' ? 1 : GAME_MAX_LINES) } : {}), ...(faces ? { faces: fl.map((x) => x.face || '').slice(0, check === 'ask' ? 1 : GAME_MAX_LINES) } : {}), ...(r && r.ask_photo ? { askPhoto: true } : {}), ...(photo ? { photoDesc: String((r && r.photo_desc) || '') } : {}) };
   const game = gameOut(r);
   await studyAfter(env, cl, r, check); // 第103版：章が終わったら進める
   return { lines: check === 'ask' ? lines.slice(0, 1) : lines, hangup, ...vid, ...(promise ? { promise } : {}), ...(rems && rems.length ? { rems } : {}), ...(game ? { game } : {}) };
@@ -4365,7 +4408,7 @@ function gcallCut(cl, heard, ts) { // ts（第128版）：時止めでぶつ切�
   if (last && last.who !== 'me') last.cut = ts ? 'ts' : true;
   cl.batch = b + 0.5; // 同じ返事を二度切らない
 }
-function buildGroupCallSystem(g, ms, info, gmem, cl, now, cont) {
+function buildGroupCallSystem0(g, ms, info, gmem, cl, now, cont) {
   const el = cl.answeredAt ? now - cl.answeredAt : 0;
   return `あなたは、グループ「${g.name}」のメンバーを演じ分けて、ユーザーとの「グループ通話」（声だけ）の会話を書きます。メンバーは、ふだんユーザーとスマホのメッセージアプリ（トーク）で1対1でやり取りしている子たちで、これまでの記憶はそのまま覚えています。
 
@@ -4405,7 +4448,7 @@ async function uraGroupTalk(env, g, chars) {
       : m.sender === 'me' ? 'ユーザー: ' + trunc(m.text || (m.image ? '（写真）' : ''), 200)
         : m.sender === 'narr' ? '（' + trunc(m.text, 200) + '）' : nameOf(m.speaker) + ': ' + trunc(m.text, 200)).join('\n');
 }
-function buildUraGroupCallSystem(g, ms, info, gmem, cl, now, cont, st, talk) {
+function buildUraGroupCallSystem0(g, ms, info, gmem, cl, now, cont, st, talk) {
   const el = cl.answeredAt ? now - cl.answeredAt : 0;
   const me = st.meNameUra || st.meName || '';
   const fresh = cl.transcript.some((m) => !m.old);
@@ -4491,7 +4534,8 @@ ${activityText(state, now, c.id)}${mem ? `\n### ${c.name}が覚えているユ�
     const c = findSpeaker(ms, x && x.speaker);
     const tf = takeFace(String((x && x.text) || '').replace(/^「([\s\S]*)」$/, '$1').trim(), c ? faces[c.id] || null : null);
     const text = String(tf.text).replace(/^「([\s\S]*)」$/, '$1').trim();
-    if (c && text) lines.push({ id: c.id, text: text.slice(0, 600), ...(tf.face ? { face: tf.face } : {}) });
+    const vo = c ? voiceOf(c, tf.vl) : ''; // 第160版：🎙
+    if (c && text) lines.push({ id: c.id, text: text.slice(0, 600), ...(tf.face ? { face: tf.face } : {}), ...(vo ? { vo } : {}) });
   }
   const game = gameOut(r);
   await studyAfter(env, cl, r, check); // 第103版：章が終わったら進める

@@ -14,7 +14,7 @@ const files = { 'kichi/MainStreet.glb':'field_w.glb', 'kichi/route_MainStreet.js
 const byH = {}, idx = {};
 for (const [id, f] of Object.entries(files)) { const b = readFileSync(path.join(KD, f)); const h = createHash('sha256').update(b).digest('hex'); byH[h] = b; idx[id] = { h, name:f, size:b.length }; }
 const PREPQ = [], TALKQ = [], TTSQ = [];
-const WAV = (() => { const n = 2205, b = Buffer.alloc(44 + n * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVE', 8); b.write('fmt ', 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(22050, 24); b.writeUInt32LE(44100, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40); return b; })();
+const WAV = (() => { const n = 22050, b = Buffer.alloc(44 + n * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVE', 8); b.write('fmt ', 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(22050, 24); b.writeUInt32LE(44100, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40); return b; })();
 let ok = 0, ng = 0; const check = (c, m) => { if (c) { ok++; console.log('OK', m); } else { ng++; console.log('NG', m); } };
 
 const browser = await chromium.launch({ args:['--use-gl=swiftshader','--enable-unsafe-swiftshader'] });
@@ -42,7 +42,7 @@ await page.evaluate(async () => {
   localStorage.setItem('novel.settings', JSON.stringify({ ttsUrl:'https://tts.test', ttsKey:'k' }));
   const png = await (await fetch('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==')).arrayBuffer();
   await new Promise((res) => { const r = indexedDB.open('charaNovel', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => { const tx = r.result.transaction('kv', 'readwrite'); const st = tx.objectStore('kv');
-    st.put([{ id:'n1', name:'伊達朱里', base:'b1', lineId:'a1', faces:[] }], 'chars'); st.put({ name:'b.png', type:'image/png', buf:png }, 'img:b1'); tx.oncomplete = () => res(); }; });
+    st.put([{ id:'n1', name:'伊達朱里', base:'b1', lineId:'a1', scale:100, faces:[{ name:'通常', eye:{ open:'b1', close:'b1' }, mouth:{ open:'b1', close:'b1' } }] }], 'chars'); st.put({ name:'b.png', type:'image/png', buf:png }, 'img:b1'); tx.oncomplete = () => res(); }; });
 });
 await page.goto('https://site.test/chat/kichi.html?' + (t ? 't=' + t + '&' : '') + (INTRO ? '' : 'nointro=1'));
 await page.waitForFunction(() => document.querySelector('#stOk') || document.querySelector('#err').style.display === 'block', null, { timeout: 180000 });
@@ -75,6 +75,8 @@ await shot('k_npc');
 const tp = page.evaluate(() => __kichi.openTalk(0));
 await page.waitForSelector('#talk.on');
 check(/少し、お話しませんか/.test(await page.textContent('#ttext')), '話しかけると軽い会話');
+{ const st = await page.evaluate(() => __kichi.stand()); check(st && Math.abs(st.w - st.h) <= 1 && st.h > 300, '立ち絵は画像の縦横の比のまま・キャラの大きさの設定どおり ' + JSON.stringify(st)); }
+{ let opened = false; for (let i = 0; i < 20 && !opened; i++){ opened = (await page.evaluate(() => __kichi.stand() && __kichi.stand().ms)) !== 'close'; await page.waitForTimeout(50); } check(opened, '声のあいだ口が動く'); }
 await shot('k_talk');
 await page.waitForFunction(() => window.__wt >= 1); await page.waitForTimeout(250); await page.mouse.click(300, 300); await page.waitForSelector('#ask.on');
 check(/交流しますか/.test(await page.textContent('#askQ')) && /朝の散歩/.test(await page.textContent('#askT')), '「交流しますか？」と題');

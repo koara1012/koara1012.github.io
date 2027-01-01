@@ -93,8 +93,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#1c1830;color:#fff;fon
 .bub.dots{font-weight:700;letter-spacing:.1em}
 #talk{position:fixed;inset:0;z-index:12;display:none;--S:1px;--sx:0px;--sy:0px;--win:rgba(0,0,0,.69);--ring:#cdb6d2;--ff:'AkariFont','Hiragino Sans','Hiragino Kaku Gothic ProN',sans-serif;font-family:var(--ff)}
 #talk.on{display:block}
-#stand{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--sy) + var(--S)*20);height:calc(var(--S)*1500);aspect-ratio:923/2104;pointer-events:none}
-#stand div{position:absolute;inset:0;background-size:100% 100%;background-repeat:no-repeat}
+#stand{position:absolute;pointer-events:none}
+#stand img{position:absolute;left:0;top:0;width:100%;height:100%;display:none}
 #kwin{position:absolute;z-index:2;left:0;right:0;top:calc(var(--sy) + var(--S)*520);bottom:0;background:var(--win)}
 #knp{position:absolute;bottom:100%;margin-bottom:calc(var(--S)*8);left:max(calc(env(safe-area-inset-left) + 14px), calc(var(--sx) + var(--S)*80));height:calc(var(--S)*46);padding:0 calc(var(--S)*16);display:flex;align-items:center;background:var(--win);font-size:calc(var(--S)*23);letter-spacing:.06em;white-space:nowrap}
 #knp::before{content:"";position:absolute;left:calc(var(--S)*-9);top:0;bottom:0;width:calc(var(--S)*2);background:rgba(0,0,0,.85)}
@@ -188,8 +188,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 /* ===== 版と変えたこと（画面の一番上に出す） ===== */
-const VERSION = '第8版（2027-01-02 03:00:00 更新）';
+const VERSION = '第9版（2027-01-02 03:20:00 更新）';
 const VER_LOG = [
+  '第9版：話しかけたときの立ち絵を、立ち絵画面と同じ大きさ・位置にした（画像の縦横の比をそのまま使い、キャラの設定の大きさ・上下・左右も使う）。まばたき（立ち絵画面の設定どおり）と、声に合わせた口パクをするようにした。',
   '第8版：時間帯ごとの本物の空（昼・夕方・夜）と、その時間帯だけの建物（夜に窓が光る建物・夕方のアリーナなど）を足した。窓・街灯などは、ゲームの材質のデータどおりの色で光る（夜は強く、夕方は少し、昼はほんのり）。素材 extra_noon / extra_evening / extra_night.glb をパソコンの［素材を入れる］から入れる（今の時間帯の分だけ受け取る）。',
   '第7版：キャラ全員（64人）の基地用の形が使えるようになった。トークのキャラ（声あり）と、立ち絵画面のキャラ（立ち絵あり）と、3Dの形の3つがそろった人が、すれ違う人として出る（名前から自動で結びつける。違うときは始まりの画面の［🧩 形の結びつけ］で選ぶ・出さないこともできる）。形は、その時間帯に会う人の分だけ受け取る。パソコンの［素材を入れる］で char_〜.glb をまとめて選べる。',
   '第6版：話しかけ・交流の画面を、立ち絵画面と同じ見た目にした（名前の札・文字の枠・右上に［選択肢］［次へ］［終わる］・タップで入力）。［選択肢］を押すと毎回選択肢が出る。［次へ］は何も言わずにキャラに続けてもらう。始まりの画面で AI（Gemini／Grok）を選べる（次から前に選んだほう）。シナリオ：題・出る人・流れを書いておくと、出る人はその人たちだけになり、すれ違いのひとこと・話しかけ・交流がその流れに沿って進む（済んだ交流も次に伝える）。夜を少し明るくした。セリフと声は［OK］のあとに作る。',
@@ -519,7 +520,7 @@ function setupInput(){
   addEventListener('keydown', (e) => { keys[e.key] = true; });
   addEventListener('keyup', (e) => { keys[e.key] = false; });
   // 試し用（テストから）
-  window.__kichi = { npcs:() => NPCS, talking:() => TALKING, openTalk:(i) => openTalk(NPCS[i]), get S(){ return S; }, set S(v){ S = v; }, len:() => curveLen, stick, keys, player:() => player, anim:() => curAct && curAct.getClip().name };
+  window.__kichi = { stand:() => ST && { ms:ST.ms, es:ST.es, w:$('#stand').offsetWidth, h:$('#stand').offsetHeight }, npcs:() => NPCS, talking:() => TALKING, openTalk:(i) => openTalk(NPCS[i]), get S(){ return S; }, set S(v){ S = v; }, len:() => curveLen, stick, keys, player:() => player, anim:() => curAct && curAct.getClip().name };
 }
 
 /* ===== 水（海と、噴水の前の池）。ゲームでは別の部品なので、ここで足す ===== */
@@ -885,14 +886,50 @@ function npcAt(x, y){
   return best;
 }
 /* 立ち絵（立ち絵画面の素材：体＋ふだんの顔） */
+/* 立ち絵（立ち絵画面と同じ：体＋表情の目と口。大きさ・位置はキャラの設定 scale・top・xoff。まばたきと、声に合わせた口パク） */
+const NS = (() => { try{ return JSON.parse(localStorage.getItem(IS_LAB ? 'lab.settings' : 'novel.settings') || '{}') || {}; }catch(e){ return {}; } })();
+let ST = null, MOUTH_UNTIL = 0;
+const imgDims = (id) => new Promise((res) => { const i = new Image(); i.onload = () => res([i.naturalWidth, i.naturalHeight]); i.onerror = () => res(null); i.src = urlOf(id); });
 async function showStand(nc){
-  const el = $('#stand'); el.innerHTML = '';
+  const el = $('#stand'); el.innerHTML = ''; if (ST) ST.dead = true; ST = null;
   if (!nc || !nc.base) return;
-  await loadRec(nc.base); const f = (nc.faces || []).find((x) => x.name === '通常') || (nc.faces || [])[0];
-  const ids = [nc.base, f && f.eye && (f.eye.open || Object.values(f.eye)[0]), f && f.mouth && (f.mouth.close || Object.values(f.mouth)[0])].filter(Boolean);
+  const f = (nc.faces || []).find((x) => x.name === '通常') || (nc.faces || [])[0] || null;
+  const ids = [nc.base]; if (f){ for (const k of ['eye', 'mouth']) for (const v of Object.values(f[k] || {})) if (v) ids.push(v); }
   for (const id of ids) await loadRec(id);
-  el.innerHTML = ids.filter((id) => REC.get(id)).map((id) => `<div style="background-image:url('${urlOf(id)}')"></div>`).join('');
+  const d = await imgDims(nc.base);
+  const mk = () => { const i = document.createElement('img'); i.alt = ''; el.appendChild(i); return i; };
+  ST = { c:nc, f, base:mk(), eye:mk(), eye2:mk(), mouth:mk(), es:'open', ms:'close', ratio: d ? d[0] / d[1] : 923 / 2104, dead:false };
+  standLayout(); standRender(); blinkLoopK(ST);
 }
+function standLayout(){
+  if (!ST) return; const vw = innerWidth, vh = innerHeight, sh = Math.min(vh, vw * 9 / 16), sw = sh * 16 / 9, sx = (vw - sw) / 2, sy = (vh - sh) / 2, c = ST.c;
+  const h = sh * (+c.scale || 146.5) / 100, w = h * ST.ratio, cx = sx + sw * (50 + (+c.xoff || 0)) / 100, top = sy + sh * (+c.top || 0) / 100;
+  Object.assign($('#stand').style, { height:h + 'px', width:w + 'px', left:(cx - w / 2) + 'px', top:top + 'px' });
+}
+addEventListener('resize', standLayout);
+function setImgK(el, id){ const u = id && REC.get(id) ? urlOf(id) : ''; if (el.dataset.u !== u){ el.dataset.u = u; if (u) el.src = u; } el.style.display = u ? 'block' : 'none'; }
+function standRender(){
+  if (!ST || ST.dead) return; const f = ST.f;
+  setImgK(ST.base, ST.c.base);
+  const fade = ST.es === 'fade' && f && f.eye && f.eye.close;
+  setImgK(ST.eye, f && f.eye ? (f.eye[fade ? 'open' : ST.es] || null) : null);
+  setImgK(ST.eye2, fade ? f.eye.close : null); ST.eye2.style.opacity = fade ? Math.min(.95, Math.max(.05, (NS.blinkAlpha == null ? 50 : +NS.blinkAlpha) / 100)) : '';
+  setImgK(ST.mouth, f && f.mouth ? (f.mouth[ST.ms] || null) : null);
+}
+const sleepK = (ms) => new Promise((r) => setTimeout(r, ms));
+async function blinkOnceK(st){
+  const f = st.f; if (!f || !f.eye || !f.eye.close || st.es !== 'open' || st.dead) return;
+  const h = +NS.blinkHalfMs || 45, c = +NS.blinkCloseMs || 90;
+  const seq = f.eye.half ? [['half', h], ['close', c], ['half', h]] : NS.blinkFade !== false ? [['fade', h], ['close', c], ['fade', h]] : [['close', c]];
+  for (const [x, d] of seq){ st.es = x; standRender(); await sleepK(d); }
+  st.es = 'open'; standRender();
+}
+function blinkLoopK(st){ setTimeout(async () => { if (st.dead) return; await blinkOnceK(st); if (Math.random() < .15){ await sleepK(160); await blinkOnceK(st); } blinkLoopK(st); }, 2000 + Math.random() * 4000); }
+setInterval(() => {   // 口パク：声が鳴っているあいだだけ
+  if (!ST || ST.dead) return; const m = (ST.f && ST.f.mouth) || {}; let next = 'close';
+  if (performance.now() < MOUTH_UNTIL && (m.open || m.half)) next = ST.ms === 'close' ? ((m.half && (!m.open || Math.random() < .4)) ? 'half' : 'open') : 'close';
+  if (next !== ST.ms){ ST.ms = next; standRender(); }
+}, 100);
 // 立ち絵画面と同じ大きさの決まり（1334×750 を基準に、画面に合わせて縮める）
 function talkScale(){ const W = innerWidth, H = innerHeight, S = Math.min(W / 1334, H / 750), t = $('#talk').style; t.setProperty('--S', S + 'px'); t.setProperty('--sx', ((W - 1334 * S) / 2) + 'px'); t.setProperty('--sy', ((H - 750 * S) / 2) + 'px'); }
 addEventListener('resize', talkScale);
@@ -902,7 +939,7 @@ async function sayLines(n, lines, live){
   for (const t of lines){
     let buf = vo(n, t); if (!buf && live){ $('#tnext').style.display = 'none'; try{ buf = await ttsBuf(n.c.lc.voice, t); }catch(e){} }
     $('#ttext').textContent = t; $('#tnext').style.display = 'block';
-    playVoice(buf, null); await waitTap();
+    const dur = playVoice(buf, null); MOUTH_UNTIL = performance.now() + (dur ? dur * 1000 : Math.min(4000, 600 + t.length * 90)); await waitTap(); MOUTH_UNTIL = 0;
   }
   $('#tnext').style.display = 'none';
 }
@@ -917,7 +954,7 @@ async function openTalk(n){
       if (await ask(n.x.title, '交流しますか？', 'キャンセル', 'はじめる')) await kouryu(n);
     } else await sayLines(n, n.x.talk1);
   }catch(e){ toast('うまく話せませんでした：' + e.message); }
-  $('#talk').classList.remove('on'); $('#kmodes').classList.remove('on'); $('#kin').classList.remove('on'); TALKING = false;
+  $('#talk').classList.remove('on'); $('#kmodes').classList.remove('on'); $('#kin').classList.remove('on'); if (ST) ST.dead = true; ST = null; TALKING = false;
 }
 function ask(title, q, no, yes){
   $('#askT').textContent = title || ''; $('#askQ').textContent = q; $('#askB').innerHTML = `<button class="sub" id="askNo">${esc(no)}</button><button id="askYes">${esc(yes)}</button>`;

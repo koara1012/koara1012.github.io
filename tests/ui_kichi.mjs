@@ -13,6 +13,8 @@ if (!KD || !TD || !existsSync(KD) || !existsSync(TD)) { console.log('SKIP（KICH
 const files = { 'kichi/MainStreet.glb':'field_w.glb', 'kichi/route_MainStreet.json':'route.json', 'kichi/char_RKayamori.glb':'kayamori_w.glb', 'kichi/char_ADate.glb':'date_w.glb' };
 const byH = {}, idx = {};
 for (const [id, f] of Object.entries(files)) { const b = readFileSync(path.join(KD, f)); const h = createHash('sha256').update(b).digest('hex'); byH[h] = b; idx[id] = { h, name:f, size:b.length }; }
+const PREPQ = [], TALKQ = [], TTSQ = [];
+const WAV = (() => { const n = 2205, b = Buffer.alloc(44 + n * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVE', 8); b.write('fmt ', 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(22050, 24); b.writeUInt32LE(44100, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40); return b; })();
 let ok = 0, ng = 0; const check = (c, m) => { if (c) { ok++; console.log('OK', m); } else { ng++; console.log('NG', m); } };
 
 const browser = await chromium.launch({ args:['--use-gl=swiftshader','--enable-unsafe-swiftshader'] });
@@ -24,12 +26,24 @@ await page.route('https://srv.test/**', (r) => {
   const u = new URL(r.request().url());
   if (u.pathname === '/assets/index') return r.fulfill({ json:{ items: idx, files: 4, bytes: 1 } });
   if (u.pathname === '/assets/get') return r.fulfill({ body: byH[u.searchParams.get('h')], contentType:'application/octet-stream' });
+  if (u.pathname === '/sync') return r.fulfill({ json:{ chars:[{ id:'a1', name:'伊達朱里', voice:'akari' }, { id:'k1', name:'茅森月歌', voice:'ruka' }] } });
+  if (u.pathname === '/kichi/prep'){ const b = JSON.parse(r.request().postData()); PREPQ.push(b); return r.fulfill({ json:{ npcs:{ a1:{ pass:['……おはようございます','いい天気ですね','あ、どうも'], greet:'……あ', talk1:['今日も、がんばりましょう……'], title:'朝の散歩', light:['少し、お話しませんか？'] } } } }); }
+  if (u.pathname === '/kichi/talk'){ TALKQ.push(JSON.parse(r.request().postData())); return r.fulfill({ json:{ lines:['……そう、なんですね'], choices: TALKQ.length === 1 ? ['うん','どうして？'] : [], end: TALKQ.length >= 2 } }); }
   r.fulfill({ status:404, json:{ error:'no' } });
 });
+await page.route('https://tts.test/**', (r) => { TTSQ.push(1); r.fulfill({ body: WAV, contentType:'audio/wav' }); });
 await page.route('https://site.test/**', (r) => { const p = path.join(REPO, new URL(r.request().url()).pathname); r.fulfill({ body: readFileSync(p), contentType: p.endsWith('.html') ? 'text/html' : 'application/octet-stream' }); });
 await page.addInitScript(() => localStorage.setItem('chat.cfg', JSON.stringify({ url:'https://srv.test', token:'x' })));
 const t = process.env.KT || '';
+const shot = async (n) => { if (OUT) writeFileSync(path.join(OUT, n + '.png'), await page.screenshot()); };
 const INTRO = !!process.env.KINTRO;
+await page.goto('https://site.test/chat/kichi.html?cfg=1');
+await page.evaluate(async () => {
+  localStorage.setItem('novel.settings', JSON.stringify({ ttsUrl:'https://tts.test', ttsKey:'k' }));
+  const png = await (await fetch('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==')).arrayBuffer();
+  await new Promise((res) => { const r = indexedDB.open('charaNovel', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => { const tx = r.result.transaction('kv', 'readwrite'); const st = tx.objectStore('kv');
+    st.put([{ id:'n1', name:'伊達朱里', base:'b1', lineId:'a1', faces:[] }], 'chars'); st.put({ name:'b.png', type:'image/png', buf:png }, 'img:b1'); tx.oncomplete = () => res(); }; });
+});
 await page.goto('https://site.test/chat/kichi.html?' + (t ? 't=' + t + '&' : '') + (INTRO ? '' : 'nointro=1'));
 await page.waitForFunction(() => document.querySelector('#stOk') || document.querySelector('#err').style.display === 'block', null, { timeout: 180000 });
 check(/この日を【.+】からプレイしますか/.test(await page.textContent('#msg')), '始まりに「この日を〜からプレイしますか？」');
@@ -45,9 +59,40 @@ check(await page.waitForFunction(() => document.querySelector('#freeT').classLis
 const err = await page.$eval('#err', (e) => e.style.display === 'block' ? e.textContent : '');
 check(!err, '読み込みでエラーが出ない ' + err.slice(0, 300));
 check(/第[0-9]+版/.test(await page.textContent('#ver')), '一番上に第〜版が出る');
+check(PREPQ.length === 1 && PREPQ[0].chars.join() === 'a1' && PREPQ[0].kouryu.join() === 'a1' && PREPQ[0].slot, '準備：3点そろった人だけ（茅森さんは形が自分なので出ない）・交流は1人 ' + JSON.stringify(PREPQ[0] || {}));
+check(TTSQ.length === 6, '声をまとめて先に作る（すれ違い3・あいさつ1・話しかけ1・交流1）' + TTSQ.length);
+check(await page.evaluate(() => __kichi.npcs().length) === 1, 'すれ違う人が置かれる');
+// すれ違い：近くへ行くとひとこと
+await page.evaluate(() => { const n = __kichi.npcs()[0]; __kichi.S = n.u; });
+await page.waitForTimeout(1500);
+check(await page.evaluate(() => [...document.querySelectorAll('.bub')].some((b) => b.style.display === 'block' && /おはよう|…/.test(b.textContent))), '近づくと吹き出し');
+await shot('k_npc');
+// 交流（話しかけ②）
+const tp = page.evaluate(() => __kichi.openTalk(0));
+await page.waitForSelector('#talk.on');
+check(/少し、お話しませんか/.test(await page.textContent('#ttext')), '話しかけると軽い会話');
+await shot('k_talk');
+await page.waitForFunction(() => window.__wt >= 1); await page.waitForTimeout(250); await page.mouse.click(300, 300); await page.waitForSelector('#ask.on');
+check(/交流しますか/.test(await page.textContent('#askQ')) && /朝の散歩/.test(await page.textContent('#askT')), '「交流しますか？」と題');
+await page.click('#askYes'); await page.waitForSelector('#tin.on');
+await page.fill('#tinput', 'いいよ'); await page.click('#tsend');
+await page.waitForFunction(() => /そう、なんですね/.test(document.querySelector('#ttext').textContent));
+check(TALKQ[0].hist.some((h) => h.who === 'me' && h.text === 'いいよ'), '自分の言葉が送られる');
+await page.waitForFunction(() => window.__wt >= 2); await page.waitForTimeout(250); await page.mouse.click(300, 200); await page.waitForSelector('#tch button');
+check(await page.$$eval('#tch button', (b) => b.length) === 2, 'ときどき選択肢');
+await page.click('#tch button'); 
+
+await page.waitForFunction(() => window.__wt >= 3); await page.waitForTimeout(250); await page.mouse.click(300, 200);
+await page.waitForSelector('#clear.on', { timeout: 10000 });
+check(true, '話し終わると CLEAR の演出');
+await page.waitForTimeout(2600); await shot('k_clear');
+await tp;
+check(!(await page.evaluate(() => __kichi.talking())), '基地に戻る');
+check(await page.evaluate(() => JSON.parse(localStorage.getItem('kichi.log') || '[]').length) === 1, '交流の記録が残る');
+await page.click('#btnLog'); check(/朝の散歩/.test(await page.textContent('#logBody')), '📖 で読み返せる'); await page.click('#logClose');
+await page.evaluate(() => { __kichi.S = 110; }); await page.waitForTimeout(800);
 const s0 = await page.evaluate(() => __kichi.S);
 check(await page.evaluate(() => document.querySelector('#panel').style.display === 'none'), 'パネルが閉じる');
-const shot = async (n) => { if (OUT) writeFileSync(path.join(OUT, n + '.png'), await page.screenshot()); };
 await page.waitForTimeout(800); await shot('k_start');
 // 右へ歩く（キー）
 await page.keyboard.down('ArrowRight'); await page.waitForTimeout(1500);

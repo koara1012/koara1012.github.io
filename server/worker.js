@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第161版（2027-01-01 23:50:00 更新・🏫 基地を歩く（試し）：メイン通りを茅森さんで歩けるページを、設定の日付の演出テストの下に足した）';
+const VERSION = '第162版（2027-01-02 02:00:00 更新・🏫 基地を歩く：すれ違う人のセリフと交流（話しかけ②）を作るサーバーの入口 /kichi/prep・/kichi/talk）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -559,6 +559,24 @@ async function route(key, url, body, env, ctx, req) {
       const world = body.world === 'ura' ? 'ura' : 'omote';
       const r = await aiJson(env, world, TT_SYS, ttUser(body), TT_SCHEMA, 'timetable');
       return json(ttOut(r));
+    }
+    case 'POST /kichi/prep': { // 第162版：🏫 基地を歩く。その時間帯に基地ですれ違う人のセリフ・話しかけ①・交流の始まりを、まとめて先に作る（保存しない）
+      const ids = [...new Set((Array.isArray(body.chars) ? body.chars : []).map(String))].slice(0, 8);
+      const ky = new Set((Array.isArray(body.kouryu) ? body.kouryu : []).map(String));
+      const all = await loadChars(env), cs = ids.map((id) => all.find((c) => c.id === id)).filter(Boolean);
+      if (!cs.length) return json({ npcs: {} });
+      if ((await getSettings(env)).omotePaused) throw new HttpError(409, OMOTE_PAUSED_MSG);
+      const r = await aiJson(env, 'omote', KICHI_SYS, kichiPrepUser(body, cs, ky), KICHI_PREP_SCHEMA, 'kichi_prep');
+      return json({ npcs: kichiPrepOut(r, cs, ky) });
+    }
+    case 'POST /kichi/talk': { // 第162版：🏫 交流（話しかけ②）の続き。ユーザーの言葉（または選んだ選択肢）を受けて、キャラの次のセリフと選択肢を作る（保存しない）
+      const c = (await loadChars(env)).find((x) => x.id === String(body.id || ''));
+      if (!c) throw new HttpError(404, 'そのキャラが見つかりません');
+      if ((await getSettings(env)).omotePaused) throw new HttpError(409, OMOTE_PAUSED_MSG);
+      const r = await aiJson(env, 'omote', KICHI_SYS, kichiTalkUser(body, c), KICHI_TALK_SCHEMA, 'kichi_talk');
+      const lines = (Array.isArray(r && r.lines) ? r.lines : []).map((x) => String(x || '').trim().slice(0, 200)).filter(Boolean).slice(0, 4);
+      const choices = (Array.isArray(r && r.choices) ? r.choices : []).map((x) => String(x || '').trim().slice(0, 60)).filter(Boolean).slice(0, 3);
+      return json({ lines, choices, end: !!(r && r.end) });
     }
     case 'POST /novel/choices': { // 第90版：ノベル画面の選択肢（あなたが次に言う・することの候補／勉強会の4択の答えの候補）。保存しない
       const world = body.world === 'ura' ? 'ura' : 'omote', kind = body.kind === 'study' ? 'study' : 'talk';
@@ -2391,6 +2409,51 @@ function parseJsonLoose(text, label) {
 }
 
 // その世界（表／裏）のAIに、決まった形のJSONで答えてもらう（タイムライン用）
+// ---- 🏫 基地を歩く（第162版）
+const KICHI_SYS = `あなたは、ゲームの基地（学園の基地・メイン通り）を歩くモードのセリフを書く係です。
+- ユーザーは基地の中を歩いていて、キャラはユーザーの知り合いとして基地にいる。キャラはユーザーを、ふだんの呼び方で呼ぶ。
+- それぞれのキャラ設定の口調・一人称・性格をそのまま守る。短く、自然に、その時間帯らしく。
+- 性的な内容・相手を傷つける内容にしない。ナレーションや（ ）の動作は書かない。セリフだけ。`;
+const KICHI_PREP_SCHEMA = { type: 'object', properties: { npcs: { type: 'array', items: { type: 'object', properties: {
+  id: { type: 'string' }, pass: { type: 'array', items: { type: 'string' } }, greet: { type: 'string' }, talk1: { type: 'array', items: { type: 'string' } },
+  title: { type: 'string' }, light: { type: 'array', items: { type: 'string' } } }, required: ['id', 'pass', 'greet', 'talk1', 'title', 'light'], additionalProperties: false } } },
+  required: ['npcs'], additionalProperties: false };
+const KICHI_TALK_SCHEMA = { type: 'object', properties: { lines: { type: 'array', items: { type: 'string' } }, choices: { type: 'array', items: { type: 'string' } }, end: { type: 'boolean' } }, required: ['lines', 'choices', 'end'], additionalProperties: false };
+function kichiPrepUser(b, cs, ky) {
+  const slot = String(b.slot || '').slice(0, 20), tm = String(b.time || '').slice(0, 10);
+  return `時間帯：${slot}${tm ? `（${tm}ごろ）` : ''}。場所：基地のメイン通り（カフェテリア・噴水の広場・桜並木・海沿いの道）。
+キャラごとに次を作る（id はそのまま返す）：
+- pass：ユーザーとすれ違うときに、白い吹き出しでつぶやくひとこと。ちょうど3つ、それぞれちがう内容（各25字以内。独り言や、ユーザーへの軽い声かけ。時間帯に合わせる）
+- greet：4回目以降にすれ違ったときの短いあいさつ（15字以内）
+- talk1：ユーザーが話しかけたとき（聞くだけ）のセリフ。1〜2個（各40字以内）
+- title・light：交流する相手だけ（下で「交流あり」のキャラ）。title＝交流のお話の題（15字以内）、light＝話しかけたときの軽い会話のセリフ2〜3個（各40字以内。最後は「ちょっと話さない？」のような、交流に誘う流れ）。交流なしのキャラは title を ""、light を [] にする。
+
+${cs.map((c) => `## id=${c.id}（${c.name}）${ky.has(c.id) ? '【交流あり】' : ''}\n${trunc(c.prompt || '', 2500)}`).join('\n\n')}`;
+}
+function kichiPrepOut(r, cs, ky) {
+  const out = {}, arr = Array.isArray(r && r.npcs) ? r.npcs : [];
+  const L = (a, n, m) => (Array.isArray(a) ? a : []).map((x) => String(x || '').trim().slice(0, m)).filter(Boolean).slice(0, n);
+  for (const c of cs) {
+    const x = arr.find((y) => y && String(y.id) === c.id) || {};
+    out[c.id] = { pass: L(x.pass, 3, 60), greet: String(x.greet || '').trim().slice(0, 40), talk1: L(x.talk1, 2, 100), ...(ky.has(c.id) ? { title: String(x.title || '').trim().slice(0, 30) || 'ふたりの時間', light: L(x.light, 3, 100) } : {}) };
+  }
+  return out;
+}
+function kichiTalkUser(b, c) {
+  const hist = (Array.isArray(b.hist) ? b.hist : []).slice(-30).map((h) => `${h && h.who === 'me' ? 'ユーザー' : c.name}: ${trunc(String((h && h.text) || '').replace(/\s+/g, ' '), 300)}`).join('\n');
+  const turn = Math.max(0, Math.min(99, num(b.turn, 0)));
+  return `いま、基地のメイン通り（${String(b.slot || '').slice(0, 20)}）で、${c.name}とユーザーが「${String(b.title || '').slice(0, 30)}」という交流をしている。
+${c.name}の次のセリフ（lines：1〜3個、各60字以内）を書く。ユーザーの言葉を受けて、話を少しずつ深める。
+choices：ユーザーが次に言うことの候補。ときどき（だいたい3回に1回）だけ2〜3個出す。それ以外は []（ユーザーは自由に話す）。各30字以内。
+end：話が自然に終わったら true（${turn >= 6 ? 'もう十分に話したので、そろそろ気持ちよく締めくくって true にする' : 'まだ始まったばかりなら false'}）。終わるときのセリフは、余韻のある締めにする。
+
+## ${c.name}のキャラ設定
+${trunc(c.prompt || '', 4000)}
+
+## ここまでの会話
+${hist || '（まだなし）'}`;
+}
+
 async function aiJson(env, world, system, userText, schema, schemaName) {
   return callAIObj(env, world, system, [{ role: 'user', parts: [{ text: userText }] }], schema, schemaName);
 }

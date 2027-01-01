@@ -84,6 +84,58 @@ html,body{margin:0;height:100%;overflow:hidden;background:#1c1830;color:#fff;fon
 #startQ{text-align:center}
 #startQ .q{font-size:15px;margin:14px 0 18px}
 #startQ .b{min-width:7em}
+
+/* 第4版：すれ違う人・吹き出し・話しかけ・交流・CLEAR */
+.bub{position:fixed;z-index:7;transform:translate(-50%,-100%);background:#fff;color:#222;font-size:13px;line-height:1.4;padding:5px 10px;border-radius:12px;white-space:nowrap;pointer-events:none;box-shadow:0 1px 4px rgba(0,0,0,.35);font-family:'AkariFont','Hiragino Sans',sans-serif}
+.bub:after{content:'';position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-top-color:#fff;border-bottom:0}
+.bub.pk{background:#f7a8da;color:#fff;font-weight:600}
+.bub.pk:after{border-top-color:#f7a8da}
+.bub.dots{font-weight:700;letter-spacing:.1em}
+#talk{position:fixed;inset:0;z-index:12;display:none}
+#talk.on{display:block}
+#talk .shade{position:absolute;inset:0;background:linear-gradient(transparent 45%,rgba(0,0,0,.45))}
+#stand{position:absolute;right:6%;bottom:0;height:92%;aspect-ratio:923/2104;pointer-events:none}
+#stand div{position:absolute;inset:0;background-size:contain;background-repeat:no-repeat;background-position:bottom center}
+#tbox{position:absolute;left:4%;right:4%;bottom:calc(env(safe-area-inset-bottom) + 10px);min-height:26%;background:rgba(30,22,52,.86);border:1px solid rgba(255,190,235,.6);border-radius:12px;padding:10px 16px 12px;font-family:'AkariFont','Hiragino Sans',sans-serif}
+#tname{font-size:14px;color:#ffc6ea;margin-bottom:4px}
+#ttext{font-size:16px;line-height:1.6;min-height:2.4em}
+#tnext{position:absolute;right:14px;bottom:8px;font-size:12px;opacity:.7;animation:inBlink 1.4s infinite}
+#tin{display:none;gap:6px;margin-top:8px}
+#tin.on{display:flex}
+#tin input{flex:1;font-size:16px;padding:7px 10px;border-radius:8px;border:1px solid #6a5a90;background:#1c1432;color:#fff}
+#tin button,#tch button,#ask button{font-size:14px;padding:7px 12px;border-radius:8px;border:1px solid #d38ac6;background:#8a4a86;color:#fff}
+#tch{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#tch button{background:rgba(138,74,134,.35)}
+#ask{position:fixed;inset:0;z-index:14;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.35)}
+#ask.on{display:flex}
+#ask .box{background:#2a2440;border:1px solid #5b4f86;border-radius:12px;padding:16px 20px;text-align:center;min-width:min(80vw,360px)}
+#ask .tt{font-size:13px;color:#ffc6ea;margin-bottom:6px}
+#ask .q{font-size:16px;margin-bottom:14px}
+#ask button{margin:0 6px}
+#ask button.sub{background:transparent}
+#clear{position:fixed;inset:0;z-index:40;background:#000;display:none;overflow:hidden}
+#clear.on{display:block}
+#clear .streak{position:absolute;left:-20%;top:48%;width:140%;height:3px;background:linear-gradient(90deg,transparent,#8fd0ff,#fff,#8fd0ff,transparent);box-shadow:0 0 18px #6ab8ff;transform:scaleX(0);opacity:0}
+#clear.go .streak{animation:clStreak 1.1s .3s ease-out forwards}
+@keyframes clStreak{0%{transform:scaleX(0);opacity:0}30%{opacity:1}100%{transform:scaleX(1);opacity:.25}}
+#clear .sp{position:absolute;width:6px;height:6px;border-radius:50%;background:#fff;box-shadow:0 0 8px #bde4ff;opacity:0}
+#clear.go .sp{animation:clSp 1.6s ease-out forwards}
+@keyframes clSp{0%{opacity:0;transform:scale(.2)}30%{opacity:1}100%{opacity:0;transform:translateY(-40px) scale(1.2)}}
+#clear .word{position:absolute;left:0;right:0;top:36%;text-align:center;font-family:'Avenir Next','Futura',sans-serif;font-style:italic;font-weight:700;font-size:min(13vw,96px);letter-spacing:.18em;color:#ff8fd6;text-shadow:0 0 18px #ff5cc0,0 0 40px #ff5cc0;opacity:0}
+#clear.go .word{animation:clWord .9s 1.2s ease-out forwards}
+@keyframes clWord{0%{opacity:0;transform:scale(1.4)}100%{opacity:1;transform:none}}
+#clear .band{position:absolute;left:0;right:0;top:58%;padding:8px 0;text-align:center;background:linear-gradient(90deg,transparent,rgba(255,120,200,.55),transparent);font-size:min(4.6vw,22px);color:#fff;letter-spacing:.2em;opacity:0;font-family:'AkariFont','Hiragino Sans',sans-serif}
+#clear.go .band{animation:clBand .8s 1.9s ease-out forwards}
+@keyframes clBand{0%{opacity:0;transform:translateX(-30px)}100%{opacity:1;transform:none}}
+#clear .fade{position:absolute;inset:0;background:#000;opacity:0;transition:opacity .8s}
+#clear.out .fade{opacity:1}
+#tools{position:fixed;left:calc(env(safe-area-inset-left) + 8px);bottom:calc(env(safe-area-inset-bottom) + 8px);z-index:5;display:flex;gap:6px}
+#tools button{font-size:13px;color:#fff;background:rgba(20,16,40,.55);border:1px solid rgba(255,255,255,.35);border-radius:16px;padding:5px 10px}
+#logv{position:fixed;inset:0;z-index:16;background:rgba(18,14,34,.96);display:none;overflow:auto;padding:calc(env(safe-area-inset-top) + 12px) 16px 20px}
+#logv.on{display:block}
+#logv h2{font-size:15px;margin:10px 0 6px;color:#ffc6ea}
+#logv p{font-size:14px;margin:3px 0;line-height:1.5}
+#logv .me{color:#bcd6ff}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
@@ -102,6 +154,12 @@ html,body{margin:0;height:100%;overflow:hidden;background:#1c1830;color:#fff;fon
 </div>
 <div id="black"></div>
 <div id="freeT"><b>FREE TIME</b></div>
+<div id="bubs"></div>
+<div id="talk"><div class="shade"></div><div id="stand"></div><div id="tbox"><div id="tname"></div><div id="ttext"></div><div id="tch"></div><div id="tin"><input id="tinput" placeholder="話しかける…" enterkeyhint="send"><button id="tsend">送る</button><button id="tend" style="background:transparent">おわる</button></div><div id="tnext">▼</div></div></div>
+<div id="ask"><div class="box"><div class="tt" id="askT"></div><div class="q" id="askQ"></div><div id="askB"></div></div></div>
+<div id="clear"><div class="streak"></div><div class="word">CLEAR</div><div class="band" id="clBand"></div><div class="fade"></div></div>
+<div id="tools"><button id="btnLog">📖 交流の記録</button><button id="btnRe" hidden>🔄 作り直す</button></div>
+<div id="logv"><button id="logClose" style="font-size:14px;padding:6px 12px;border-radius:10px;border:1px solid #d38ac6;background:#8a4a86;color:#fff">閉じる</button><div id="logBody"></div></div>
 <div id="rot">iPhone を横にしてください</div>
 <div id="panel"><div class="box">
   <h1>🏫 基地を歩く（試し）</h1>
@@ -113,10 +171,12 @@ html,body{margin:0;height:100%;overflow:hidden;background:#1c1830;color:#fff;fon
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 /* ===== 版と変えたこと（画面の一番上に出す） ===== */
-const VERSION = '第3版（2027-01-02 00:40:00 更新）';
+const VERSION = '第4版（2027-01-02 02:00:00 更新）';
 const VER_LOG = [
+  '第4版：すれ違う人（3Dの形・立ち絵・声の3つがそろっているキャラから選ぶ）。近くを通ると白い吹き出しでひとこと（声つき・遠いと小さく、左右に聞こえる）。毎回ちがうセリフで、3回のあとはあいさつ。白い「…」の人をタップすると話しかけ①（立ち絵が出て1〜2言）。ピンクの吹き出しの人は交流（話しかけ②）：軽く話したあと「交流しますか？」→ 自分で話したり選択肢を選んだりして深く話す → 終わると CLEAR の演出。クリアした交流は［📖 交流の記録］で読み返せる。セリフと声は、始める前にその時間帯の分をまとめて作る（失敗したら始めずにエラーを出す）。時間帯が変わったら「作り直しますか？」、［いいえ］なら左下に［🔄 作り直す］。',
   '第3版：始まりに「この日を【〇〇】からプレイしますか？」→ 日付の演出（Day が回る → 時計が今の時刻まで進む。絵・背景・音は立ち絵画面の日付の演出と同じもの）→ 暗転 → カフェテリア前で「FREE TIME」。海と、噴水の前の2つの池に水を入れた（黒かったところ）。歩く・走るときに足音（ゲームの動きの足音の合図どおり、右と左で少し音を変える）。',
   '第2版：合言葉などをまちがえてエラーになったとき、エラー画面の［住所と合言葉を入れ直す］で直せるようにした（合言葉がちがうときは、すぐ入れ直しの画面を出す）。',
   '第1版：メイン通りを歩ける試しのページ。カフェテリア前から始まる。フローティングスティック（少し倒すと歩く・大きく倒すと走る）。道すじとカメラはゲームのデータどおり。昼・夕方・夜は今の時刻で自動。素材はパソコンから入れてサーバー（R2）に預け、iPhone で受け取る。'
@@ -138,7 +198,7 @@ const FILES = [
   { id:'kichi/MainStreet.glb', name:'field.glb', label:'メイン通り' },
   { id:'kichi/route_MainStreet.json', name:'route.json', label:'道すじ' },
   { id:'kichi/char_RKayamori.glb', name:'kayamori.glb', label:'茅森さん' },
-  { id:'kichi/char_ADate.glb', name:'date.glb', label:'伊達さん（試しの NPC）', opt:true },
+  { id:'kichi/char_ADate.glb', name:'date.glb', label:'伊達さん', opt:true, code:'ADate' },
 ];
 
 function setMsg(h){ $('#msg').innerHTML = h; }
@@ -260,6 +320,7 @@ async function boot(){
     }
     setMsg('<p>組み立てています…</p>');
     await build(bufs);
+    await prepSlot(true);
     await startDialog();
   }catch(e){ showErr(e); }
   $('#btns').innerHTML = $('#btns').innerHTML || '';
@@ -301,25 +362,15 @@ async function build(bufs){
   mixer = new THREE.AnimationMixer(player);
   for (const c of g.animations) acts[c.name] = mixer.clipAction(c);
   play('Idle', 0);
-  // 試しの NPC（伊達さん）
-  if (bufs['date.glb']){
-    const d = await parseGLB(bufs['date.glb']);
-    const npc = d.scene; fixFace(npc); npc.traverse((o) => { if (o.isMesh){ o.frustumCulled = false; [].concat(o.material).forEach((m) => m.color && m.color.multiply(tint)); } });
-    const ev = ROUTE.wps.findIndex((w) => w.n === 'SchoolPointLeft');
-    const u = lenAtIndex(Math.max(0, ev)) / curveLen;
-    const p = curve.getPointAt(u), t = curve.getTangentAt(u), n = sideOf(t);
-    npc.position.copy(p).addScaledVector(n, -1.2);
-    npc.rotation.y = Math.atan2(n.x, n.z);
-    scene.add(npc);
-    const m2 = new THREE.AnimationMixer(npc); const ic = d.animations.find((c) => c.name === 'Idle'); if (ic) m2.clipAction(ic).play();
-    NPCS.push({ obj:npc, mixer:m2 });
-  }
+  // すれ違う人の形（まだ置かない。時間帯の準備で選んで置く）
+  for (const f of FILES) if (f.code && bufs[f.name]) MODELS[f.code] = await parseGLB(bufs[f.name]);
+  TINT = tint;
   placePlayer(0, true);
   addEventListener('resize', onResize);
   setupInput();
   renderer.setAnimationLoop(loop);
 }
-const NPCS = [];
+const NPCS = [], MODELS = {}; let TINT = null;
 
 function skyTex(look){
   const c = document.createElement('canvas'); c.width = 4; c.height = 256;
@@ -390,6 +441,7 @@ function loop(){
   let ax = 0, run = false;
   if (stick.on){ const r = Math.min(1, Math.abs(stick.dx) / 60); ax = Math.sign(stick.dx) * (Math.abs(stick.dx) < 10 ? 0 : 1); run = Math.abs(stick.dx) > 45; void r; }
   if (keys.ArrowRight || keys.d) ax = 1; if (keys.ArrowLeft || keys.a) ax = -1; if (keys.Shift) run = true;
+  if (TALKING){ ax = 0; }
   const target = ax ? (run ? RUN : WALK) : 0;
   speedNow += (target - speedNow) * Math.min(1, dt * 8);
   if (ax) faceDir = ax;
@@ -402,6 +454,7 @@ function loop(){
   mixer.update(dt);
   stepCheck();
   for (const n of NPCS) n.mixer.update(dt);
+  npcTick(dt);
   if (waterTex){ waterTex.offset.x += dt * 0.012; waterTex.offset.y += dt * 0.006; }
   placePlayer(dt, false);
   renderer.render(scene, camera);
@@ -412,18 +465,18 @@ function onResize(){ renderer.setSize(innerWidth, innerHeight); camera.aspect = 
 
 function setupInput(){
   const st = $('#stick'), kn = $('#knob');
-  const down = (id, x, y) => { stick.on = true; stick.id = id; stick.x0 = x; stick.y0 = y; stick.dx = 0; st.style.left = x + 'px'; st.style.top = y + 'px'; st.style.display = 'block'; kn.style.transform = ''; };
+  const down = (id, x, y) => { if (TALKING) return; stick.t0 = performance.now(); stick.on = true; stick.id = id; stick.x0 = x; stick.y0 = y; stick.dx = 0; st.style.left = x + 'px'; st.style.top = y + 'px'; st.style.display = 'block'; kn.style.transform = ''; };
   const move = (x, y) => { const dx = Math.max(-60, Math.min(60, x - stick.x0)), dy = Math.max(-60, Math.min(60, y - stick.y0)); stick.dx = x - stick.x0; kn.style.transform = `translate(${dx}px,${dy}px)`; };
   const up = () => { stick.on = false; stick.dx = 0; st.style.display = 'none'; };
   const cv = $('#cv');
   cv.addEventListener('pointerdown', (e) => { audioUnlock(); if (stick.on) return; cv.setPointerCapture(e.pointerId); down(e.pointerId, e.clientX, e.clientY); });
   cv.addEventListener('pointermove', (e) => { if (stick.on && e.pointerId === stick.id) move(e.clientX, e.clientY); });
-  const end = (e) => { if (e.pointerId === stick.id) up(); };
+  const end = (e) => { if (e.pointerId === stick.id){ const tap = Math.hypot(e.clientX - stick.x0, e.clientY - stick.y0) < 10 && performance.now() - (stick.t0 || 0) < 400; up(); if (tap && !TALKING){ const n = npcAt(e.clientX, e.clientY); if (n) openTalk(n); } } };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
   addEventListener('keydown', (e) => { keys[e.key] = true; });
   addEventListener('keyup', (e) => { keys[e.key] = false; });
   // 試し用（テストから）
-  window.__kichi = { get S(){ return S; }, set S(v){ S = v; }, len:() => curveLen, stick, keys, player:() => player, anim:() => curAct && curAct.getClip().name };
+  window.__kichi = { npcs:() => NPCS, talking:() => TALKING, openTalk:(i) => openTalk(NPCS[i]), get S(){ return S; }, set S(v){ S = v; }, len:() => curveLen, stick, keys, player:() => player, anim:() => curAct && curAct.getClip().name };
 }
 
 /* ===== 水（海と、噴水の前の池）。ゲームでは別の部品なので、ここで足す ===== */
@@ -610,6 +663,214 @@ async function playIntro(opt = {}){
   $('#black').classList.remove('on');
   await new Promise((r) => setTimeout(r, 500));
 }
+
+/* ===== 第4版：すれ違う人・話しかけ・交流 ===== */
+// 3D の形のコード → トークのキャラの名前に入っている字（形を足したらここにも足す）
+const CODE_NAME = { ADate:['伊達','朱里'], RKayamori:['茅森','月歌'] };
+let LINE_CHARS = [], NOVEL_CHARS = [], PREP = null, CUR_SLOT = '', KOURYU = new Set();
+function ttsCfg(){
+  const rd = (k) => { try{ return JSON.parse(localStorage.getItem(k) || '{}') || {}; }catch(e){ return {}; } };
+  let t = rd(IS_LAB ? 'lab.settings' : 'novel.settings'); if (IS_LAB && !t.ttsUrl) t = rd('novel.settings');
+  return { url:String(t.ttsUrl || '').trim().replace(/\/+$/, ''), key:String(t.ttsKey || ''), speed:+t.ttsSpeed || 1, vol: Math.max(0, Math.min(200, t.ttsVol == null ? 100 : +t.ttsVol)) / 100 };
+}
+async function ttsBuf(voice, text){
+  const c = ttsCfg(); if (!c.url || !voice) return null;
+  if (!actx){ const C = window.AudioContext || window.webkitAudioContext; if (C) actx = new C(); }
+  const r = await fetch(c.url + '/v1/audio/speech', { method:'POST', signal: AbortSignal.timeout(150000), headers: Object.assign({ 'Content-Type':'application/json' }, c.key ? { Authorization:'Bearer ' + c.key } : {}),
+    body: JSON.stringify({ model:'irodori-tts', input:text, voice, response_format:'mp3', speed:c.speed }) });
+  if (!r.ok) throw new Error('声のサーバー ' + r.status + (r.status === 401 ? '（合言葉）' : ''));
+  return await actx.decodeAudioData(await r.arrayBuffer());
+}
+const nameHit = (code, name) => (CODE_NAME[code] || []).some((w) => String(name || '').includes(w));
+// 3点セット（3D の形・立ち絵・声）がそろっているキャラ
+async function castList(){
+  if (!LINE_CHARS.length){ try{ LINE_CHARS = (await api('GET', '/sync?since=999999999999')).chars || []; }catch(e){ LINE_CHARS = []; } }
+  if (!NOVEL_CHARS.length){ if (!nidb.db) await nidb.open(); NOVEL_CHARS = (nidb.db && await nidb.get('chars')) || []; }
+  const out = [];
+  for (const code of Object.keys(MODELS)){
+    const lc = LINE_CHARS.find((c) => nameHit(code, c.name) && c.voice && !c.uraOnly);
+    const nc = NOVEL_CHARS.find((c) => c.base && ((lc && c.lineId === lc.id) || nameHit(code, c.name)));
+    if (lc && nc) out.push({ code, lc, nc });
+  }
+  return out;
+}
+const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+// 時間帯の準備：だれが出るか → セリフをまとめて作る → 声もまとめて作る
+async function prepSlot(first){
+  const sl = slotAt(nowMin()); CUR_SLOT = sl.name;
+  for (const n of NPCS){ scene.remove(n.obj); if (n.bub) n.bub.remove(); } NPCS.length = 0;
+  const cast = shuffle(await castList()).slice(0, 8);
+  if (!cast.length){ PREP = { npcs:{} }; return; }
+  KOURYU = new Set(shuffle(cast.map((c) => c.lc.id)).slice(0, cast.length === 1 ? 1 : 1 + (Math.random() < 0.5 ? 1 : 0)));
+  const show = (t) => { if (first) setMsg('<p>' + esc(t) + '</p>'); else toast(t); };
+  show('この時間帯のセリフを作っています…'); setBar(0);
+  const d = new Date();
+  PREP = await api('POST', '/kichi/prep', { slot: sl.name, time: d.getHours() + ':' + two(d.getMinutes()), chars: cast.map((c) => c.lc.id), kouryu: [...KOURYU] });
+  // 声（まとめて先に作る）
+  const jobs = [];
+  for (const c of cast){ const x = PREP.npcs[c.lc.id]; if (!x) continue; for (const t of [...x.pass, x.greet, ...x.talk1, ...(x.light || [])]) if (t) jobs.push([c, t]); }
+  const VO = new Map(); let done = 0;
+  if (ttsCfg().url){
+    show('声を作っています… 0/' + jobs.length);
+    await Promise.all(jobs.map(async ([c, t], i) => { await new Promise((r) => setTimeout(r, i * 120)); VO.set(c.lc.id + '\n' + t, await ttsBuf(c.lc.voice, t)); done++; show('声を作っています… ' + done + '/' + jobs.length); if (first) setBar(done / jobs.length); }));
+  }
+  // 置く場所：道の近くのイベントの点（Mob など）から
+  const spots = shuffle(ROUTE.events.filter((e) => /^(Mob|Instructor|KindTeacher|NaturalClerk|Soldier)$/.test(e.n)).map((e) => new THREE.Vector3(e.p[0], e.p[1], e.p[2])));
+  cast.forEach((c, i) => {
+    const x = PREP.npcs[c.lc.id]; if (!x) return;
+    const sp = spots[i % Math.max(1, spots.length)] || curve.getPointAt(Math.random());
+    const u = nearestU(sp), p = curve.getPointAt(u), t = curve.getTangentAt(u), n = sideOf(t);
+    const g = MODELS[c.code]; const obj = SkeletonUtils.clone(g.scene);
+    obj.traverse((o) => { if (o.isMesh){ o.frustumCulled = false; o.material = [].concat(o.material).map((m) => { const mm = m.clone(); if (mm.color && TINT) mm.color.multiply(TINT); return mm; }); if (o.material.length === 1) o.material = o.material[0]; } });
+    fixFace(obj);
+    obj.position.copy(p).addScaledVector(n, -(1.0 + Math.random() * 0.8)); obj.rotation.y = Math.atan2(n.x, n.z) + (Math.random() - 0.5) * 0.8;
+    scene.add(obj);
+    const mx = new THREE.AnimationMixer(obj); const ic = g.animations.find((a) => a.name === 'Idle'); if (ic){ const a = mx.clipAction(ic); a.play(); a.time = Math.random() * ic.duration; }
+    const bub = document.createElement('div'); bub.className = 'bub'; bub.style.display = 'none'; $('#bubs').appendChild(bub);
+    NPCS.push({ c, x, obj, mixer:mx, bub, u: u * curveLen, passN:0, near:false, speakUntil:0, ky: KOURYU.has(c.lc.id), vo:VO, done:false });
+  });
+  $('#btnRe').hidden = true;
+}
+function nearestU(p){ let best = 0, bd = 1e9; for (let k = 0; k <= 1000; k++){ const u = k / 1000, d = curve.getPointAt(u).distanceToSquared(p); if (d < bd){ bd = d; best = u; } } return best; }
+function toast(t){ let e = $('#toastK'); if (!e){ e = document.createElement('div'); e.id = 'toastK'; e.style.cssText = 'position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 48px);transform:translateX(-50%);background:rgba(30,26,46,.9);color:#fff;font-size:13px;padding:7px 14px;border-radius:16px;z-index:50;max-width:80vw'; document.body.appendChild(e); } e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 2600); }
+// 声を鳴らす（距離で音量・左右）
+function playVoice(buf, pos){
+  if (!buf || !actx || actx.state !== 'running') return 0;
+  const src = actx.createBufferSource(); src.buffer = buf; const g = actx.createGain(); const pan = actx.createStereoPanner ? actx.createStereoPanner() : null;
+  const d = pos ? pos.distanceTo(player.position) : 0; g.gain.value = ttsCfg().vol * Math.max(0.15, Math.min(1, 3.5 / Math.max(1, d)));
+  if (pan && pos){ const v = pos.clone().project(camera); pan.pan.value = Math.max(-0.9, Math.min(0.9, v.x)); src.connect(g); g.connect(pan); pan.connect(actx.destination); } else { src.connect(g); g.connect(actx.destination); }
+  src.start(); return buf.duration;
+}
+const vo = (n, t) => n.vo.get(n.c.lc.id + '\n' + t) || null;
+let TALKING = false;
+const _v = new THREE.Vector3();
+function npcTick(dt){
+  const now = performance.now(), W = innerWidth, H = innerHeight;
+  for (const n of NPCS){
+    const d = n.obj.position.distanceTo(player.position);
+    // すれ違い：近づいたら1回ひとこと
+    if (!TALKING && d < 3.2 && !n.near){
+      n.near = true;
+      const line = n.passN < n.x.pass.length ? n.x.pass[n.passN] : (n.passN === n.x.pass.length ? n.x.greet : '');
+      n.passN++;
+      if (line){ const dur = playVoice(vo(n, line), n.obj.position) || (1.2 + line.length * 0.12); n.bub.textContent = line; n.bub.className = 'bub'; n.speakUntil = now + (dur + 0.6) * 1000; }
+    }
+    if (d > 5) n.near = false;
+    // 頭の上の吹き出し
+    const speaking = now < n.speakUntil;
+    let txt = '', cls = 'bub';
+    if (speaking) txt = n.bub.textContent;
+    else if (!n.done && n.ky && d < 14){ txt = '…'; cls = 'bub pk dots'; }
+    else if (d < 7){ txt = '…'; cls = 'bub dots'; }
+    _v.copy(n.obj.position); _v.y += 1.85; _v.project(camera);
+    const vis = txt && !TALKING && _v.z < 1 && Math.abs(_v.x) < 1.1 && Math.abs(_v.y) < 1.1;
+    if (vis){ n.bub.style.display = 'block'; if (!speaking){ n.bub.textContent = txt; } n.bub.className = cls; n.bub.style.left = ((_v.x + 1) / 2 * W) + 'px'; n.bub.style.top = ((1 - _v.y) / 2 * H) + 'px'; n.sx = (_v.x + 1) / 2 * W; n.sy = (1 - _v.y) / 2 * H; }
+    else { n.bub.style.display = 'none'; n.sx = null; }
+  }
+}
+// タップした人
+function npcAt(x, y){
+  let best = null, bd = 80;
+  for (const n of NPCS){
+    _v.copy(n.obj.position); _v.y += 0.9; _v.project(camera); if (_v.z >= 1) continue;
+    const sx = (_v.x + 1) / 2 * innerWidth, sy = (1 - _v.y) / 2 * innerHeight; const d = Math.hypot(sx - x, sy - y);
+    if (d < bd && n.obj.position.distanceTo(player.position) < 9){ bd = d; best = n; }
+  }
+  return best;
+}
+/* 立ち絵（立ち絵画面の素材：体＋ふだんの顔） */
+async function showStand(nc){
+  const el = $('#stand'); el.innerHTML = '';
+  if (!nc || !nc.base) return;
+  await loadRec(nc.base); const f = (nc.faces || []).find((x) => x.name === '通常') || (nc.faces || [])[0];
+  const ids = [nc.base, f && f.eye && (f.eye.open || Object.values(f.eye)[0]), f && f.mouth && (f.mouth.close || Object.values(f.mouth)[0])].filter(Boolean);
+  for (const id of ids) await loadRec(id);
+  el.innerHTML = ids.filter((id) => REC.get(id)).map((id) => `<div style="background-image:url('${urlOf(id)}')"></div>`).join('');
+}
+function waitTap(){ window.__wt = (window.__wt || 0) + 1; return new Promise((r) => { const t = $('#talk'); const f = (e) => { if (e.target.closest('#tin,#tch')) return; t.removeEventListener('pointerup', f); r(); }; setTimeout(() => t.addEventListener('pointerup', f), 150); }); }
+async function sayLines(n, lines, live){
+  $('#tname').textContent = n.c.lc.name; $('#tnext').style.display = 'block';
+  for (const t of lines){
+    let buf = vo(n, t); if (!buf && live){ $('#tnext').style.display = 'none'; try{ buf = await ttsBuf(n.c.lc.voice, t); }catch(e){} }
+    $('#ttext').textContent = t; $('#tnext').style.display = 'block';
+    playVoice(buf, null); await waitTap();
+  }
+}
+async function openTalk(n){
+  if (TALKING) return; TALKING = true; stick.on = false; stick.dx = 0; $('#stick').style.display = 'none';
+  // 向き合う
+  const dx = player.position.x - n.obj.position.x, dz = player.position.z - n.obj.position.z; n.obj.rotation.y = Math.atan2(dx, dz);
+  $('#talk').classList.add('on'); $('#tin').classList.remove('on'); $('#tch').innerHTML = '';
+  await showStand(n.c.nc);
+  try{
+    if (n.ky && !n.done){
+      await sayLines(n, n.x.light && n.x.light.length ? n.x.light : n.x.talk1);
+      if (await ask(n.x.title, '交流しますか？', 'キャンセル', 'はじめる')) await kouryu(n);
+    } else await sayLines(n, n.x.talk1);
+  }catch(e){ toast('うまく話せませんでした：' + e.message); }
+  $('#talk').classList.remove('on'); TALKING = false;
+}
+function ask(title, q, no, yes){
+  $('#askT').textContent = title || ''; $('#askQ').textContent = q; $('#askB').innerHTML = `<button class="sub" id="askNo">${esc(no)}</button><button id="askYes">${esc(yes)}</button>`;
+  $('#ask').classList.add('on');
+  return new Promise((r) => { $('#askNo').onclick = () => { $('#ask').classList.remove('on'); r(false); }; $('#askYes').onclick = () => { $('#ask').classList.remove('on'); r(true); }; });
+}
+async function kouryu(n){
+  const hist = (n.x.light || []).map((t) => ({ who:'char', text:t })); let turn = 0, end = false;
+  const log = { at:Date.now(), who:n.c.lc.name, title:n.x.title, slot:CUR_SLOT, lines:[...hist] };
+  $('#ttext').textContent = '（話しかけてみましょう）';
+  while (!end){
+    const said = await userTurn(n, turn);
+    if (said === null) break;
+    hist.push({ who:'me', text:said }); log.lines.push({ who:'me', text:said });
+    $('#ttext').textContent = '……'; $('#tin').classList.remove('on'); $('#tch').innerHTML = '';
+    const r = await api('POST', '/kichi/talk', { id:n.c.lc.id, title:n.x.title, slot:CUR_SLOT, turn: ++turn, hist });
+    for (const t of r.lines){ hist.push({ who:'char', text:t }); log.lines.push({ who:'char', text:t }); }
+    await sayLines(n, r.lines, true);
+    n.choices = r.choices || []; end = !!r.end;
+  }
+  if (end){ n.done = true; saveLog(log); await clearFx(n.x.title); }
+}
+function userTurn(n){
+  return new Promise((res) => {
+    $('#tnext').style.display = 'none';
+    $('#tch').innerHTML = (n.choices || []).map((c, i) => `<button data-i="${i}">${esc(c)}</button>`).join('');
+    $('#tch').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; res(n.choices[+b.dataset.i]); n.choices = []; };
+    $('#tin').classList.add('on'); const inp = $('#tinput'); inp.value = '';
+    const send = () => { const v = inp.value.trim(); if (!v) return; res(v); };
+    $('#tsend').onclick = send; inp.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) send(); };
+    $('#tend').onclick = () => res(null);
+  });
+}
+async function clearFx(title){
+  const c = $('#clear'); $('#clBand').textContent = title || '';
+  c.querySelectorAll('.sp').forEach((x) => x.remove());
+  for (let i = 0; i < 26; i++){ const sp = document.createElement('div'); sp.className = 'sp'; sp.style.left = (Math.random() * 100) + '%'; sp.style.top = (38 + Math.random() * 24) + '%'; sp.style.animationDelay = (0.6 + Math.random() * 0.9) + 's'; c.appendChild(sp); }
+  c.classList.remove('go', 'out'); c.classList.add('on'); void c.offsetWidth; c.classList.add('go');
+  await new Promise((r) => setTimeout(r, 4200)); c.classList.add('out');
+  await new Promise((r) => setTimeout(r, 900)); c.classList.remove('on', 'go', 'out');
+}
+const LOGK = IS_LAB ? 'lab.kichi.log' : 'kichi.log';
+function saveLog(l){ let a = []; try{ a = JSON.parse(localStorage.getItem(LOGK) || '[]'); }catch(e){} a.unshift(l); try{ localStorage.setItem(LOGK, JSON.stringify(a.slice(0, 100))); }catch(e){} }
+$('#btnLog').onclick = () => { let a = []; try{ a = JSON.parse(localStorage.getItem(LOGK) || '[]'); }catch(e){}
+  $('#logBody').innerHTML = a.length ? a.map((l) => `<h2>${esc(l.title)}（${esc(l.who)}・${esc(l.slot)}・${new Date(l.at).toLocaleString('ja-JP')}）</h2>` + l.lines.map((x) => `<p class="${x.who === 'me' ? 'me' : ''}">${x.who === 'me' ? 'あなた' : esc(l.who)}：${esc(x.text)}</p>`).join('')).join('') : '<p>まだクリアした交流はありません。</p>';
+  $('#logv').classList.add('on'); };
+$('#logClose').onclick = () => $('#logv').classList.remove('on');
+// 時間帯が変わったら
+let slotAsked = '';
+setInterval(async () => {
+  if (!PREP || TALKING) return; const sl = slotAt(nowMin()).name;
+  if (sl === CUR_SLOT || sl === slotAsked) return; slotAsked = sl;
+  if (await ask('時間帯が変わりました（' + sl + '）', 'この時間帯のセリフで作り直しますか？', 'いいえ', 'はい')) remake(); else $('#btnRe').hidden = false;
+}, 30000);
+async function remake(){
+  TALKING = true;
+  try{ const st = slotAt(nowMin()); await playIntro({ skip:true, start: Math.max(0, nowMin() - 90), end: nowMin() }); await prepSlot(false); toast(st.name + 'になりました'); }
+  catch(e){ showErrFloat(e); }
+  TALKING = false;
+}
+$('#btnRe').onclick = () => remake();
+function showErrFloat(e){ $('#panel').style.display = 'flex'; $('#bar').style.display = 'none'; setMsg('<p>作り直せませんでした。</p>'); showErr(e); }
 
 window.__boot = boot;
 boot();

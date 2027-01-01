@@ -114,6 +114,7 @@ const s2 = await page.evaluate(() => __kichi.S);
 check(s2 < s1, '左へ戻る');
 // 学校の前まで
 await page.evaluate(() => { __kichi.S = __kichi.len() * 0.62; }); await page.waitForTimeout(1500); await shot('k_school');
+await page.evaluate(() => { __kichi.S = 41; }); await page.waitForTimeout(1500); await shot('k_board');
 // 合言葉がちがうとき → 入れ直しの画面 → 直すと歩ける
 const p2 = await ctx.newPage();
 await p2.route('https://cdn.jsdelivr.net/npm/three@0.170.0/**', (r) => { const p = path.join(TD, r.request().url().split('three@0.170.0/')[1]); r.fulfill({ body: readFileSync(p), contentType:'text/javascript' }); });

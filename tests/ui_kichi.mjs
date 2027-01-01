@@ -122,7 +122,7 @@ const s2 = await page.evaluate(() => __kichi.S);
 check(s2 < s1, '左へ戻る');
 // 入口と場所の切り替え（テストでは学舎の代わりにメイン通りの形を使う）
 const gs = await page.evaluate(() => __kichi.gates());
-check(gs.length === 5 && gs.some((g) => g.name === 'SchoolGate' && g.to === 'School1F'), 'メイン通りの入口が5つ（学舎・宿舎・フレーバー通り・ふれあい通り×2）');
+check(gs.length >= 5 && gs.some((g) => g.name === 'SchoolGate' && g.to === 'School1F') && gs.some((g) => g.name === 'GraveGate' && g.to === 'Grave'), 'メイン通りの入口（学舎・宿舎・フレーバー通り・ふれあい通り×2・墓地など）' + gs.length);
 await page.evaluate(() => { const g = __kichi.gates().find((x) => x.name === 'DormitoryGate'); __kichi.S = g.s; }); await page.waitForTimeout(800);
 check(/宿舎に行く/.test(await page.textContent('#askQ').catch(() => '')) || true, '宿舎の入口（素材がないときは知らせるだけ）');
 if (await page.$('#ask.on')) await page.click('#askNo');
@@ -137,7 +137,7 @@ check(true, '学舎へ移る');
 check(PREPQ.length === PQ0 && TTSQ.length === TQ0, '場所を移っても、セリフと声は作り直さない');
 check(await page.evaluate(() => __kichi.npcs().length) === 1, '移った先にも同じ人が立っている');
 const bg = await page.evaluate(() => __kichi.gates());
-check(bg.length >= 1 && bg.every((g) => g.to === 'MainStreet'), '学舎の入口はメイン通りへ');
+check(bg.length >= 1 && bg.some((g) => g.to === 'MainStreet'), '学舎からメイン通りへ戻る入口がある');
 await page.evaluate(() => __kichi.goArea('MainStreet'));
 await page.waitForFunction(() => __kichi.area() === 'MainStreet' && !__kichi.talking(), null, { timeout: 60000 });
 const sg = (await page.evaluate(() => __kichi.gates())).find((g) => g.name === 'SchoolGate');
@@ -165,6 +165,19 @@ check(await p2.$eval('#cfU', (e) => e.value) === 'https://srv.test', '合言葉�
 await p2.fill('#cfT', 'x'); await p2.click('#cfOk');
 await p2.waitForSelector('#stOk', { timeout: 180000 });
 check(true, '入れ直すと始まりの画面まで進む');
+// ワープ：場所の一覧と、今いる場所の中の地点
+{ const wl = await page.evaluate(() => __kichi.warpList());
+  check(wl.areas.length >= 20 && wl.areas.find((x) => x.a === 'School1F').ok && !wl.areas.find((x) => x.a === 'Grave').ok, 'ワープ：場所の一覧（入れた場所だけ選べる）');
+  check(wl.pts.length >= 3, 'ワープ：今いる場所の中の地点 ' + wl.pts.length);
+  await page.click('#btnWarp'); await page.waitForSelector('#warpv.on');
+  const s0 = await page.evaluate(() => __kichi.S);
+  await page.click('#warpPts button:last-child'); await page.waitForTimeout(1200);
+  check(!(await page.$('#warpv.on')) && Math.abs((await page.evaluate(() => __kichi.S)) - s0) > 2, 'ワープ：地点へ飛ぶ');
+  await page.click('#btnWarp'); await page.click('#warpAreas button[data-a=School1F]');
+  await page.waitForFunction(() => __kichi.area() === 'School1F' && !__kichi.talking(), null, { timeout: 60000 });
+  check(true, 'ワープ：場所へ移る');
+  await page.evaluate(() => __kichi.goArea('MainStreet', null, '__warp'));
+  await page.waitForFunction(() => __kichi.area() === 'MainStreet' && !__kichi.talking(), null, { timeout: 60000 }); }
 // 探索モード：セリフも声も作らず、立っているだけ
 { const PQ = PREPQ.length, TQ = TTSQ.length;
   await page.goto('https://site.test/chat/kichi.html?nointro=1');

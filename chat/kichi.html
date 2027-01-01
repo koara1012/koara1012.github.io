@@ -145,6 +145,13 @@ html,body{margin:0;height:100%;overflow:hidden;background:#1c1830;color:#fff;fon
 #logv h2{font-size:15px;margin:10px 0 6px;color:#ffc6ea}
 #logv p{font-size:14px;margin:3px 0;line-height:1.5}
 #logv .me{color:#bcd6ff}
+#warpv{position:fixed;inset:0;z-index:16;background:rgba(18,14,34,.96);display:none;overflow:auto;padding:calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 16px) 20px calc(env(safe-area-inset-left) + 16px)}
+#warpv.on{display:block}
+#warpv h2{font-size:15px;margin:10px 0 6px;color:#ffc6ea}
+#warpv .wl{display:flex;flex-wrap:wrap;gap:6px}
+#warpv .wl button{font-size:13px;color:#fff;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.3);border-radius:14px;padding:6px 11px}
+#warpv .wl button.cur{border-color:#ff9ad5;color:#ffc6ea}
+#warpv .wl button:disabled{opacity:.35}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
@@ -172,7 +179,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#1c1830;color:#fff;fon
 <div id="kin"><div class="ibox"><input id="tinput" type="text" enterkeyhint="send" autocomplete="off" placeholder="話しかける…"><button class="p" id="tsend">送信</button><button id="tcancel">やめる</button></div></div>
 <div id="ask"><div class="box"><div class="tt" id="askT"></div><div class="q" id="askQ"></div><div id="askB"></div></div></div>
 <div id="clear"><div class="streak"></div><div class="word">CLEAR</div><div class="band" id="clBand"></div><div class="fade"></div></div>
-<div id="tools"><button id="btnLog">📖 交流の記録</button><button id="btnRe" hidden>🔄 作り直す</button></div>
+<div id="tools"><button id="btnLog">📖 交流の記録</button><button id="btnWarp">🗺 ワープ</button><button id="btnRe" hidden>🔄 作り直す</button></div>
+<div id="warpv"><button id="warpClose" style="float:right;font-size:14px;color:#fff;background:none;border:1px solid rgba(255,255,255,.4);border-radius:14px;padding:4px 12px">閉じる</button><h2>場所へワープ</h2><div class="wl" id="warpAreas"></div><h2 id="warpHere">この場所の中</h2><div class="wl" id="warpPts"></div></div>
 <div id="logv"><button id="logClose" style="font-size:14px;padding:6px 12px;border-radius:10px;border:1px solid #d38ac6;background:#8a4a86;color:#fff">閉じる</button><div id="logBody"></div></div>
 <div id="rot">iPhone を横にしてください</div>
 <div id="panel"><div class="box">
@@ -188,8 +196,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 /* ===== 版と変えたこと（画面の一番上に出す） ===== */
-const VERSION = '第13版（2027-01-02 05:55:00 更新）';
+const VERSION = '第14版（2027-01-02 07:30:00 更新）';
 const VER_LOG = [
+  '第14版：残りの場所を入れられるようにした（墓地・時計塔の屋上・アリーナ前・アリーナ・裏通り・メイン通りのお店・病院前・ヘリポートと地下・カフェテリア・寮の屋上・司令官室・作戦室・教室2つ・格納庫）。場所の中からさらに別の場所へ行ける（学舎→作戦室、宿舎→屋上、ふれあい通り→裏通り など）。入口のない部屋は、道のはじめに、もとの場所へ戻る矢印。🗺 ワープ：入れた場所へ直接、今いる場所の名前のある地点（図書室・大浴場・噴水など）へひとっ飛び。場所ごとの光る色（看板・窓）も入った。',
   '第13版：🔍 探索モード（始まりの画面のチェック）。キャラは立っているだけで、吹き出しも声も話しかけもなし。AI にセリフを頼まず、声も作らないので、時間帯が変わっても場所を移っても待たずに歩ける。建物の中を見て回るとき用。',
   '第12版：すれ違いの吹き出しは 1〜2 個のセリフだけにした（声を作る数も減る）。場所を移っても、セリフと声は作り直さず、その時間帯のものをそのまま使う（待ち時間と負担が減る）。キャラの立つ場所は、場所ごとにいつも同じところ（道の奥に立って、こちらを向く）。交流が済んだ人は、場所を移っても済んだまま。',
   '第11版：学舎・宿舎・フレーバー通り・ふれあい通りの素材に合わせて直した。横の角度の向きを反対に（フレーバー通りは後ろから写る）。建物の中は手前の壁を描かない。光の筋を黒い円すいでなく光として重ねる。ふれあい通りは左と右の入口どちらから出入りしても、その入口の前に着く。場所全体のカメラ（ゲームの Route のカメラ）に対応。',
@@ -361,7 +370,7 @@ function fixFace(root){ root.traverse((o) => { if (o.isMesh && /^(Eye|Mouth)_Mes
 const EMCOL = { ArtifactObject_Em01_Mat:[1.98,1.16,0.66], ArtifactObject_Em01_CutOff_Mat:[1.98,1.16,0.66], ArtifactObject_Em02_Mat:[3.39,2.06,1.28],
   MainStreet_Opaque_Night_Mat:[1.92,1.38,0.66], MainStreetArena_Night_Mat:[3.5,3.85,3.95], MainStreetArena_Evening_Mat:[0.82,0.52,0.31], MainStreet_Nixi_Mat:[0.15,0.43,1.41] };
 let HAS_SKY = false;
-function emColor(name){ const c = EMCOL[String(name).replace(/_NoShadow$/, '')]; if (!c) return null; const k = { noon:0.25, evening:0.8, night:1 }[timeSlot()] ?? 1; return c.map((v) => v * k); }
+function emColor(name){ const nm = String(name).replace(/_NoShadow$/, ''); const c = (ROUTE && ROUTE.emcol && ROUTE.emcol[nm]) || EMCOL[nm]; if (!c) return null; const k = { noon:0.25, evening:0.8, night:1 }[timeSlot()] ?? 1; return c.map((v) => v * k); }
 function glowBasic(m, col){
   const b = new THREE.MeshBasicMaterial({ name:m.name, map:m.map, color:0xffffff, side:m.side, alphaTest:m.alphaTest, transparent:m.transparent, depthWrite:m.depthWrite, fog:true });
   if (col){ const em = m.emissiveMap, v = new THREE.Vector3(...col); b.onBeforeCompile = (sh) => { sh.uniforms.emMap = { value:em }; sh.uniforms.emC = { value:v };
@@ -372,9 +381,25 @@ function glowBasic(m, col){
 function parseGLB(buf){ return new Promise((res, rej) => new GLTFLoader().parse(buf, '', res, rej)); }
 
 /* ===== 場所（メイン通り・学舎・宿舎・フレーバー通り・ふれあい通り） ===== */
-const AREA_JP = { MainStreet:'メイン通り', School1F:'学舎', Dormitory1F:'宿舎', ShoppingStreet:'フレーバー通り', FriendStreet:'ふれあい通り' };
-// 入口（道すじのデータの eventInfos の …Gate）→ 行き先
-const GATES = { MainStreet:{ SchoolGate:'School1F', DormitoryGate:'Dormitory1F', ShoppingStreetGate:'ShoppingStreet', FriendStreetLeftGate:'FriendStreet', FriendStreetRightGate:'FriendStreet' } };
+const AREA_JP = { MainStreet:'メイン通り', School1F:'学舎', Dormitory1F:'宿舎', ShoppingStreet:'フレーバー通り', FriendStreet:'ふれあい通り',
+  Grave:'墓地', ClockTowerRoof:'時計塔の屋上', ArenaEntrance:'アリーナ前', BackStreet:'裏通り', MainStreetShop:'メイン通りのお店', HospitalFront:'病院前',
+  Heliport:'ヘリポート', HeliportB1:'ヘリポートの地下', ArenaMain:'アリーナ', CafeteriaHole:'カフェテリア', Rooftop:'寮の屋上',
+  CommanderRoom:'司令官室', BriefingRoom:'作戦室', ClassRoomMC05A:'教室A', ClassRoomMC05B:'教室B', AegisHangar:'格納庫' };
+const AREA_LIST = Object.keys(AREA_JP);
+// 入口（道すじのデータの eventInfos の …Gate）→ 行き先。入口のない場所は、道のはじめに「来たところへ戻る」出口を置く
+const GATES = {
+  MainStreet:{ SchoolGate:'School1F', DormitoryGate:'Dormitory1F', ShoppingStreetGate:'ShoppingStreet', FriendStreetLeftGate:'FriendStreet', FriendStreetRightGate:'FriendStreet',
+    GraveGate:'Grave', CafeteriaGate:'CafeteriaHole', HeliportGate:'Heliport', ArenaGate:'ArenaEntrance', ResearchBuildingGate:'HospitalFront', ClockTowerGate:'ClockTowerRoof' },
+  School1F:{ MainStreetGate:'MainStreet', BriefingRoomGate:'BriefingRoom', CommanderRoomGate:'CommanderRoom', ClassRoomGate:'ClassRoomMC05A', '31BClassRoomGate':'ClassRoomMC05B', HangarGate:'AegisHangar' },
+  Dormitory1F:{ MainStreetGate:'MainStreet', RooftopGate:'Rooftop' },
+  ShoppingStreet:{ MainStreetGate:'MainStreet' },
+  FriendStreet:{ MainStreetLeftGate:'MainStreet', MainStreetRightGate:'MainStreet', BackStreetGate:'BackStreet' },
+  Grave:{ MainStreetGate:'MainStreet' }, ClockTowerRoof:{ MainStreetGate:'MainStreet' }, CafeteriaHole:{ MainStreetGate:'MainStreet' },
+  ArenaEntrance:{ MainStreetGate:'MainStreet', ArenaEntranceGate:'ArenaMain' }, BackStreet:{ FriendStreetGate:'FriendStreet' } };
+// どこから来た場所か（入口のない場所の出口の行き先・ワープのときは来たところ）
+const PARENT = { Grave:'MainStreet', ClockTowerRoof:'MainStreet', ArenaEntrance:'MainStreet', HospitalFront:'MainStreet', Heliport:'MainStreet', CafeteriaHole:'MainStreet', MainStreetShop:'MainStreet',
+  HeliportB1:'Heliport', ArenaMain:'ArenaEntrance', BackStreet:'FriendStreet', Rooftop:'Dormitory1F', CommanderRoom:'School1F', BriefingRoom:'School1F', ClassRoomMC05A:'School1F', ClassRoomMC05B:'School1F', AegisHangar:'School1F',
+  School1F:'MainStreet', Dormitory1F:'MainStreet', ShoppingStreet:'MainStreet', FriendStreet:'MainStreet' };
 function areaFiles(area){
   if (area === 'MainStreet') return [FILES[0], FILES[1], extraFile()];
   return [{ id:'kichi/field_' + area + '.glb', name:'field_' + area + '.glb', label:AREA_JP[area] || area },
@@ -416,13 +441,14 @@ function tintScene(root, tint){
   root.traverse((o) => { if (o.isMesh){ o.matrixAutoUpdate = false; o.updateMatrix(); const sky = [].concat(o.material).some((m) => /^Sky/.test(m.name));
     const ms = [].concat(o.material).map((m) => m.emissiveMap ? glowBasic(m, emColor(m.name)) : m);
     ms.forEach((m) => { if (!sky && m.color) m.color.multiply(tint); m.fog = !sky; if (sky) m.depthWrite = false;
+      if (/^Sky/.test(m.name) && !/Opaque/.test(m.name)){ m.transparent = true; m.alphaTest = 0.02; }   // 雲の空は透ける（そのままだと黒い帯になる）
       // 光の筋（LightCylinder の Light01〜13）は足し算で重ねる（そのままだと黒い円すいに見える）
       if (/^Light(\d|Night)/.test(m.name)){ m.blending = THREE.AdditiveBlending; m.transparent = true; m.depthWrite = false; m.alphaTest = 0; m.fog = false; if (m.color) m.color.multiplyScalar(0.5); } });
     if (sky){ o.renderOrder = -2; o.frustumCulled = false; } o.material = Array.isArray(o.material) ? ms : ms[0]; } });
 }
 function disposeTree(root){ root.traverse((o) => { if (o.geometry) o.geometry.dispose(); for (const m of [].concat(o.material || [])){ for (const k of ['map', 'emissiveMap']) if (m[k]) m[k].dispose(); m.dispose && m.dispose(); } }); }
 // 場所を組み立てる（from：前にいた場所。戻ってきたときは、その入口の前に立つ）
-async function loadArea(area, bufs, from, via){
+async function loadArea(area, bufs, from, via, warpTo){
   const fs = areaFiles(area);
   if (AREA_G){ scene.remove(AREA_G); disposeTree(AREA_G); AREA_G = null; }
   for (const n of NPCS){ scene.remove(n.obj); if (n.bub) n.bub.remove(); } NPCS.length = 0; GATE_OBJS = [];
@@ -438,8 +464,8 @@ async function loadArea(area, bufs, from, via){
   // 通ってきた入口の左右（ふれあい通りは左と右の2か所でつながっている）
   const side = (n) => ((n || '').match(/Left|Right/) || [''])[0], sv = side(via);
   const pick = (arr) => arr.find((e) => side(e.n) === sv) || arr[0];
-  if (from && area === 'MainStreet'){ const names = Object.entries(GATES[area] || {}).filter(([, v]) => v === from).map(([k]) => k); const ge = pick(ROUTE.events.filter((e) => names.includes(e.n))); if (ge) at = new THREE.Vector3(...ge.p); }
-  else if (area !== 'MainStreet'){ const ms = ROUTE.events.filter((e) => /Gate$/.test(e.n) && /MainStreet|Campus/i.test(e.n)); const ge = pick(ms) || ROUTE.events.find((e) => /Gate$/.test(e.n)); if (ge) at = new THREE.Vector3(...ge.p); }
+  if (from){ const names = Object.entries(GATES[area] || {}).filter(([, v]) => v === from).map(([k]) => k); const ge = pick(ROUTE.events.filter((e) => names.includes(e.n))); if (ge) at = new THREE.Vector3(...ge.p); }
+  if (warpTo){ const w = ROUTE.wps.find((x) => x.n === warpTo) || ROUTE.events.find((x) => x.n === warpTo); if (w) at = new THREE.Vector3(...w.p); }
   if (at) S = nearestU(at) * curveLen; else S = lenAtIndex(Math.max(0, ROUTE.wps.findIndex((w) => w.n === ROUTE.start)));
   S = Math.max(1.5, Math.min(curveLen - 1.5, S));
   addGates();
@@ -455,13 +481,13 @@ function arrowTex(){
 }
 let ARROW_T = null;
 function gateTargets(){
-  const g = GATES[AREA];
-  if (g) return ROUTE.events.filter((e) => g[e.n]).map((e) => ({ e, to:g[e.n] }));
-  // ほかの場所：入口の名前に MainStreet がつくもの（なければ …Gate 全部）→ メイン通りへ
-  const ev = ROUTE.events.filter((e) => /Gate$/.test(e.n));
-  const ms = ev.filter((e) => /MainStreet|Campus/i.test(e.n));
-  return (ms.length ? ms : ev.slice(0, 1)).map((e) => ({ e, to:'MainStreet' }));
+  const g = GATES[AREA] || {};
+  const out = ROUTE.events.filter((e) => g[e.n] && hasAreaOrMain(g[e.n]) !== null).map((e) => ({ e, to:g[e.n] }));
+  // 入口のデータがない場所（部屋など）は、道のはじめに、もとの場所へ戻る出口を置く
+  if (!out.some((x) => x.to === (PARENT[AREA] || 'MainStreet')) && AREA !== 'MainStreet' && ROUTE.wps.length) out.push({ e:{ n:'BackGate', p:ROUTE.wps[0].p }, to:PARENT[AREA] || 'MainStreet' });
+  return out;
 }
+const hasAreaOrMain = (a) => a === 'MainStreet' || true;
 function addGates(){
   if (!ARROW_T) ARROW_T = arrowTex();
   for (const { e, to } of gateTargets()){
@@ -472,7 +498,7 @@ function addGates(){
     AREA_G.add(m); GATE_OBJS.push({ m, s: u * curveLen, to, name:e.n, asked:false });
   }
 }
-const INDOOR = { School1F:1, Dormitory1F:1 };
+const INDOOR = { School1F:1, Dormitory1F:1, CommanderRoom:1, BriefingRoom:1, ClassRoomMC05A:1, ClassRoomMC05B:1, MainStreetShop:1, CafeteriaHole:1, HeliportB1:1, ArenaMain:1, AegisHangar:1 };
 let GOING = false;
 async function gateTick(now){
   for (const g of GATE_OBJS){
@@ -486,13 +512,13 @@ async function gateTick(now){
     if (await ask('', jp + 'に行く', 'やめる', '行く')) goArea(g.to, g.name);
   }
 }
-async function goArea(to, via){
+async function goArea(to, via, warpTo){
   if (GOING) return; GOING = true; TALKING = true;
   $('#black').classList.add('on');
   try{
     const bufs = {}; const fs = areaFiles(to);
     for (const f of fs){ toast('読み込んでいます…'); bufs[f.name] = await getAsset(f, IDX); }
-    const from = AREA; await loadArea(to, bufs, from, via);
+    const from = AREA; await loadArea(to, bufs, warpTo ? null : from, via, warpTo);
     placeNpcs();   // セリフと声はこの時間帯のものをそのまま使う（作り直さないので軽い）
   }catch(e){ toast('移れませんでした：' + e.message); }
   await new Promise((r) => setTimeout(r, 300));
@@ -527,7 +553,7 @@ function play(name, fade = 0.2){
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 function camSetting(p){
   // 近くのカメラ設定を混ぜる（ゲームの PointCamera）
-  const base = ROUTE.baseCam || { height:1.25, distance:6.13, angleH:6, angleV:-4.5, fov:35 };   // 場所全体のカメラ（ゲームの Route のカメラ）があればそれ
+  const base = ROUTE.baseCam || (AREA === 'MainStreet' || ROUTE.cams.length ? { height:1.25, distance:6.13, angleH:6, angleV:-4.5, fov:35 } : { height:1.3, distance:5.6, angleH:0, angleV:-11, fov:38 });   // カメラのデータがない場所は、少し上から見下ろす   // 場所全体のカメラ（ゲームの Route のカメラ）があればそれ
   let wsum = 0; const acc = { height:0, distance:0, angleH:0, angleV:0, fov:0 };
   for (const c of ROUTE.cams){
     if (!c.p) continue;
@@ -612,7 +638,7 @@ function setupInput(){
   addEventListener('keydown', (e) => { keys[e.key] = true; });
   addEventListener('keyup', (e) => { keys[e.key] = false; });
   // 試し用（テストから）
-  window.__kichi = { pick:(x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); return rc.intersectObjects(scene.children, true).slice(0, 4).map((h) => { const pth = []; let o = h.object; while (o && o !== scene){ pth.unshift(o.name); o = o.parent; } return pth.slice(-3).join('/') + ' :: ' + [].concat(h.object.material).map((m) => m.name).join('+') + ' d=' + h.distance.toFixed(1); }); }, area:() => AREA, gates:() => GATE_OBJS.map((g) => ({ s:g.s, to:g.to, name:g.name })), goArea:(a, v) => goArea(a, v), stand:() => ST && { ms:ST.ms, es:ST.es, w:$('#stand').offsetWidth, h:$('#stand').offsetHeight }, npcs:() => NPCS, talking:() => TALKING, openTalk:(i) => openTalk(NPCS[i]), get S(){ return S; }, set S(v){ S = v; }, len:() => curveLen, stick, keys, player:() => player, anim:() => curAct && curAct.getClip().name };
+  window.__kichi = { pick:(x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); return rc.intersectObjects(scene.children, true).slice(0, 4).map((h) => { const pth = []; let o = h.object; while (o && o !== scene){ pth.unshift(o.name); o = o.parent; } return pth.slice(-3).join('/') + ' :: ' + [].concat(h.object.material).map((m) => m.name).join('+') + ' d=' + h.distance.toFixed(1); }); }, area:() => AREA, gates:() => GATE_OBJS.map((g) => ({ s:g.s, to:g.to, name:g.name })), goArea:(a, v, w) => goArea(a, v, w), warpList:() => warpList(), stand:() => ST && { ms:ST.ms, es:ST.es, w:$('#stand').offsetWidth, h:$('#stand').offsetHeight }, npcs:() => NPCS, talking:() => TALKING, openTalk:(i) => openTalk(NPCS[i]), get S(){ return S; }, set S(v){ S = v; }, len:() => curveLen, stick, keys, player:() => player, anim:() => curAct && curAct.getClip().name };
 }
 
 /* ===== 水（海と、噴水の前の池）。ゲームでは別の部品なので、ここで足す ===== */
@@ -1121,6 +1147,34 @@ $('#btnLog').onclick = () => { let a = []; try{ a = JSON.parse(localStorage.getI
   $('#logBody').innerHTML = a.length ? a.map((l) => `<h2>${esc(l.title)}（${esc(l.who)}・${esc(l.slot)}・${new Date(l.at).toLocaleString('ja-JP')}）</h2>` + l.lines.map((x) => `<p class="${x.who === 'me' ? 'me' : ''}">${x.who === 'me' ? 'あなた' : esc(l.who)}：${esc(x.text)}</p>`).join('')).join('') : '<p>まだクリアした交流はありません。</p>';
   $('#logv').classList.add('on'); };
 $('#logClose').onclick = () => $('#logv').classList.remove('on');
+// 🗺 ワープ：入れた場所へ直接・今いる場所の名前つきの地点へ
+const PT_JP = [[/Start/, 'はじめ'], [/End/, 'おわり'], [/Gate$/, '入口'], [/Point/, '']];
+function ptName(n){ let t = n.replace(/Point(Left|Right)*$/, '').replace(/Gate$/, '（入口）').replace(/([a-z])([A-Z0-9])/g, '$1 $2'); return t; }
+function warpList(){
+  const areas = AREA_LIST.map((a) => ({ a, jp:AREA_JP[a], ok: a === 'MainStreet' || hasArea(a), cur: a === AREA }));
+  const seen = new Set(); const pts = [];
+  for (const w of ROUTE.wps) if (w.n && !/^(Waypoint|Room(Left|Right))/.test(w.n) && !/(Left|Right)$/.test(w.n) && !seen.has(w.n)){ seen.add(w.n); pts.push({ n:w.n, p:w.p }); }
+  for (const e of ROUTE.events) if (/Gate$/.test(e.n) && !seen.has(e.n)){ seen.add(e.n); pts.push({ n:e.n, p:e.p }); }
+  return { areas, pts };
+}
+async function warpPoint(p){
+  if (TALKING || GOING) return; $('#warpv').classList.remove('on');
+  $('#black').classList.add('on'); await new Promise((r) => setTimeout(r, 250));
+  S = Math.max(1.5, Math.min(curveLen - 1.5, nearestU(new THREE.Vector3(...p)) * curveLen));
+  for (const g of GATE_OBJS) if (Math.abs(S - g.s) < 3) g.asked = true;
+  placePlayer(0, true); await new Promise((r) => setTimeout(r, 200)); $('#black').classList.remove('on');
+}
+$('#btnWarp').onclick = () => {
+  if (TALKING || GOING) return;
+  const { areas, pts } = warpList();
+  $('#warpAreas').innerHTML = areas.map((x) => `<button data-a="${x.a}" class="${x.cur ? 'cur' : ''}" ${x.ok ? '' : 'disabled'}>${esc(x.jp)}${x.ok ? '' : '（素材なし）'}</button>`).join('');
+  $('#warpHere').textContent = (AREA_JP[AREA] || AREA) + 'の中';
+  $('#warpPts').innerHTML = pts.length ? pts.map((x, i) => `<button data-i="${i}">${esc(ptName(x.n))}</button>`).join('') : '<span style="font-size:13px;opacity:.7">名前のある地点はありません</span>';
+  $('#warpAreas').querySelectorAll('button').forEach((b) => b.onclick = () => { const a = b.dataset.a; $('#warpv').classList.remove('on'); if (a === AREA) return; goArea(a, null, '__warp'); });
+  $('#warpPts').querySelectorAll('button').forEach((b) => b.onclick = () => warpPoint(pts[+b.dataset.i].p));
+  $('#warpv').classList.add('on');
+};
+$('#warpClose').onclick = () => $('#warpv').classList.remove('on');
 // 時間帯が変わったら
 let slotAsked = '';
 setInterval(async () => {

@@ -13,7 +13,7 @@ if (!KD || !TD || !existsSync(KD) || !existsSync(TD)) { console.log('SKIP（KICH
 const AR = process.env.AREA_DIR || '/tmp/ar';
 const files = { 'kichi/MainStreet.glb':'field_w.glb', 'kichi/route_MainStreet.json':'route.json', 'kichi/char_RKayamori.glb':'kayamori_w.glb', 'kichi/char_ADate.glb':'date_w.glb', 'kichi/extra_noon.glb':'x_noon_w.glb', 'kichi/extra_evening.glb':'x_evening_w.glb', 'kichi/extra_night.glb':'x_night_w.glb', 'kichi/field_School1F.glb':'field_w.glb', 'kichi/route_School1F.json':'route.json' };
 const byH = {}, idx = {};
-for (const a of ['School1F','Dormitory1F','ShoppingStreet','FriendStreet']){ if (!existsSync(path.join(AR, a, 'field_w.glb'))) continue; files['kichi/field_' + a + '.glb'] = path.join(AR, a, 'field_w.glb'); files['kichi/route_' + a + '.json'] = path.join(AR, 'route_' + a + '.json'); for (const sl of ['noon','evening','night']) files['kichi/extra_' + a + '_' + sl + '.glb'] = path.join(AR, a, 'x_' + sl + '_w.glb'); }
+for (const a of (process.env.AREAS || 'School1F,Dormitory1F,ShoppingStreet,FriendStreet').split(',')){ if (!existsSync(path.join(AR, a, 'field_w.glb'))) continue; files['kichi/field_' + a + '.glb'] = path.join(AR, a, 'field_w.glb'); files['kichi/route_' + a + '.json'] = path.join(AR, 'route_' + a + '.json'); for (const sl of ['noon','evening','night']) files['kichi/extra_' + a + '_' + sl + '.glb'] = path.join(AR, a, 'x_' + sl + '_w.glb'); }
 for (const [id, f] of Object.entries(files)) { const b = readFileSync(path.isAbsolute(f) ? f : path.join(KD, f)); const h = createHash('sha256').update(b).digest('hex'); byH[h] = b; idx[id] = { h, name:f, size:b.length }; }
 const PREPQ = [], TALKQ = [], TTSQ = [];
 const WAV = (() => { const n = 22050, b = Buffer.alloc(44 + n * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVE', 8); b.write('fmt ', 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(22050, 24); b.writeUInt32LE(44100, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40); return b; })();
@@ -55,7 +55,7 @@ for (const sl of SLOTS){
   await page.waitForFunction(() => document.querySelector('#freeT').classList.contains('go'), null, { timeout: 120000 }).catch(() => {});
   for (const a of (process.env.AREAS || 'School1F,Dormitory1F,ShoppingStreet,FriendStreet').split(',')){
     const g = (await page.evaluate(() => __kichi.gates())).find((x) => x.to === a);
-    await page.evaluate(([a, v]) => __kichi.goArea(a, v), [a, g && g.name]);
+    await page.evaluate(([a, v]) => __kichi.goArea(a, v, v ? undefined : '__warp'), [a, g && g.name]);
     await page.waitForFunction((a) => __kichi.area() === a && !__kichi.talking(), a, { timeout: 120000 });
     await page.waitForTimeout(2500);
     const info = await page.evaluate(() => ({ S: __kichi.S, len: __kichi.len(), gates: __kichi.gates() }));

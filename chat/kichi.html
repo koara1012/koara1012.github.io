@@ -188,8 +188,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 /* ===== 版と変えたこと（画面の一番上に出す） ===== */
-const VERSION = '第7版（2027-01-02 02:40:00 更新）';
+const VERSION = '第8版（2027-01-02 03:00:00 更新）';
 const VER_LOG = [
+  '第8版：時間帯ごとの本物の空（昼・夕方・夜）と、その時間帯だけの建物（夜に窓が光る建物・夕方のアリーナなど）を足した。窓・街灯などは、ゲームの材質のデータどおりの色で光る（夜は強く、夕方は少し、昼はほんのり）。素材 extra_noon / extra_evening / extra_night.glb をパソコンの［素材を入れる］から入れる（今の時間帯の分だけ受け取る）。',
   '第7版：キャラ全員（64人）の基地用の形が使えるようになった。トークのキャラ（声あり）と、立ち絵画面のキャラ（立ち絵あり）と、3Dの形の3つがそろった人が、すれ違う人として出る（名前から自動で結びつける。違うときは始まりの画面の［🧩 形の結びつけ］で選ぶ・出さないこともできる）。形は、その時間帯に会う人の分だけ受け取る。パソコンの［素材を入れる］で char_〜.glb をまとめて選べる。',
   '第6版：話しかけ・交流の画面を、立ち絵画面と同じ見た目にした（名前の札・文字の枠・右上に［選択肢］［次へ］［終わる］・タップで入力）。［選択肢］を押すと毎回選択肢が出る。［次へ］は何も言わずにキャラに続けてもらう。始まりの画面で AI（Gemini／Grok）を選べる（次から前に選んだほう）。シナリオ：題・出る人・流れを書いておくと、出る人はその人たちだけになり、すれ違いのひとこと・話しかけ・交流がその流れに沿って進む（済んだ交流も次に伝える）。夜を少し明るくした。セリフと声は［OK］のあとに作る。',
   '第5版：掲示板の板が消えていたのを直した（メイン通りの素材 field.glb を作り直したので、パソコンで kichi.html?import を開いて field.glb だけ入れ直す）。ページの住所の最後に ?import を付けると、いつでも素材を入れ直せる。話しかけ中のタップを取りこぼさないようにした。',
@@ -217,6 +218,7 @@ const FILES = [
   { id:'kichi/char_RKayamori.glb', name:'kayamori.glb', label:'茅森さん' },
 ];
 // すれ違う人の形：R2 の kichi/char_<コード>.glb（パソコンのファイル名は char_<コード>.glb。伊達さんだけ前からの date.glb も使える）
+const extraFile = () => ({ id:'kichi/extra_' + timeSlot() + '.glb', name:'extra_' + timeSlot() + '.glb', label:'空と時間帯の建物', opt:true });
 const charFile = (code) => ({ id:'kichi/char_' + code + '.glb', name:'char_' + code + '.glb', label:code, code });
 let IDX = {};
 
@@ -279,7 +281,7 @@ function importUI(){
       const files = [...ev.target.files]; const items = [];
       for (const fl of files){
         let f = FILES.find((x) => x.name === fl.name); const mc = /^char_([A-Za-z0-9]+)\.glb$/.exec(fl.name);
-        if (!f && mc) f = charFile(mc[1]); if (!f && fl.name === 'date.glb') f = charFile('ADate'); if (!f) continue;
+        if (!f && mc) f = charFile(mc[1]); if (!f && fl.name === 'date.glb') f = charFile('ADate'); const mx = /^extra_(noon|evening|night)\.glb$/.exec(fl.name); if (!f && mx) f = { id:'kichi/extra_' + mx[1] + '.glb', name:fl.name, label:'空と時間帯の建物（' + mx[1] + '）' }; if (!f) continue;
         const buf = await fl.arrayBuffer(); items.push({ f, buf, h: await sha256(buf), size: buf.byteLength });
       }
       if (!items.length) throw new Error('名前の合うファイルがありませんでした（' + FILES.map((x) => x.name).join('・') + '）');
@@ -334,7 +336,7 @@ async function boot(){
   }
   try{
     const bufs = {}; let n = 0;
-    for (const f of FILES){
+    for (const f of [...FILES, extraFile()]){
       setMsg('<p>素材を受け取っています：' + esc(f.label) + '</p>');
       bufs[f.name] = await getAsset(f, idx, (r) => setBar((n + r) / FILES.length));
       setBar(++n / FILES.length);
@@ -349,13 +351,16 @@ async function boot(){
 // 目と口は顔の少し手前に描く（ゲームでは顔に重ねて描いている）
 function fixFace(root){ root.traverse((o) => { if (o.isMesh && /^(Eye|Mouth)_Mesh/.test(o.name)){ const m = o.material; m.polygonOffset = true; m.polygonOffsetFactor = -8; m.polygonOffsetUnits = -8; o.renderOrder = 2; } }); }
 // 窓や街灯が光る画像（ゲームの Emissive）。夕方・夜だけ、色を掛けたあとに足す。
-// どの材質が光るかはゲームの材質のデータで決める（まだ調べ中なので、今は光らせない）
-const EM_MATS = null;
-function glowBasic(m, k){
+// どの材質が光るか・光の色は、ゲームの材質のデータ（_EMISSION_ENABLED と _EmissionColor）どおり
+const EMCOL = { ArtifactObject_Em01_Mat:[1.98,1.16,0.66], ArtifactObject_Em01_CutOff_Mat:[1.98,1.16,0.66], ArtifactObject_Em02_Mat:[3.39,2.06,1.28],
+  MainStreet_Opaque_Night_Mat:[1.92,1.38,0.66], MainStreetArena_Night_Mat:[3.5,3.85,3.95], MainStreetArena_Evening_Mat:[0.82,0.52,0.31], MainStreet_Nixi_Mat:[0.15,0.43,1.41] };
+let HAS_SKY = false;
+function emColor(name){ const c = EMCOL[String(name).replace(/_NoShadow$/, '')]; if (!c) return null; const k = { noon:0.25, evening:0.8, night:1 }[timeSlot()] ?? 1; return c.map((v) => v * k); }
+function glowBasic(m, col){
   const b = new THREE.MeshBasicMaterial({ name:m.name, map:m.map, color:0xffffff, side:m.side, alphaTest:m.alphaTest, transparent:m.transparent, depthWrite:m.depthWrite, fog:true });
-  if (k > 0){ const em = m.emissiveMap; b.onBeforeCompile = (sh) => { sh.uniforms.emMap = { value:em }; sh.uniforms.emK = { value:k };
-    sh.fragmentShader = 'uniform sampler2D emMap;\nuniform float emK;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += texture2D(emMap, vMapUv).rgb * emK;\n#include <opaque_fragment>'); };
-    b.customProgramCacheKey = () => 'glow' + k; }
+  if (col){ const em = m.emissiveMap, v = new THREE.Vector3(...col); b.onBeforeCompile = (sh) => { sh.uniforms.emMap = { value:em }; sh.uniforms.emC = { value:v };
+    sh.fragmentShader = 'uniform sampler2D emMap;\nuniform vec3 emC;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += texture2D(emMap, vMapUv).rgb * emC;\n#include <opaque_fragment>'); };
+    b.customProgramCacheKey = () => 'glow'; }
   return b;
 }
 function parseGLB(buf){ return new Promise((res, rej) => new GLTFLoader().parse(buf, '', res, rej)); }
@@ -376,10 +381,15 @@ async function build(bufs){
   const field = await parseGLB(bufs['field.glb']);
   const emK = { noon:0, evening:0.55, night:1.15 }[timeSlot()] ?? 0;
   field.scene.traverse((o) => { if (o.isMesh){ o.matrixAutoUpdate = false; o.updateMatrix();
-    const ms = [].concat(o.material).map((m) => m.emissiveMap ? glowBasic(m, EM_MATS && EM_MATS.test(m.name) ? emK : 0) : m);
+    const ms = [].concat(o.material).map((m) => m.emissiveMap ? glowBasic(m, emColor(m.name)) : m);
     ms.forEach((m) => { m.color && m.color.multiply(tint); m.fog = true; });
     o.material = Array.isArray(o.material) ? ms : ms[0]; } });
   scene.add(field.scene);
+  const xn = extraFile().name;
+  if (bufs[xn]){ const x = await parseGLB(bufs[xn]); x.scene.traverse((o) => { if (o.isMesh){ o.matrixAutoUpdate = false; o.updateMatrix(); const sky = [].concat(o.material).some((m) => /^Sky/.test(m.name));
+      const ms = [].concat(o.material).map((m) => m.emissiveMap ? glowBasic(m, emColor(m.name)) : m);
+      ms.forEach((m) => { if (!sky && m.color) m.color.multiply(tint); m.fog = !sky; if (sky){ m.depthWrite = false; } });
+      if (sky){ o.renderOrder = -2; o.frustumCulled = false; } o.material = Array.isArray(o.material) ? ms : ms[0]; } }); scene.add(x.scene); HAS_SKY = true; }
   addWater(look);
   // 道すじ（ゲームのデータ：Catmull-Rom）
   const pts = ROUTE.wps.map((w) => new THREE.Vector3(w.p[0], w.p[1], w.p[2]));

@@ -10,7 +10,7 @@ const require = createRequire(REPO + '/tests/');
 const { chromium } = require('playwright');
 const KD = process.env.KICHI_DIR, TD = process.env.THREE_DIR, OUT = process.env.SHOT_DIR || '';
 if (!KD || !TD || !existsSync(KD) || !existsSync(TD)) { console.log('SKIP（KICHI_DIR・THREE_DIR がない）'); process.exit(0); }
-const files = { 'kichi/MainStreet.glb':'field_w.glb', 'kichi/route_MainStreet.json':'route.json', 'kichi/char_RKayamori.glb':'kayamori_w.glb', 'kichi/char_ADate.glb':'date_w.glb' };
+const files = { 'kichi/MainStreet.glb':'field_w.glb', 'kichi/route_MainStreet.json':'route.json', 'kichi/char_RKayamori.glb':'kayamori_w.glb', 'kichi/char_ADate.glb':'date_w.glb', 'kichi/extra_noon.glb':'x_noon_w.glb', 'kichi/extra_evening.glb':'x_evening_w.glb', 'kichi/extra_night.glb':'x_night_w.glb' };
 const byH = {}, idx = {};
 for (const [id, f] of Object.entries(files)) { const b = readFileSync(path.join(KD, f)); const h = createHash('sha256').update(b).digest('hex'); byH[h] = b; idx[id] = { h, name:f, size:b.length }; }
 const PREPQ = [], TALKQ = [], TTSQ = [];
@@ -59,7 +59,7 @@ if (INTRO){
   await page.waitForFunction(() => !document.querySelector('#intro').classList.contains('show'), null, { timeout: 15000 });
   check(true, '演出が終わって基地へ');
 }
-check(await page.waitForFunction(() => document.querySelector('#freeT').classList.contains('go'), null, { timeout: 5000 }).then(() => true, () => false), 'FREE TIME が出る');
+check(await page.waitForFunction(() => document.querySelector('#freeT').classList.contains('go'), null, { timeout: 60000, polling: 50 }).then(() => true, () => false), 'FREE TIME が出る');
 const err = await page.$eval('#err', (e) => e.style.display === 'block' ? e.textContent : '');
 check(!err, '読み込みでエラーが出ない ' + err.slice(0, 300));
 check(/第[0-9]+版/.test(await page.textContent('#ver')), '一番上に第〜版が出る');

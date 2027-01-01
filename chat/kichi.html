@@ -31,6 +31,59 @@ html,body{margin:0;height:100%;overflow:hidden;background:#1c1830;color:#fff;fon
 #rot{position:fixed;inset:0;z-index:20;background:#1c1830;display:none;align-items:center;justify-content:center;font-size:16px;text-align:center;padding:20px}
 @media (orientation:portrait) and (pointer:coarse){ #rot{display:flex} }
 #fps{position:fixed;right:calc(env(safe-area-inset-right) + 8px);top:calc(env(safe-area-inset-top) + 6px);font-size:11px;background:rgba(20,16,40,.5);padding:3px 7px;border-radius:8px;z-index:5}
+#black{position:fixed;inset:0;background:#000;opacity:0;transition:opacity .6s;z-index:31;pointer-events:none}
+#black.on{opacity:1}
+#intro{position:fixed;inset:0;z-index:30;background:#000;overflow:hidden;display:none;--u:7.5px;font-family:'Avenir Next','Futura','Helvetica Neue',sans-serif;color:#fff;-webkit-user-select:none;user-select:none}
+#intro.show{display:block}
+#intro .ph{position:absolute;inset:0;opacity:0;transition:opacity .5s}
+#intro .ph.on{opacity:1}
+#inArt,#inEyes div,#inBg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background-size:cover;background-position:center}
+#inArtW{position:absolute;inset:0;transform-origin:60% 45%}
+#inEyes div{opacity:0;transition:opacity .35s}
+#inEyes div.on{opacity:1}
+#inArtW.noart{background:radial-gradient(ellipse at 70% 40%,#4a3a66,#14101e 70%)}
+#inArc{position:absolute;inset:0;pointer-events:none}
+#inArc svg{position:absolute;inset:0;width:100%;height:100%}
+.inDay{position:absolute;left:0;top:0;transform-origin:0 0;white-space:nowrap}
+.inDay .dl{position:absolute;left:0;bottom:100%;font-size:calc(var(--u)*5.6);font-weight:500;margin:0 0 calc(var(--u)*.4) calc(var(--u)*3.2);text-shadow:0 0 6px rgba(0,0,0,.5)}
+.inDay .dg{display:flex;gap:calc(var(--u)*.6)}
+.inDay .dg b,.inTile{display:flex;align-items:center;justify-content:center;background:rgba(40,28,64,.86);color:#fff;font-weight:500;line-height:1}
+.inDay .dg b{width:calc(var(--u)*13);height:calc(var(--u)*17.5);font-size:calc(var(--u)*15.5)}
+#inBgW{position:absolute;inset:0;background:#1a1626}
+#inPanel{position:absolute;left:53%;top:0;right:0;bottom:0;background:rgba(196,194,214,.62);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);overflow:hidden}
+#inTl{position:absolute;left:0;right:0;top:0;will-change:transform}
+.inHr{position:absolute;left:4%;font-size:calc(var(--u)*3.1);color:rgba(60,56,80,.85);transform:translateY(-50%);font-weight:500}
+.inHl{position:absolute;left:28%;right:12%;height:1px;background:rgba(255,255,255,.75)}
+.inSl{position:absolute;left:25.5%;right:9.5%;border-radius:calc(var(--u)*1.6);background:rgba(72,70,82,.62);padding:calc(var(--u)*1.3) calc(var(--u)*2.4);box-sizing:border-box;overflow:hidden}
+.inSl.pk{background:rgba(156,72,140,.82)}
+.inSl span{display:block;font-size:calc(var(--u)*3.5);color:rgba(255,255,255,.62);padding-bottom:calc(var(--u)*.9);border-bottom:1px solid rgba(255,255,255,.35);font-family:var(--ff),sans-serif}
+.inSl.pk span{color:#fff}
+#inNow{position:absolute;left:calc(53% + 3%);right:0;top:50%;height:2px;background:#f2a6e6;box-shadow:0 0 6px #e070d0}
+#inNow:before{content:'';position:absolute;left:-5px;top:-4px;width:10px;height:10px;border-radius:50%;background:#fbd6f4}
+#inDate{position:absolute;left:6.9%;top:44%;width:11.3%;height:12%;background:rgba(40,28,64,.86);overflow:hidden}
+#inDate .l{position:absolute;left:9%;top:6%;font-size:calc(var(--u)*2.6);font-weight:500}
+#inDate .n{position:absolute;right:7%;bottom:8%;font-size:calc(var(--u)*6.4);font-weight:500;line-height:1}
+#inDate .n small{font-size:calc(var(--u)*2.4);margin-left:2px}
+#inDate i{position:absolute;left:10%;top:62%;width:42%;height:1.5px;background:rgba(255,255,255,.8);transform:rotate(-34deg);transform-origin:0 50%}
+#inClock{position:absolute;right:54%;top:44%;height:12%;display:flex;gap:calc(var(--u)*.8);align-items:stretch}
+.inTile{width:calc(var(--u)*10);font-size:calc(var(--u)*10.5)}
+.inTile.f{animation:inFlip .14s ease-out}
+@keyframes inFlip{from{transform:scaleY(.55);filter:brightness(1.4)}to{transform:none}}
+#inClock .c{width:calc(var(--u)*2.4);display:flex;flex-direction:column;justify-content:center;align-items:center;gap:calc(var(--u)*2)}
+#inClock .c:before,#inClock .c:after{content:'';width:calc(var(--u)*1);height:calc(var(--u)*1);border-radius:50%;background:#fff}
+#inWait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:15px;letter-spacing:.2em;opacity:.8;font-family:var(--ff),sans-serif;animation:inBlink 1.6s ease-in-out infinite}
+#inWait[hidden]{display:none}
+@keyframes inBlink{50%{opacity:.35}}
+
+
+#intro{--ff:'AkariFont','Hiragino Sans',sans-serif}
+#freeT{position:fixed;left:50%;top:38%;width:min(34vw,260px);height:min(34vw,260px);margin:calc(min(34vw,260px) / -2) 0 0 calc(min(34vw,260px) / -2);border:2px solid rgba(255,170,230,.9);border-radius:50%;display:none;align-items:center;justify-content:center;z-index:6;pointer-events:none;box-shadow:0 0 18px rgba(255,120,210,.5),inset 0 0 18px rgba(255,120,210,.35)}
+#freeT b{font-family:'Avenir Next','Futura',sans-serif;font-style:italic;font-weight:600;letter-spacing:.35em;color:#ffd0f0;font-size:min(4.4vw,30px);text-shadow:0 0 10px #ff70c8;white-space:nowrap}
+#freeT.go{display:flex;animation:ftIn 2.6s ease-out forwards}
+@keyframes ftIn{0%{opacity:0;transform:scale(.6)}18%{opacity:1;transform:scale(1)}75%{opacity:1}100%{opacity:0;transform:scale(1.08)}}
+#startQ{text-align:center}
+#startQ .q{font-size:15px;margin:14px 0 18px}
+#startQ .b{min-width:7em}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
@@ -42,6 +95,13 @@ html,body{margin:0;height:100%;overflow:hidden;background:#1c1830;color:#fff;fon
 </div>
 <div id="fps"></div>
 <div id="stick"><div id="knob"></div></div>
+<div id="intro">
+  <div class="ph" id="inA"><div id="inArtW"><div id="inArt"></div><div id="inEyes"></div></div><div id="inArc"></div></div>
+  <div class="ph" id="inB"><div id="inBgW"><div id="inBg"></div></div><div id="inPanel"><div id="inTl"></div></div><div id="inNow"></div>
+    <div id="inDate"><span class="l">Day</span><i></i><span class="n"></span></div><div id="inClock"></div></div>
+</div>
+<div id="black"></div>
+<div id="freeT"><b>FREE TIME</b></div>
 <div id="rot">iPhone を横にしてください</div>
 <div id="panel"><div class="box">
   <h1>🏫 基地を歩く（試し）</h1>
@@ -55,8 +115,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 /* ===== 版と変えたこと（画面の一番上に出す） ===== */
-const VERSION = '第2版（2027-01-01 23:45:00 更新）';
+const VERSION = '第3版（2027-01-02 00:40:00 更新）';
 const VER_LOG = [
+  '第3版：始まりに「この日を【〇〇】からプレイしますか？」→ 日付の演出（Day が回る → 時計が今の時刻まで進む。絵・背景・音は立ち絵画面の日付の演出と同じもの）→ 暗転 → カフェテリア前で「FREE TIME」。海と、噴水の前の2つの池に水を入れた（黒かったところ）。歩く・走るときに足音（ゲームの動きの足音の合図どおり、右と左で少し音を変える）。',
   '第2版：合言葉などをまちがえてエラーになったとき、エラー画面の［住所と合言葉を入れ直す］で直せるようにした（合言葉がちがうときは、すぐ入れ直しの画面を出す）。',
   '第1版：メイン通りを歩ける試しのページ。カフェテリア前から始まる。フローティングスティック（少し倒すと歩く・大きく倒すと走る）。道すじとカメラはゲームのデータどおり。昼・夕方・夜は今の時刻で自動。素材はパソコンから入れてサーバー（R2）に預け、iPhone で受け取る。'
 ];
@@ -199,7 +260,7 @@ async function boot(){
     }
     setMsg('<p>組み立てています…</p>');
     await build(bufs);
-    $('#panel').style.display = 'none';
+    await startDialog();
   }catch(e){ showErr(e); }
   $('#btns').innerHTML = $('#btns').innerHTML || '';
 }
@@ -224,6 +285,7 @@ async function build(bufs){
   const field = await parseGLB(bufs['field.glb']);
   field.scene.traverse((o) => { if (o.isMesh){ o.matrixAutoUpdate = false; o.updateMatrix(); [].concat(o.material).forEach((m) => { m.color && m.color.multiply(tint); m.fog = true; }); } });
   scene.add(field.scene);
+  addWater(look);
   // 道すじ（ゲームのデータ：Catmull-Rom）
   const pts = ROUTE.wps.map((w) => new THREE.Vector3(w.p[0], w.p[1], w.p[2]));
   curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.5);
@@ -338,7 +400,9 @@ function loop(){
   if (speedNow < 0.15) play('Idle'); else if (target === RUN || speedNow > WALK + 0.6) play('Run'); else play('Walk');
   if (curAct === acts.Walk) acts.Walk.timeScale = Math.max(0.6, speedNow / WALK);
   mixer.update(dt);
+  stepCheck();
   for (const n of NPCS) n.mixer.update(dt);
+  if (waterTex){ waterTex.offset.x += dt * 0.012; waterTex.offset.y += dt * 0.006; }
   placePlayer(dt, false);
   renderer.render(scene, camera);
   fpsN++; fpsT += dt; if (fpsT > 1){ $('#fps').textContent = Math.round(fpsN / fpsT) + ' fps'; fpsN = 0; fpsT = 0; }
@@ -352,7 +416,7 @@ function setupInput(){
   const move = (x, y) => { const dx = Math.max(-60, Math.min(60, x - stick.x0)), dy = Math.max(-60, Math.min(60, y - stick.y0)); stick.dx = x - stick.x0; kn.style.transform = `translate(${dx}px,${dy}px)`; };
   const up = () => { stick.on = false; stick.dx = 0; st.style.display = 'none'; };
   const cv = $('#cv');
-  cv.addEventListener('pointerdown', (e) => { if (stick.on) return; cv.setPointerCapture(e.pointerId); down(e.pointerId, e.clientX, e.clientY); });
+  cv.addEventListener('pointerdown', (e) => { audioUnlock(); if (stick.on) return; cv.setPointerCapture(e.pointerId); down(e.pointerId, e.clientX, e.clientY); });
   cv.addEventListener('pointermove', (e) => { if (stick.on && e.pointerId === stick.id) move(e.clientX, e.clientY); });
   const end = (e) => { if (e.pointerId === stick.id) up(); };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
@@ -360,6 +424,191 @@ function setupInput(){
   addEventListener('keyup', (e) => { keys[e.key] = false; });
   // 試し用（テストから）
   window.__kichi = { get S(){ return S; }, set S(v){ S = v; }, len:() => curveLen, stick, keys, player:() => player, anim:() => curAct && curAct.getClip().name };
+}
+
+/* ===== 水（海と、噴水の前の池）。ゲームでは別の部品なので、ここで足す ===== */
+const WATER = {
+  noon:    { sea:0x3f86c8, pool:0x7fc4ea },
+  evening: { sea:0xb2708e, pool:0xe4a2b8 },
+  night:   { sea:0x0c1838, pool:0x2a4470 },
+};
+const POOLS = [   // 上から見た形（x, z）。噴水の前の2つの池（左：飛び石・右：手の形の像）
+  [[-69.45,73.8],[-66.0,77.0],[-66.0,88.3],[-72.9,88.3],[-72.9,77.0]],
+  [[-55.15,73.8],[-51.6,77.0],[-51.6,88.3],[-58.7,88.3],[-58.7,77.0]],
+];
+let waterTex = null;
+function makeWaterTex(){
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 90; i++){ x.strokeStyle = `rgba(160,200,230,${0.15 + Math.random() * 0.25})`; x.lineWidth = 1 + Math.random() * 1.5; x.beginPath(); const y = Math.random() * 128, l = 10 + Math.random() * 30, px = Math.random() * 128; x.moveTo(px, y); x.quadraticCurveTo(px + l / 2, y + (Math.random() - .5) * 6, px + l, y); x.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function addWater(look){
+  const w = WATER[timeSlot()] || WATER.noon;
+  waterTex = makeWaterTex(); waterTex.repeat.set(0.35, 0.35);
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color:w.sea, map:waterTex, fog:true }));
+  sea.rotation.x = -Math.PI / 2; sea.position.y = -1.2; sea.renderOrder = -1; scene.add(sea);
+  for (const pts of POOLS){
+    const sh = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color:w.pool, map:waterTex, transparent:true, opacity:0.93, depthWrite:false }));
+    m.rotation.x = -Math.PI / 2; m.position.y = 0.02; scene.add(m);
+  }
+}
+
+/* ===== 音（足音は作って鳴らす） ===== */
+let actx = null, noiseBuf = null;
+function audioUnlock(){
+  try{ if (!actx){ const C = window.AudioContext || window.webkitAudioContext; if (C) actx = new C(); } if (actx && actx.state !== 'running') actx.resume().catch(() => {}); }catch(e){}
+  if (actx && !noiseBuf){ const n = actx.sampleRate * 0.25; noiseBuf = actx.createBuffer(1, n, actx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; }
+}
+function footstep(right, run){
+  if (!actx || actx.state !== 'running' || !noiseBuf) return;
+  const t = actx.currentTime, vol = run ? 0.32 : 0.22;
+  const src = actx.createBufferSource(); src.buffer = noiseBuf; src.playbackRate.value = (right ? 1.0 : 0.92) * (0.95 + Math.random() * 0.1);
+  const bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = (run ? 1500 : 1150) * (0.9 + Math.random() * 0.2); bp.Q.value = 1.1;
+  const g = actx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.001, t + (run ? 0.09 : 0.12));
+  src.connect(bp); bp.connect(g); g.connect(actx.destination); src.start(t, Math.random() * 0.1, 0.16);
+  // 靴の底の低い音
+  const o = actx.createOscillator(), g2 = actx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(right ? 120 : 108, t); o.frequency.exponentialRampToValueAtTime(60, t + 0.06);
+  g2.gain.setValueAtTime(vol * 0.9, t); g2.gain.exponentialRampToValueAtTime(0.001, t + 0.07); o.connect(g2); g2.connect(actx.destination); o.start(t); o.stop(t + 0.08);
+}
+// ゲームの動きに入っている足音の合図（秒・右か左）
+const STEPS = { Walk:[[0.48, true], [0.98, false]], Run:[[0.029, false], [0.396, true]] };
+let stepPrev = -1, stepClip = '';
+function stepCheck(){
+  if (!curAct) return; const nm = curAct.getClip().name, ev = STEPS[nm];
+  if (!ev || curAct.getEffectiveWeight() < 0.5){ stepClip = nm; stepPrev = -1; return; }
+  const d = curAct.getClip().duration, tm = curAct.time % d;
+  if (stepClip !== nm){ stepClip = nm; stepPrev = tm; return; }
+  for (const [at, right] of ev){ const hit = stepPrev <= tm ? (at > stepPrev && at <= tm) : (at > stepPrev || at <= tm); if (hit) footstep(right, nm === 'Run'); }
+  stepPrev = tm;
+}
+
+/* ===== 始まり：「この日を〜からプレイしますか？」→ 日付の演出 → FREE TIME ===== */
+const two = (n) => String(n).padStart(2, '0');
+const INTRO_SLOTS = [
+  ['m1','未明01','0:00','2:00'], ['m2','未明02','2:00','4:00'], ['ake','明け方','4:00','5:30'],
+  ['soc','早朝','5:30','6:30'], ['asa','朝','6:30','7:45'], ['kj','課業準備','7:45','8:30'], ['am1','午前01','8:30','10:30'], ['am2','午前02','10:30','12:30'],
+  ['hiru','昼','12:30','13:30'], ['pm1','午後01','13:30','15:00'], ['pm2','午後02','15:00','16:30'], ['kg','課業後','16:30','17:30'], ['yu','夕方','17:30','19:00'],
+  ['n1','夜01','19:00','20:30'], ['n2','夜02','20:30','22:00'], ['sy','深夜','22:00','24:00'],
+].map(([k, name, a, b]) => { const m = (t) => { const [h, mi] = t.split(':').map(Number); return h * 60 + mi; }; return { k, name, s:m(a), e:m(b) }; });
+const slotAt = (min) => { const m = ((min % 1440) + 1440) % 1440; return INTRO_SLOTS.find((x) => m >= x.s && m < x.e) || INTRO_SLOTS[0]; };
+const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+
+/* 立ち絵画面と同じ場所（IndexedDB）から、日付の演出の絵・背景・音・フォントを読む */
+const NK = IS_LAB ? { idb:'akariLab', pick:'lab.introPick' } : { idb:'charaNovel', pick:'novel.introPick' };
+const nidb = {
+  db:null,
+  open(){ return new Promise((res) => { try{ const r = indexedDB.open(NK.idb, 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => { this.db = r.result; res(true); }; r.onerror = () => res(false); }catch(e){ res(false); } }); },
+  get(k){ return new Promise((res) => { try{ const q = this.db.transaction('kv', 'readonly').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }catch(e){ res(null); } }); },
+};
+const REC = new Map(), URLS = new Map();
+async function loadRec(id){ if (!id || !nidb.db) return null; if (REC.has(id)) return REC.get(id); const r = await nidb.get('img:' + id); if (r) REC.set(id, r); return r; }
+function urlOf(id){ const a = REC.get(id); if (!a) return ''; if (!URLS.has(id)){ const ty = a.type && a.type.startsWith('image/') ? a.type : /\.jpe?g$/i.test(a.name || '') ? 'image/jpeg' : 'image/png'; URLS.set(id, URL.createObjectURL(new Blob([a.buf], { type: ty }))); } return URLS.get(id); }
+let INTRO = { arts:[], bgs:{}, se:null }, NGLOBAL = {}, seBuf = null;
+async function loadIntroCfg(){
+  if (!await nidb.open()) return;
+  NGLOBAL = (await nidb.get('global')) || {};
+  INTRO = Object.assign({ arts:[], bgs:{}, se:null }, (await nidb.get('intro')) || {});
+  if (NGLOBAL.font){ const r = await loadRec(NGLOBAL.font); if (r) try{ const ff = new FontFace('AkariFont', r.buf); await ff.load(); document.fonts.add(ff); }catch(e){} }
+}
+
+function startDialog(){
+  const sl = slotAt(nowMin());
+  $('#err').style.display = 'none'; setBar(1); $('#bar').style.display = 'none';
+  setMsg('<div id="startQ"><div class="q">この日を【' + esc(sl.name) + '】からプレイしますか？</div></div>');
+  $('#btns').innerHTML = '<div style="text-align:center"><button class="b sub" id="stNo">キャンセル</button><button class="b" id="stOk">OK</button></div>';
+  return new Promise((res) => {
+    $('#stNo').onclick = () => { location.href = './index.html'; };
+    $('#stOk').onclick = async () => {
+      audioUnlock();
+      $('#panel').style.display = 'none';
+      if (!new URLSearchParams(location.search).has('nointro')){ try{ await loadIntroCfg(); await playIntro(); }catch(e){ console.warn(e); } }
+      freeTime(); res();
+    };
+  });
+}
+function freeTime(){ const f = $('#freeT'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); setTimeout(() => f.classList.remove('go'), 2700); }
+
+const ease = (x) => x < 0 ? 0 : x > 1 ? 1 : 1 - Math.pow(1 - x, 3), ease2 = (x) => x < 0 ? 0 : x > 1 ? 1 : (x < .5 ? 4*x*x*x : 1 - Math.pow(-2*x + 2, 3) / 2);
+// 日付の演出（立ち絵画面の playIntro と同じ動き）。skip=true なら時間割だけ（時間帯が変わったとき）
+async function playIntro(opt = {}){
+  const d = new Date(), day = d.getDate(), wd = '日月火水木金土'[d.getDay()];
+  const end = opt.end != null ? opt.end : nowMin(), start = opt.start != null ? opt.start : 0;
+  const skip = !!opt.skip;
+  const slots = []; const inS = (m, a, b) => m >= a && m < b;
+  for (const off of [0, 1440]) for (const x of INTRO_SLOTS){ const a = x.s + off, b = x.e + off; if (a > 1440 + 330) continue; slots.push({ name:x.name, a, b, pink: inS(end, a, b) }); }
+  const plan = { day, wd, days:[-3, -2, -1, 0, 1].map((k) => day + k), startMin:start, nowMin: end < start ? end + 1440 : end, slots, slot:slotAt(end) };
+  let p = {}; try{ p = JSON.parse(localStorage.getItem(NK.pick) || '{}'); }catch(e){}
+  const art = INTRO.arts.find((a) => a.id === p.id) || INTRO.arts[0] || null, artId = art && art.id, eyeIds = art ? art.eyes || [] : [];
+  const bgId = INTRO.bgs[plan.slot.k] || NGLOBAL.bg;
+  for (const id of [artId, bgId, ...eyeIds]) if (id) await loadRec(id);
+  if (INTRO.se && actx && !seBuf){ try{ const r = await loadRec(INTRO.se); if (r) seBuf = await actx.decodeAudioData(r.buf.slice(0)); }catch(e){ seBuf = null; } }
+  const ov = $('#intro'); ov.classList.add('show'); const H = ov.clientHeight, Wd = ov.clientWidth; ov.style.setProperty('--u', (H / 100) + 'px');
+  $('#black').classList.remove('on');
+  const artW = $('#inArtW'); artW.classList.toggle('noart', !(artId && REC.get(artId)));
+  $('#inArt').style.backgroundImage = artId && REC.get(artId) ? `url("${urlOf(artId)}")` : '';
+  $('#inEyes').innerHTML = eyeIds.filter((id) => REC.get(id)).map((id) => `<div style="background-image:url('${urlOf(id)}')"></div>`).join('');
+  $('#inBg').style.backgroundImage = bgId && REC.get(bgId) ? `url("${urlOf(bgId)}")` : 'linear-gradient(#2a2440,#141020)';
+  const cx = -1.107 * H, cy = H / 2, R = 1.364 * H, step = 0.234;
+  $('#inArc').innerHTML = `<svg viewBox="0 0 ${Wd} ${H}"><circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="rgba(255,255,255,.9)" stroke-width="${Math.max(1.5, H * .004)}"/><g id="inDots"></g></svg>`
+    + plan.days.map((n) => n < 1 ? '<div class="inDay" style="display:none"></div>' : `<div class="inDay"><div class="dl">Day</div><div class="dg">${two(n).split('').map((x) => `<b>${x}</b>`).join('')}</div></div>`).join('');
+  const items = [...$('#inArc').querySelectorAll('.inDay')], dots = $('#inDots');
+  const placeDays = (pos, bigIdx, big) => { let dh = '';
+    items.forEach((el, i) => { if (plan.days[i] < 1) return; const a = (i - pos) * step, x = cx + R * Math.cos(a), y = cy + R * Math.sin(a), dd = Math.min(1, Math.abs(i - pos));
+      const b = i === bigIdx ? big : 0, sc = 0.74 + 0.26 * b;
+      el.style.transform = `translate(${x}px,${y}px) rotate(${a}rad) translate(${H * .035}px,0) scale(${sc}) translateY(-50%)`; el.style.opacity = String(1 - 0.12 * dd);
+      dh += `<circle cx="${x}" cy="${y}" r="${H * (.011 + .007 * b)}" fill="#fff"/>`; });
+    dots.innerHTML = dh; };
+  const ppm = H * 0.1467 / 60; let tl = '';
+  for (let h = 0; h <= 34; h++){ const y = h * 60 * ppm; tl += `<div class="inHr" style="top:${y}px">${h % 24 === 0 && h ? 24 : h % 24}:00</div>`; if (!plan.slots.some((x) => x.a <= h * 60 && x.b > h * 60)) tl += `<div class="inHl" style="top:${y}px"></div>`; }
+  for (const x of plan.slots){ const g = H * .012; tl += `<div class="inSl${x.pink ? ' pk' : ''}" style="top:${x.a * ppm + g / 2}px;height:${(x.b - x.a) * ppm - g}px"><span>${esc(x.name)}</span></div>`; }
+  $('#inTl').innerHTML = tl;
+  $('#inDate .n').innerHTML = `${two(plan.day)}<small>(${esc(plan.wd)})</small>`;
+  let lastTxt = '';
+  const setClock = (min) => { const m = Math.floor(min), hh = Math.floor(((m % 1440) + 1440) % 1440 / 60), mm = ((m % 60) + 60) % 60, txt = `${hh}:${two(mm)}`;
+    $('#inTl').style.transform = `translateY(${H / 2 - min * ppm}px)`;
+    if (txt === lastTxt) return; const old = lastTxt; lastTxt = txt;
+    const ch = String(hh).split('').concat([':'], two(mm).split('')), box = $('#inClock');
+    if (box.children.length !== ch.length) box.innerHTML = ch.map((x) => x === ':' ? '<span class="c"></span>' : '<span class="inTile"></span>').join('');
+    [...box.children].forEach((el, i) => { if (ch[i] === ':') return; if (el.textContent !== ch[i]){ el.textContent = ch[i]; if (old){ el.classList.remove('f'); void el.offsetWidth; el.classList.add('f'); } } }); };
+  $('#inClock').innerHTML = '';
+  placeDays(2, 2, 1); setClock(plan.startMin);
+  if (skip){ $('#inA').classList.remove('on'); $('#inB').classList.add('on'); } else { $('#inA').classList.add('on'); $('#inB').classList.remove('on'); }
+  const eyes = [...$('#inEyes').children];
+  let skipped = false; const onTap = () => { skipped = true; }; ov.addEventListener('pointerdown', onTap);
+  await new Promise((done) => {
+    const t0 = performance.now(); let seDone = false, eyeN = 0, phB = false;
+    const tick = () => {
+      const t = (performance.now() - t0) / 1000;
+      if (skipped){ setClock(plan.nowMin); done(); return; }
+      if (skip){
+        if (t >= 1.2) setClock(plan.startMin + (plan.nowMin - plan.startMin) * ease2((t - 1.2) / 2.8));
+        if (t >= 6.0){ setClock(plan.nowMin); done(); return; }
+        requestAnimationFrame(tick); return;
+      }
+      const lit = ease(t / 3.0);
+      $('#inArt').style.filter = `brightness(${0.3 + 0.7 * lit})`; artW.style.transform = `scale(${1.06 - 0.06 * lit})`;
+      if (t >= 1.0 && !seDone){ seDone = true; if (seBuf && actx && actx.state === 'running'){ try{ const sN = actx.createBufferSource(), g = actx.createGain(); sN.buffer = seBuf; g.gain.value = 0.9; sN.connect(g); g.connect(actx.destination); sN.start(0); }catch(e){} } }
+      const back = (g) => 1 + 2.2 * Math.pow(g - 1, 3) + 1.2 * Math.pow(g - 1, 2);
+      if (t < 1.0) placeDays(2, 2, 1 - ease2((t - 0.9) / 0.1));
+      else if (t < 1.42) placeDays(2 + ease2((t - 1.0) / 0.16), -1, 0);
+      else { const g = Math.min(1, (t - 1.42) / 0.14); placeDays(3, 3, g >= 1 ? 1 : back(g)); }
+      while (eyeN < eyes.length && t >= 2.0 + eyeN * 0.28){ eyes[eyeN].classList.add('on'); if (eyeN) eyes[eyeN - 1].classList.remove('on'); eyeN++; }
+      if (t >= 3.6 && !phB){ phB = true; $('#inB').classList.add('on'); setTimeout(() => $('#inA').classList.remove('on'), 500); }
+      if (t >= 4.1) setClock(plan.startMin + (plan.nowMin - plan.startMin) * ease2((t - 4.1) / 2.8));
+      if (t >= 8.9){ setClock(plan.nowMin); done(); return; }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  ov.removeEventListener('pointerdown', onTap);
+  $('#black').classList.add('on');
+  await new Promise((r) => setTimeout(r, 700));
+  ov.classList.remove('show'); $('#inA').classList.remove('on'); $('#inB').classList.remove('on');
+  await new Promise((r) => setTimeout(r, 200));
+  $('#black').classList.remove('on');
+  await new Promise((r) => setTimeout(r, 500));
 }
 
 window.__boot = boot;

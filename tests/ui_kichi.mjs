@@ -29,12 +29,24 @@ await page.route('https://srv.test/**', (r) => {
 await page.route('https://site.test/**', (r) => { const p = path.join(REPO, new URL(r.request().url()).pathname); r.fulfill({ body: readFileSync(p), contentType: p.endsWith('.html') ? 'text/html' : 'application/octet-stream' }); });
 await page.addInitScript(() => localStorage.setItem('chat.cfg', JSON.stringify({ url:'https://srv.test', token:'x' })));
 const t = process.env.KT || '';
-await page.goto('https://site.test/chat/kichi.html' + (t ? '?t=' + t : ''));
-await page.waitForFunction(() => document.querySelector('#panel').style.display === 'none' || document.querySelector('#err').style.display === 'block', null, { timeout: 180000 });
+const INTRO = !!process.env.KINTRO;
+await page.goto('https://site.test/chat/kichi.html?' + (t ? 't=' + t + '&' : '') + (INTRO ? '' : 'nointro=1'));
+await page.waitForFunction(() => document.querySelector('#stOk') || document.querySelector('#err').style.display === 'block', null, { timeout: 180000 });
+check(/この日を【.+】からプレイしますか/.test(await page.textContent('#msg')), '始まりに「この日を〜からプレイしますか？」');
+if (await page.$('#stOk')) await page.click('#stOk');
+if (INTRO){
+  await page.waitForTimeout(1500); check(await page.$eval('#intro', (e) => e.classList.contains('show')), '日付の演出が出る');
+  check(/Day/.test(await page.textContent('#inArc')), 'Day の弧');
+  await page.waitForTimeout(4500); await page.screenshot({ path:(OUT || '/tmp') + '/k_intro.png' });
+  await page.waitForFunction(() => !document.querySelector('#intro').classList.contains('show'), null, { timeout: 15000 });
+  check(true, '演出が終わって基地へ');
+}
+check(await page.waitForFunction(() => document.querySelector('#freeT').classList.contains('go'), null, { timeout: 5000 }).then(() => true, () => false), 'FREE TIME が出る');
 const err = await page.$eval('#err', (e) => e.style.display === 'block' ? e.textContent : '');
 check(!err, '読み込みでエラーが出ない ' + err.slice(0, 300));
-check(/第2版/.test(await page.textContent('#ver')), '一番上に第〜版が出る');
+check(/第[0-9]+版/.test(await page.textContent('#ver')), '一番上に第〜版が出る');
 const s0 = await page.evaluate(() => __kichi.S);
+check(await page.evaluate(() => document.querySelector('#panel').style.display === 'none'), 'パネルが閉じる');
 const shot = async (n) => { if (OUT) writeFileSync(path.join(OUT, n + '.png'), await page.screenshot()); };
 await page.waitForTimeout(800); await shot('k_start');
 // 右へ歩く（キー）
@@ -75,8 +87,8 @@ await p2.goto('https://site.test/chat/kichi.html');
 await p2.waitForSelector('#cfU', { timeout: 30000 });
 check(await p2.$eval('#cfU', (e) => e.value) === 'https://srv.test', '合言葉がちがうと入れ直しの画面（住所は入ったまま）');
 await p2.fill('#cfT', 'x'); await p2.click('#cfOk');
-await p2.waitForFunction(() => document.querySelector('#panel').style.display === 'none', null, { timeout: 180000 });
-check(true, '入れ直すと歩ける');
+await p2.waitForSelector('#stOk', { timeout: 180000 });
+check(true, '入れ直すと始まりの画面まで進む');
 check(errs.length === 0, 'ページのエラーなし ' + errs.join(' / '));
 await browser.close();
 console.log(`\n${ok} OK / ${ng} NG`);

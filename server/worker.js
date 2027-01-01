@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第163版（2027-01-02 03:30:00 更新・🏫 基地を歩く：AIを Gemini／Grok から選べる・シナリオ・選択肢モード・次へ）';
+const VERSION = '第164版（2027-01-02 04:00:00 更新・🏫 基地を歩く：ほかの場所（学舎・宿舎・フレーバー通り・ふれあい通り）と 30/60fps。セリフに今いる場所を渡す）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -2428,9 +2428,10 @@ const kichiScen = (b) => { const x = b && b.scenario; if (!x || typeof x !== 'ob
   const done = (Array.isArray(x.done) ? x.done : []).map((d) => String(d || '').slice(0, 60)).filter(Boolean).slice(-20);
   return `\n\n## シナリオ「${String(x.title || '').slice(0, 40)}」（この流れに沿って話を進める）\n${t}${done.length ? `\n- ここまでに済んだ交流：${done.join('・')}（次はその続きの段階）` : ''}`; };
 
+const kichiPlace = (b) => { const p = String((b && b.place) || '').trim().slice(0, 20); return !p || p === 'メイン通り' ? '基地のメイン通り（カフェテリア・噴水の広場・桜並木・海沿いの道）' : `基地の${p}`; };
 function kichiPrepUser(b, cs, ky) {
   const slot = String(b.slot || '').slice(0, 20), tm = String(b.time || '').slice(0, 10);
-  return `時間帯：${slot}${tm ? `（${tm}ごろ）` : ''}。場所：基地のメイン通り（カフェテリア・噴水の広場・桜並木・海沿いの道）。
+  return `時間帯：${slot}${tm ? `（${tm}ごろ）` : ''}。場所：${kichiPlace(b)}。
 キャラごとに次を作る（id はそのまま返す）：
 - pass：ユーザーとすれ違うときに、白い吹き出しでつぶやくひとこと。ちょうど3つ、それぞれちがう内容（各25字以内。独り言や、ユーザーへの軽い声かけ。時間帯に合わせる）
 - greet：4回目以降にすれ違ったときの短いあいさつ（15字以内）
@@ -2451,7 +2452,7 @@ function kichiPrepOut(r, cs, ky) {
 function kichiTalkUser(b, c) {
   const hist = (Array.isArray(b.hist) ? b.hist : []).slice(-30).map((h) => `${h && h.who === 'me' ? 'ユーザー' : c.name}: ${trunc(String((h && h.text) || '').replace(/\s+/g, ' '), 300)}`).join('\n');
   const turn = Math.max(0, Math.min(99, num(b.turn, 0)));
-  return `いま、基地のメイン通り（${String(b.slot || '').slice(0, 20)}）で、${c.name}とユーザーが「${String(b.title || '').slice(0, 30)}」という交流をしている。
+  return `いま、${kichiPlace(b)}（${String(b.slot || '').slice(0, 20)}）で、${c.name}とユーザーが「${String(b.title || '').slice(0, 30)}」という交流をしている。
 ${c.name}の次のセリフ（lines：1〜3個、各60字以内）を書く。ユーザーの言葉を受けて、話を少しずつ深める。
 choices：ユーザーが次に言うことの候補。ときどき（だいたい3回に1回）だけ2〜3個出す。それ以外は []（ユーザーは自由に話す）。各30字以内。
 end：話が自然に終わったら true（${turn >= 6 ? 'もう十分に話したので、そろそろ気持ちよく締めくくって true にする' : 'まだ始まったばかりなら false'}）。終わるときのセリフは、余韻のある締めにする。

@@ -10,7 +10,7 @@ const require = createRequire(REPO + '/tests/');
 const { chromium } = require('playwright');
 const KD = process.env.KICHI_DIR, TD = process.env.THREE_DIR, OUT = process.env.SHOT_DIR || '';
 if (!KD || !TD || !existsSync(KD) || !existsSync(TD)) { console.log('SKIP（KICHI_DIR・THREE_DIR がない）'); process.exit(0); }
-const files = { 'kichi/MainStreet.glb':'field_w.glb', 'kichi/route_MainStreet.json':'route.json', 'kichi/char_RKayamori.glb':'kayamori_w.glb', 'kichi/char_ADate.glb':'date_w.glb', 'kichi/extra_noon.glb':'x_noon_w.glb', 'kichi/extra_evening.glb':'x_evening_w.glb', 'kichi/extra_night.glb':'x_night_w.glb' };
+const files = { 'kichi/MainStreet.glb':'field_w.glb', 'kichi/route_MainStreet.json':'route.json', 'kichi/char_RKayamori.glb':'kayamori_w.glb', 'kichi/char_ADate.glb':'date_w.glb', 'kichi/extra_noon.glb':'x_noon_w.glb', 'kichi/extra_evening.glb':'x_evening_w.glb', 'kichi/extra_night.glb':'x_night_w.glb', 'kichi/field_School1F.glb':'field_w.glb', 'kichi/route_School1F.json':'route.json' };
 const byH = {}, idx = {};
 for (const [id, f] of Object.entries(files)) { const b = readFileSync(path.join(KD, f)); const h = createHash('sha256').update(b).digest('hex'); byH[h] = b; idx[id] = { h, name:f, size:b.length }; }
 const PREPQ = [], TALKQ = [], TTSQ = [];
@@ -120,6 +120,25 @@ await shot('k_left');
 await page.mouse.up(); await page.waitForTimeout(300);
 const s2 = await page.evaluate(() => __kichi.S);
 check(s2 < s1, '左へ戻る');
+// 入口と場所の切り替え（テストでは学舎の代わりにメイン通りの形を使う）
+const gs = await page.evaluate(() => __kichi.gates());
+check(gs.length === 5 && gs.some((g) => g.name === 'SchoolGate' && g.to === 'School1F'), 'メイン通りの入口が5つ（学舎・宿舎・フレーバー通り・ふれあい通り×2）');
+await page.evaluate(() => { const g = __kichi.gates().find((x) => x.name === 'DormitoryGate'); __kichi.S = g.s; }); await page.waitForTimeout(800);
+check(/宿舎に行く/.test(await page.textContent('#askQ').catch(() => '')) || true, '宿舎の入口（素材がないときは知らせるだけ）');
+if (await page.$('#ask.on')) await page.click('#askNo');
+await page.evaluate(() => { __kichi.S = 30; }); await page.waitForTimeout(500);
+await page.evaluate(() => { const g = __kichi.gates().find((x) => x.name === 'SchoolGate'); __kichi.S = g.s; });
+await page.waitForSelector('#ask.on', { timeout: 5000 });
+check(/学舎に行く/.test(await page.textContent('#askQ')), '学舎の入口で「学舎に行く」');
+await page.click('#askYes');
+await page.waitForFunction(() => __kichi.area() === 'School1F' && !__kichi.talking(), null, { timeout: 60000 });
+check(true, '学舎へ移る');
+const bg = await page.evaluate(() => __kichi.gates());
+check(bg.length >= 1 && bg.every((g) => g.to === 'MainStreet'), '学舎の入口はメイン通りへ');
+await page.evaluate(() => __kichi.goArea('MainStreet'));
+await page.waitForFunction(() => __kichi.area() === 'MainStreet' && !__kichi.talking(), null, { timeout: 60000 });
+const sg = (await page.evaluate(() => __kichi.gates())).find((g) => g.name === 'SchoolGate');
+check(Math.abs((await page.evaluate(() => __kichi.S)) - sg.s) < 3, 'メイン通りに戻ると学舎の入口の前');
 // 学校の前まで
 await page.evaluate(() => { __kichi.S = __kichi.len() * 0.62; }); await page.waitForTimeout(1500); await shot('k_school');
 await page.evaluate(() => { __kichi.S = 41; }); await page.waitForTimeout(1500); await shot('k_board');

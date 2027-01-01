@@ -63,6 +63,11 @@ const ta = last((c) => c.sch && c.sch.includes('"end"'));
 ok(ta.user.includes('朝の散歩') && ta.user.includes('ユーザー: いいよ') && ta.user.includes('朱里: ちょっとだけ') && ta.user.includes('まだ始まったばかり'), 'talk prompt: title and history');
 await call('POST', '/kichi/talk', { id: a.id, title: 't', turn: 7, hist: [] });
 ok(last((c) => c.sch && c.sch.includes('"end"')).user.includes('締めくくって'), 'talk: wrap up after many turns');
+// 第164版：場所
+await call('POST', '/kichi/prep', { place: '学舎', chars: [a.id] });
+ok(last((c) => c.sch && c.sch.includes('"pass"')).user.includes('基地の学舎'), 'prep: place');
+await call('POST', '/kichi/prep', { chars: [a.id] });
+ok(last((c) => c.sch && c.sch.includes('"pass"')).user.includes('カフェテリア'), 'prep: default MainStreet');
 // 第163版：AIを選ぶ・シナリオ・選択肢モード・次へ
 const n0 = calls.length;
 await call('POST', '/kichi/prep', { ai: 'grok', slot: '夕方', chars: [a.id], kouryu: [a.id], scenario: { title: '文化祭の準備', text: '1. 看板を作る 2. 夜に完成', done: ['看板'] } });

@@ -1,0 +1,72 @@
+// 画面の確かめ（Playwright）。run-all には入らない。
+// 🏫 基地を歩く（chat/kichi.html）。ゲームの素材はリポジトリに無いので、KICHI_DIR（field_w.glb・kayamori_w.glb・date_w.glb・route.json のあるフォルダ）と
+// THREE_DIR（three@0.170.0 の package フォルダ）を指定したときだけ動く。例：KICHI_DIR=/tmp/conv THREE_DIR=/tmp/three/package node ui_kichi.mjs
+import { readFileSync, existsSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const require = createRequire(REPO + '/tests/');
+const { chromium } = require('playwright');
+const KD = process.env.KICHI_DIR, TD = process.env.THREE_DIR, OUT = process.env.SHOT_DIR || '';
+if (!KD || !TD || !existsSync(KD) || !existsSync(TD)) { console.log('SKIP（KICHI_DIR・THREE_DIR がない）'); process.exit(0); }
+const AR = process.env.AREA_DIR || '/tmp/ar';
+const files = { 'kichi/MainStreet.glb':'field_w.glb', 'kichi/route_MainStreet.json':'route.json', 'kichi/char_RKayamori.glb':'kayamori_w.glb', 'kichi/char_ADate.glb':'date_w.glb', 'kichi/extra_noon.glb':'x_noon_w.glb', 'kichi/extra_evening.glb':'x_evening_w.glb', 'kichi/extra_night.glb':'x_night_w.glb', 'kichi/field_School1F.glb':'field_w.glb', 'kichi/route_School1F.json':'route.json' };
+const byH = {}, idx = {};
+for (const a of ['School1F','Dormitory1F','ShoppingStreet','FriendStreet']){ if (!existsSync(path.join(AR, a, 'field_w.glb'))) continue; files['kichi/field_' + a + '.glb'] = path.join(AR, a, 'field_w.glb'); files['kichi/route_' + a + '.json'] = path.join(AR, 'route_' + a + '.json'); for (const sl of ['noon','evening','night']) files['kichi/extra_' + a + '_' + sl + '.glb'] = path.join(AR, a, 'x_' + sl + '_w.glb'); }
+for (const [id, f] of Object.entries(files)) { const b = readFileSync(path.isAbsolute(f) ? f : path.join(KD, f)); const h = createHash('sha256').update(b).digest('hex'); byH[h] = b; idx[id] = { h, name:f, size:b.length }; }
+const PREPQ = [], TALKQ = [], TTSQ = [];
+const WAV = (() => { const n = 22050, b = Buffer.alloc(44 + n * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVE', 8); b.write('fmt ', 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(22050, 24); b.writeUInt32LE(44100, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40); return b; })();
+let ok = 0, ng = 0; const check = (c, m) => { if (c) { ok++; console.log('OK', m); } else { ng++; console.log('NG', m); } };
+
+const browser = await chromium.launch({ args:['--use-gl=swiftshader','--enable-unsafe-swiftshader'] });
+const ctx = await browser.newContext({ viewport:{ width:1334/2|0, height:750/2|0 }, deviceScaleFactor:2 });
+const page = await ctx.newPage();
+const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+await page.route('https://cdn.jsdelivr.net/npm/three@0.170.0/**', (r) => { const p = path.join(TD, r.request().url().split('three@0.170.0/')[1]); r.fulfill({ body: readFileSync(p), contentType:'text/javascript' }); });
+await page.route('https://srv.test/**', (r) => {
+  const u = new URL(r.request().url());
+  if (u.pathname === '/assets/index') return r.fulfill({ json:{ items: idx, files: 4, bytes: 1 } });
+  if (u.pathname === '/assets/get') return r.fulfill({ body: byH[u.searchParams.get('h')], contentType:'application/octet-stream' });
+  if (u.pathname === '/sync') return r.fulfill({ json:{ chars:[{ id:'a1', name:'伊達朱里', voice:'akari' }, { id:'k1', name:'茅森月歌', voice:'ruka' }] } });
+  if (u.pathname === '/kichi/prep'){ const b = JSON.parse(r.request().postData()); PREPQ.push(b); return r.fulfill({ json:{ npcs:{ a1:{ pass:['……おはようございます','いい天気ですね','あ、どうも'], greet:'……あ', talk1:['今日も、がんばりましょう……'], title:'朝の散歩', light:['少し、お話しませんか？'] } } } }); }
+  if (u.pathname === '/kichi/talk'){ TALKQ.push(JSON.parse(r.request().postData())); return r.fulfill({ json:{ lines:['……そう、なんですね'], choices: TALKQ.length === 1 ? ['うん','どうして？'] : [], end: TALKQ.length >= 2 } }); }
+  r.fulfill({ status:404, json:{ error:'no' } });
+});
+await page.route('https://tts.test/**', (r) => { TTSQ.push(1); r.fulfill({ body: WAV, contentType:'audio/wav' }); });
+await page.route('https://site.test/**', (r) => { const p = path.join(REPO, new URL(r.request().url()).pathname); r.fulfill({ body: readFileSync(p), contentType: p.endsWith('.html') ? 'text/html' : 'application/octet-stream' }); });
+await page.addInitScript(() => localStorage.setItem('chat.cfg', JSON.stringify({ url:'https://srv.test', token:'x' })));
+const t = process.env.KT || '';
+const shot = async (n) => { if (OUT) writeFileSync(path.join(OUT, n + '.png'), await page.screenshot()); };
+const INTRO = !!process.env.KINTRO;
+await page.goto('https://site.test/chat/kichi.html?cfg=1');
+await page.evaluate(async () => {
+  localStorage.setItem('novel.settings', JSON.stringify({ ttsUrl:'https://tts.test', ttsKey:'k' }));
+  const png = await (await fetch('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==')).arrayBuffer();
+  await new Promise((res) => { const r = indexedDB.open('charaNovel', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => { const tx = r.result.transaction('kv', 'readwrite'); const st = tx.objectStore('kv');
+    st.put([{ id:'n1', name:'伊達朱里', base:'b1', lineId:'a1', scale:100, faces:[{ name:'通常', eye:{ open:'b1', close:'b1' }, mouth:{ open:'b1', close:'b1' } }] }], 'chars'); st.put({ name:'b.png', type:'image/png', buf:png }, 'img:b1'); tx.oncomplete = () => res(); }; });
+});
+
+const SLOTS = (process.env.SLOTS || 'noon,night').split(',');
+for (const sl of SLOTS){
+  await page.goto('https://site.test/chat/kichi.html?t=' + sl + '&nointro=1');
+  await page.waitForFunction(() => document.querySelector('#stOk') || document.querySelector('#err').style.display === 'block', null, { timeout: 180000 });
+  if (await page.$('#stOk')) await page.click('#stOk');
+  await page.waitForFunction(() => document.querySelector('#freeT').classList.contains('go'), null, { timeout: 120000 }).catch(() => {});
+  for (const a of (process.env.AREAS || 'School1F,Dormitory1F,ShoppingStreet,FriendStreet').split(',')){
+    const g = (await page.evaluate(() => __kichi.gates())).find((x) => x.to === a);
+    await page.evaluate(([a, v]) => __kichi.goArea(a, v), [a, g && g.name]);
+    await page.waitForFunction((a) => __kichi.area() === a && !__kichi.talking(), a, { timeout: 120000 });
+    await page.waitForTimeout(2500);
+    const info = await page.evaluate(() => ({ S: __kichi.S, len: __kichi.len(), gates: __kichi.gates() }));
+    console.log(sl, a, JSON.stringify(info).slice(0, 300));
+    await shot(a + '_' + sl + '_0');
+    for (const f of [0.3, 0.6, 0.9]){ await page.evaluate((f) => { __kichi.S = __kichi.len() * f; }, f); await page.waitForTimeout(1500); await shot(a + '_' + sl + '_' + f); if (process.env.PICK) console.log(a, f, JSON.stringify(await page.evaluate(() => [[0.5,0],[0.8,0],[-0.5,0],[0.6,-0.5]].map(([x,y]) => __kichi.pick(x,y)))).slice(0, 900)); }
+    const err = await page.$eval('#err', (e) => e.style.display === 'block' ? e.textContent : '');
+    if (err) console.log('ERR', err.slice(0, 300));
+    await page.evaluate(([v]) => __kichi.goArea('MainStreet', v), [null]);
+    await page.waitForFunction(() => __kichi.area() === 'MainStreet' && !__kichi.talking(), null, { timeout: 120000 });
+  }
+}
+console.log('errs', errs.slice(0, 5));
+await browser.close();

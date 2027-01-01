@@ -188,8 +188,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 /* ===== 版と変えたこと（画面の一番上に出す） ===== */
-const VERSION = '第11版（2027-01-02 05:30:00 更新）';
+const VERSION = '第12版（2027-01-02 05:45:00 更新）';
 const VER_LOG = [
+  '第12版：すれ違いの吹き出しは 1〜2 個のセリフだけにした（声を作る数も減る）。場所を移っても、セリフと声は作り直さず、その時間帯のものをそのまま使う（待ち時間と負担が減る）。キャラの立つ場所は、場所ごとにいつも同じところ（道の奥に立って、こちらを向く）。交流が済んだ人は、場所を移っても済んだまま。',
   '第11版：学舎・宿舎・フレーバー通り・ふれあい通りの素材に合わせて直した。横の角度の向きを反対に（フレーバー通りは後ろから写る）。建物の中は手前の壁を描かない。光の筋を黒い円すいでなく光として重ねる。ふれあい通りは左と右の入口どちらから出入りしても、その入口の前に着く。場所全体のカメラ（ゲームの Route のカメラ）に対応。',
   '第10版：ほかの場所へ行けるようにした（学舎・宿舎・フレーバー通り・ふれあい通り）。入口の地面に大きなピンクの矢印、近づくと「〇〇に行く／やめる」→ 暗転 → その場所へ。戻るときは、その場所の入口の前に立つ。場所が変わると、その場所に合わせてすれ違う人とセリフを作り直す。始まりの画面で 30fps／60fps を選べる（30＝今の細かさでぴったり30に、60＝景色を少し粗くしてなめらかに）。',
   '第9版：話しかけたときの立ち絵を、立ち絵画面と同じ大きさ・位置にした（画像の縦横の比をそのまま使い、キャラの設定の大きさ・上下・左右も使う）。まばたき（立ち絵画面の設定どおり）と、声に合わせた口パクをするようにした。',
@@ -489,7 +490,7 @@ async function goArea(to, via){
     const bufs = {}; const fs = areaFiles(to);
     for (const f of fs){ toast('読み込んでいます…'); bufs[f.name] = await getAsset(f, IDX); }
     const from = AREA; await loadArea(to, bufs, from, via);
-    await prepSlot(false);
+    placeNpcs();   // セリフと声はこの時間帯のものをそのまま使う（作り直さないので軽い）
   }catch(e){ toast('移れませんでした：' + e.message); }
   await new Promise((r) => setTimeout(r, 300));
   $('#black').classList.remove('on'); TALKING = false; GOING = false;
@@ -896,37 +897,45 @@ async function prepSlot(first){
   const sl = slotAt(nowMin()); CUR_SLOT = sl.name;
   const show = (t) => { if (first) setMsg('<p>' + esc(t) + '</p>'); else toast(t); };
   for (const n of NPCS){ scene.remove(n.obj); if (n.bub) n.bub.remove(); } NPCS.length = 0;
-  let cast = await castList(); if (SCEN && SCEN.members && SCEN.members.length) cast = cast.filter((c) => SCEN.members.includes(c.lc.id)); cast = shuffle(cast).slice(0, 8);
+  let cast = await castList(); if (SCEN && SCEN.members && SCEN.members.length) cast = cast.filter((c) => SCEN.members.includes(c.lc.id)); cast = cast.slice().sort((a, b) => String(a.lc.id).localeCompare(String(b.lc.id))).slice(0, 8);   // 置き場所を毎回同じにするため、並びも固定
   if (!cast.length){ PREP = { npcs:{} }; return; }
   for (const [i, c] of cast.entries()) if (!MODELS[c.code]){ const f = charFile(c.code); show('会う人の形を受け取っています… ' + (i + 1) + '/' + cast.length); MODELS[c.code] = await parseGLB(await getAsset(f, IDX)); }
+  DONE_KY.clear();
   KOURYU = new Set(shuffle(cast.map((c) => c.lc.id)).slice(0, cast.length === 1 ? 1 : 1 + (Math.random() < 0.5 ? 1 : 0)));
   show('この時間帯のセリフを作っています…'); setBar(0);
   const d = new Date();
   PREP = await api('POST', '/kichi/prep', { ai: aiPick(), scenario: scenPayload(), place: AREA_JP[AREA] || AREA, slot: sl.name, time: d.getHours() + ':' + two(d.getMinutes()), chars: cast.map((c) => c.lc.id), kouryu: [...KOURYU] });
   // 声（まとめて先に作る）
   const jobs = [];
-  for (const c of cast){ const x = PREP.npcs[c.lc.id]; if (!x) continue; for (const t of [...x.pass, x.greet, ...x.talk1, ...(x.light || [])]) if (t) jobs.push([c, t]); }
+  for (const c of cast){ const x = PREP.npcs[c.lc.id]; if (!x) continue; for (const t of [...x.pass.slice(0, 2), ...x.talk1, ...(x.light || [])]) if (t) jobs.push([c, t]); }
   const VO = new Map(); let done = 0;
   if (ttsCfg().url){
     show('声を作っています… 0/' + jobs.length);
     await Promise.all(jobs.map(async ([c, t], i) => { await new Promise((r) => setTimeout(r, i * 120)); VO.set(c.lc.id + '\n' + t, await ttsBuf(c.lc.voice, t)); done++; show('声を作っています… ' + done + '/' + jobs.length); if (first) setBar(done / jobs.length); }));
   }
-  // 置く場所：道の近くのイベントの点（Mob など）から
-  const spots = shuffle(ROUTE.events.filter((e) => /^(Mob|Instructor|KindTeacher|NaturalClerk|Soldier)$/.test(e.n)).map((e) => new THREE.Vector3(e.p[0], e.p[1], e.p[2])));
-  cast.forEach((c, i) => {
+  CAST = cast; CAST_VO = VO;
+  placeNpcs();
+  $('#btnRe').hidden = true;
+}
+// 置く：今の場所のイベントの点（Mob など）に、いつも同じ順で（今は人数が少ないので固定。増えたらランダムにする予定）
+let CAST = [], CAST_VO = new Map(); const DONE_KY = new Set();   // 交流が済んだ人（場所を移っても、この時間帯のあいだは済んだまま）
+function placeNpcs(){
+  for (const n of NPCS){ scene.remove(n.obj); if (n.bub) n.bub.remove(); } NPCS.length = 0;
+  const VO = CAST_VO;
+  const spots = ROUTE.events.filter((e) => /^(Mob|Instructor|KindTeacher|NaturalClerk|Soldier|Narvy\d*)$/.test(e.n)).map((e) => new THREE.Vector3(e.p[0], e.p[1], e.p[2]));
+  CAST.forEach((c, i) => {
     const x = PREP.npcs[c.lc.id]; if (!x) return;
-    const sp = spots[i % Math.max(1, spots.length)] || curve.getPointAt(Math.random());
+    const sp = spots[i % Math.max(1, spots.length)] || curve.getPointAt((i + 1) / (CAST.length + 1));
     const u = nearestU(sp), p = curve.getPointAt(u), t = curve.getTangentAt(u), n = sideOf(t);
     const g = MODELS[c.code]; const obj = SkeletonUtils.clone(g.scene);
     obj.traverse((o) => { if (o.isMesh){ o.frustumCulled = false; o.material = [].concat(o.material).map((m) => { const mm = m.clone(); if (mm.color && TINT) mm.color.multiply(TINT); return mm; }); if (o.material.length === 1) o.material = o.material[0]; } });
     fixFace(obj);
-    obj.position.copy(p).addScaledVector(n, -(1.0 + Math.random() * 0.8)); obj.rotation.y = Math.atan2(n.x, n.z) + (Math.random() - 0.5) * 0.8;
+    obj.position.copy(p).addScaledVector(n, -1.4); obj.rotation.y = Math.atan2(n.x, n.z);   // 道の奥に立って、こちらを向く（動かない）
     scene.add(obj);
     const mx = new THREE.AnimationMixer(obj); const ic = g.animations.find((a) => a.name === 'Idle'); if (ic){ const a = mx.clipAction(ic); a.play(); a.time = Math.random() * ic.duration; }
     const bub = document.createElement('div'); bub.className = 'bub'; bub.style.display = 'none'; $('#bubs').appendChild(bub);
-    NPCS.push({ c, x, obj, mixer:mx, bub, u: u * curveLen, passN:0, near:false, speakUntil:0, ky: KOURYU.has(c.lc.id), vo:VO, done:false });
+    NPCS.push({ c, x, obj, mixer:mx, bub, u: u * curveLen, passN:0, near:false, speakUntil:0, ky: KOURYU.has(c.lc.id), vo:VO, done: DONE_KY.has(c.lc.id) });
   });
-  $('#btnRe').hidden = true;
 }
 function nearestU(p){ let best = 0, bd = 1e9; for (let k = 0; k <= 1000; k++){ const u = k / 1000, d = curve.getPointAt(u).distanceToSquared(p); if (d < bd){ bd = d; best = u; } } return best; }
 function toast(t){ let e = $('#toastK'); if (!e){ e = document.createElement('div'); e.id = 'toastK'; e.style.cssText = 'position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 48px);transform:translateX(-50%);background:rgba(30,26,46,.9);color:#fff;font-size:13px;padding:7px 14px;border-radius:16px;z-index:50;max-width:80vw'; document.body.appendChild(e); } e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 2600); }
@@ -948,7 +957,7 @@ function npcTick(dt){
     // すれ違い：近づいたら1回ひとこと
     if (!TALKING && d < 3.2 && !n.near){
       n.near = true;
-      const line = n.passN < n.x.pass.length ? n.x.pass[n.passN] : (n.passN === n.x.pass.length ? n.x.greet : '');
+      const line = n.passN < Math.min(2, n.x.pass.length) ? n.x.pass[n.passN] : '';   // すれ違いのひとことは 1〜2 個だけ
       n.passN++;
       if (line){ const dur = playVoice(vo(n, line), n.obj.position) || (1.2 + line.length * 0.12); n.bub.textContent = line; n.bub.className = 'bub'; n.speakUntil = now + (dur + 0.6) * 1000; }
     }
@@ -1069,7 +1078,7 @@ async function kouryu(n){
     n.choices = r.choices || []; end = !u.want && !!r.end;
   }
   $('#kmodes').classList.remove('on');
-  if (end){ n.done = true; saveLog(log); if (SCEN) SCEN_DONE.push(n.x.title); await clearFx(n.x.title); }
+  if (end){ n.done = true; DONE_KY.add(n.c.lc.id); saveLog(log); if (SCEN) SCEN_DONE.push(n.x.title); await clearFx(n.x.title); }
 }
 // あなたの番：画面をタップ → 入力 ／ 選択肢 ／［次へ］＝キャラが続ける ／［終わる］
 function userTurn(n){

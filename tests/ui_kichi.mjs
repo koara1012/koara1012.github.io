@@ -27,7 +27,7 @@ await page.route('https://srv.test/**', (r) => {
   if (u.pathname === '/assets/index') return r.fulfill({ json:{ items: idx, files: 4, bytes: 1 } });
   if (u.pathname === '/assets/get') return r.fulfill({ body: byH[u.searchParams.get('h')], contentType:'application/octet-stream' });
   if (u.pathname === '/sync') return r.fulfill({ json:{ chars:[{ id:'a1', name:'伊達朱里', voice:'akari' }, { id:'k1', name:'茅森月歌', voice:'ruka' }] } });
-  if (u.pathname === '/kichi/prep'){ const b = JSON.parse(r.request().postData()); PREPQ.push(b); return r.fulfill({ json:{ npcs:{ a1:{ pass:['……おはようございます','いい天気ですね','あ、どうも'], greet:'……あ', talk1:['今日も、がんばりましょう……'], title:'朝の散歩', light:['少し、お話しませんか？'] } } } }); }
+  if (u.pathname === '/kichi/prep'){ const b = JSON.parse(r.request().postData()); PREPQ.push(b); return r.fulfill({ json:{ npcs:{ a1:{ pass:['……おはようございます','いい天気ですね'], greet:'……あ', talk1:['今日も、がんばりましょう……'], title:'朝の散歩', light:['少し、お話しませんか？'] } } } }); }
   if (u.pathname === '/kichi/talk'){ TALKQ.push(JSON.parse(r.request().postData())); return r.fulfill({ json:{ lines:['……そう、なんですね'], choices: TALKQ.length === 1 ? ['うん','どうして？'] : [], end: TALKQ.length >= 2 } }); }
   r.fulfill({ status:404, json:{ error:'no' } });
 });
@@ -64,7 +64,7 @@ const err = await page.$eval('#err', (e) => e.style.display === 'block' ? e.text
 check(!err, '読み込みでエラーが出ない ' + err.slice(0, 300));
 check(/第[0-9]+版/.test(await page.textContent('#ver')), '一番上に第〜版が出る');
 check(PREPQ.length === 1 && PREPQ[0].chars.join() === 'a1' && PREPQ[0].kouryu.join() === 'a1' && PREPQ[0].slot && PREPQ[0].ai === 'grok' && PREPQ[0].scenario && PREPQ[0].scenario.title === '文化祭の準備', '準備：3点そろった人だけ（茅森さんは形が自分なので出ない）・交流は1人 ' + JSON.stringify(PREPQ[0] || {}));
-check(TTSQ.length === 6, '声をまとめて先に作る（すれ違い3・あいさつ1・話しかけ1・交流1）' + TTSQ.length);
+check(TTSQ.length === 4, '声をまとめて先に作る（すれ違い2・話しかけ1・交流1）' + TTSQ.length);
 check(await page.evaluate(() => __kichi.npcs().length) === 1, 'すれ違う人が置かれる');
 // すれ違い：近くへ行くとひとこと
 await page.evaluate(() => { const n = __kichi.npcs()[0]; __kichi.S = n.u; });
@@ -130,9 +130,12 @@ await page.evaluate(() => { __kichi.S = 30; }); await page.waitForTimeout(500);
 await page.evaluate(() => { const g = __kichi.gates().find((x) => x.name === 'SchoolGate'); __kichi.S = g.s; });
 await page.waitForSelector('#ask.on', { timeout: 5000 });
 check(/学舎に行く/.test(await page.textContent('#askQ')), '学舎の入口で「学舎に行く」');
+const PQ0 = PREPQ.length, TQ0 = TTSQ.length;
 await page.click('#askYes');
 await page.waitForFunction(() => __kichi.area() === 'School1F' && !__kichi.talking(), null, { timeout: 60000 });
 check(true, '学舎へ移る');
+check(PREPQ.length === PQ0 && TTSQ.length === TQ0, '場所を移っても、セリフと声は作り直さない');
+check(await page.evaluate(() => __kichi.npcs().length) === 1, '移った先にも同じ人が立っている');
 const bg = await page.evaluate(() => __kichi.gates());
 check(bg.length >= 1 && bg.every((g) => g.to === 'MainStreet'), '学舎の入口はメイン通りへ');
 await page.evaluate(() => __kichi.goArea('MainStreet'));

@@ -50,7 +50,7 @@ answer.prep = { npcs: [
   { id: 'nobody', pass: ['x'], greet: '', talk1: [], title: '', light: [] } ] };
 let r = await call('POST', '/kichi/prep', { slot: '午前01', time: '9:00', chars: [a.id, b.id, 'ghost'], kouryu: [a.id] });
 ok(Object.keys(r.npcs).length === 2 && r.npcs[a.id] && r.npcs[b.id], 'prep: only known chars');
-ok(r.npcs[a.id].pass.length === 3 && r.npcs[a.id].title === '朝の散歩' && r.npcs[a.id].light.length === 2, 'prep: pass max 3, kouryu has title/light');
+ok(r.npcs[a.id].pass.length === 2 && r.npcs[a.id].title === '朝の散歩' && r.npcs[a.id].light.length === 2, 'prep: pass max 2, kouryu has title/light');
 ok(r.npcs[b.id].talk1.length === 2 && !('title' in r.npcs[b.id]), 'prep: talk1 max 2, no kouryu fields for others');
 const pa = last((c) => c.sch && c.sch.includes('"pass"'));
 ok(pa.sys.includes('基地') && pa.user.includes('午前01') && pa.user.includes('内気で敬語') && pa.user.includes('【交流あり】') && pa.user.split('【交流あり】').length === 2, 'prep prompt: slot, persona, kouryu mark once');

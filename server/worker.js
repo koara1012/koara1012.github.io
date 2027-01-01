@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第164版（2027-01-02 04:00:00 更新・🏫 基地を歩く：ほかの場所（学舎・宿舎・フレーバー通り・ふれあい通り）と 30/60fps。セリフに今いる場所を渡す）';
+const VERSION = '第165版（2027-01-02 05:45 基地を歩く：すれ違いは1〜2個）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -2433,8 +2433,8 @@ function kichiPrepUser(b, cs, ky) {
   const slot = String(b.slot || '').slice(0, 20), tm = String(b.time || '').slice(0, 10);
   return `時間帯：${slot}${tm ? `（${tm}ごろ）` : ''}。場所：${kichiPlace(b)}。
 キャラごとに次を作る（id はそのまま返す）：
-- pass：ユーザーとすれ違うときに、白い吹き出しでつぶやくひとこと。ちょうど3つ、それぞれちがう内容（各25字以内。独り言や、ユーザーへの軽い声かけ。時間帯に合わせる）
-- greet：4回目以降にすれ違ったときの短いあいさつ（15字以内）
+- pass：ユーザーとすれ違うときに、白い吹き出しでつぶやくひとこと。1〜2つ、それぞれちがう内容（各25字以内。独り言や、ユーザーへの軽い声かけ。時間帯に合わせる）
+- greet：短いあいさつ（15字以内）
 - talk1：ユーザーが話しかけたとき（聞くだけ）のセリフ。1〜2個（各40字以内）
 - title・light：交流する相手だけ（下で「交流あり」のキャラ）。title＝交流のお話の題（15字以内）、light＝話しかけたときの軽い会話のセリフ2〜3個（各40字以内。最後は「ちょっと話さない？」のような、交流に誘う流れ）。交流なしのキャラは title を ""、light を [] にする。
 
@@ -2445,7 +2445,7 @@ function kichiPrepOut(r, cs, ky) {
   const L = (a, n, m) => (Array.isArray(a) ? a : []).map((x) => String(x || '').trim().slice(0, m)).filter(Boolean).slice(0, n);
   for (const c of cs) {
     const x = arr.find((y) => y && String(y.id) === c.id) || {};
-    out[c.id] = { pass: L(x.pass, 3, 60), greet: String(x.greet || '').trim().slice(0, 40), talk1: L(x.talk1, 2, 100), ...(ky.has(c.id) ? { title: String(x.title || '').trim().slice(0, 30) || 'ふたりの時間', light: L(x.light, 3, 100) } : {}) };
+    out[c.id] = { pass: L(x.pass, 2, 60), greet: String(x.greet || '').trim().slice(0, 40), talk1: L(x.talk1, 2, 100), ...(ky.has(c.id) ? { title: String(x.title || '').trim().slice(0, 30) || 'ふたりの時間', light: L(x.light, 3, 100) } : {}) };
   }
   return out;
 }

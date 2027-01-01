@@ -55,8 +55,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 /* ===== 版と変えたこと（画面の一番上に出す） ===== */
-const VERSION = '第1版（2027-01-01 23:40:00 更新）';
+const VERSION = '第2版（2027-01-01 23:45:00 更新）';
 const VER_LOG = [
+  '第2版：合言葉などをまちがえてエラーになったとき、エラー画面の［住所と合言葉を入れ直す］で直せるようにした（合言葉がちがうときは、すぐ入れ直しの画面を出す）。',
   '第1版：メイン通りを歩ける試しのページ。カフェテリア前から始まる。フローティングスティック（少し倒すと歩く・大きく倒すと走る）。道すじとカメラはゲームのデータどおり。昼・夕方・夜は今の時刻で自動。素材はパソコンから入れてサーバー（R2）に預け、iPhone で受け取る。'
 ];
 const $ = (s) => document.querySelector(s);
@@ -84,16 +85,25 @@ function setBar(r){ $('#bar i').style.width = Math.round(Math.max(0, Math.min(1,
 function showErr(e){
   const t = (e && (e.stack || e.message)) || String(e);
   const el = $('#err'); el.style.display = 'block'; el.textContent = t;
-  $('#btns').innerHTML = '<button class="b" id="cpErr">エラーをコピー</button><button class="b sub" id="again">もう一度</button>';
+  $('#btns').innerHTML = '<button class="b" id="cpErr">エラーをコピー</button><button class="b sub" id="again">もう一度</button><button class="b sub" id="reCfg">住所と合言葉を入れ直す</button>';
+  $('#reCfg').onclick = () => cfgUI('');
   $('#cpErr').onclick = () => navigator.clipboard && navigator.clipboard.writeText(VERSION + '\n' + t).then(() => $('#cpErr').textContent = 'コピーしました');
   $('#again').onclick = () => location.reload();
 }
 
+/* 住所と合言葉を入れる・入れ直す（トークの設定と同じ場所に保存） */
+function cfgUI(why){
+  $('#err').style.display = 'none'; setBar(0);
+  setMsg((why ? '<p style="color:#ffb4b4">' + esc(why) + '</p>' : '') + '<p>トークのサーバーの住所と合言葉を入れてください（トークの設定と同じもの）。</p><p><input id="cfU" placeholder="https://…workers.dev" style="width:100%;font-size:16px;padding:6px"></p><p><input id="cfT" type="password" placeholder="合言葉" style="width:100%;font-size:16px;padding:6px"></p>');
+  $('#cfU').value = (CFG && CFG.url) || '';
+  $('#btns').innerHTML = '<button class="b" id="cfOk">つなぐ</button>';
+  $('#cfOk').onclick = () => { const u = $('#cfU').value.trim(); if (!u) return; CFG = Object.assign({}, CFG || {}, { url:u, token:$('#cfT').value }); try{ localStorage.setItem(CFG_KEY, JSON.stringify(CFG)); }catch(e){} location.href = location.pathname; };
+}
 async function sha256(buf){ const h = await crypto.subtle.digest('SHA-256', buf); return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join(''); }
 async function api(method, path, body){
   const r = await fetch(SRV() + path, { method, headers: Object.assign({ 'Content-Type':'application/json' }, HDR()), body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || ('サーバー ' + r.status));
+  if (!r.ok){ const er = new Error(j.error || ('サーバー ' + r.status)); er.status = r.status; throw er; }
   return j;
 }
 
@@ -169,15 +179,10 @@ const stick = { on:false, id:null, x0:0, y0:0, dx:0 };
 const keys = {};
 
 async function boot(){
-  if (!SRV()){
-    setMsg('<p>トークのサーバーの住所と合言葉を入れてください（トークの設定と同じもの）。</p><p><input id="cfU" placeholder="https://…workers.dev" style="width:100%;font-size:16px;padding:6px"></p><p><input id="cfT" type="password" placeholder="合言葉" style="width:100%;font-size:16px;padding:6px"></p>');
-    $('#btns').innerHTML = '<button class="b" id="cfOk">つなぐ</button>';
-    $('#cfOk').onclick = () => { const u = $('#cfU').value.trim(); if (!u) return; CFG = Object.assign({}, CFG || {}, { url:u, token:$('#cfT').value }); try{ localStorage.setItem(CFG_KEY, JSON.stringify(CFG)); }catch(e){} location.reload(); };
-    return;
-  }
+  if (!SRV() || new URLSearchParams(location.search).has('cfg')){ cfgUI(''); return; }
   let idx = {};
   try{ idx = (await api('GET', '/assets/index')).items || {}; }
-  catch(e){ showErr(e); return; }
+  catch(e){ if (e.status === 401 || e.status === 403 || /合言葉|token|401|403/i.test(e.message)) cfgUI('合言葉がちがうようです（' + e.message + '）'); else showErr(e); return; }
   const missing = FILES.filter((f) => !f.opt && !idx[f.id]);
   if (missing.length){
     setMsg('<p>まだサーバーに素材がありません：' + missing.map((f) => esc(f.label)).join('・') + '</p><p>パソコンでこのページを開いて［素材を入れる］から入れてください。</p>');

@@ -33,7 +33,7 @@ await page.goto('https://site.test/chat/kichi.html' + (t ? '?t=' + t : ''));
 await page.waitForFunction(() => document.querySelector('#panel').style.display === 'none' || document.querySelector('#err').style.display === 'block', null, { timeout: 180000 });
 const err = await page.$eval('#err', (e) => e.style.display === 'block' ? e.textContent : '');
 check(!err, '読み込みでエラーが出ない ' + err.slice(0, 300));
-check(/第1版/.test(await page.textContent('#ver')), '一番上に第〜版が出る');
+check(/第2版/.test(await page.textContent('#ver')), '一番上に第〜版が出る');
 const s0 = await page.evaluate(() => __kichi.S);
 const shot = async (n) => { if (OUT) writeFileSync(path.join(OUT, n + '.png'), await page.screenshot()); };
 await page.waitForTimeout(800); await shot('k_start');
@@ -57,6 +57,26 @@ const s2 = await page.evaluate(() => __kichi.S);
 check(s2 < s1, '左へ戻る');
 // 学校の前まで
 await page.evaluate(() => { __kichi.S = __kichi.len() * 0.62; }); await page.waitForTimeout(1500); await shot('k_school');
+// 合言葉がちがうとき → 入れ直しの画面 → 直すと歩ける
+const p2 = await ctx.newPage();
+await p2.route('https://cdn.jsdelivr.net/npm/three@0.170.0/**', (r) => { const p = path.join(TD, r.request().url().split('three@0.170.0/')[1]); r.fulfill({ body: readFileSync(p), contentType:'text/javascript' }); });
+await p2.route('https://srv.test/**', (r) => {
+  const u = new URL(r.request().url()); const tok = r.request().headers()['x-app-token'];
+  if (tok !== 'x') return r.fulfill({ status:401, json:{ error:'合言葉がちがいます' } });
+  if (u.pathname === '/assets/index') return r.fulfill({ json:{ items: idx, files: 4, bytes: 1 } });
+  if (u.pathname === '/assets/get') return r.fulfill({ body: byH[u.searchParams.get('h')], contentType:'application/octet-stream' });
+  r.fulfill({ status:404, json:{ error:'no' } });
+});
+await p2.route('https://site.test/**', (r) => { const p = path.join(REPO, new URL(r.request().url()).pathname); r.fulfill({ body: readFileSync(p), contentType: p.endsWith('.html') ? 'text/html' : 'application/octet-stream' }); });
+await p2.evaluate(() => 0).catch(() => {});
+await p2.goto('https://site.test/chat/kichi.html');
+await p2.evaluate(() => localStorage.setItem('chat.cfg', JSON.stringify({ url:'https://srv.test', token:'wrong' })));
+await p2.goto('https://site.test/chat/kichi.html');
+await p2.waitForSelector('#cfU', { timeout: 30000 });
+check(await p2.$eval('#cfU', (e) => e.value) === 'https://srv.test', '合言葉がちがうと入れ直しの画面（住所は入ったまま）');
+await p2.fill('#cfT', 'x'); await p2.click('#cfOk');
+await p2.waitForFunction(() => document.querySelector('#panel').style.display === 'none', null, { timeout: 180000 });
+check(true, '入れ直すと歩ける');
 check(errs.length === 0, 'ページのエラーなし ' + errs.join(' / '));
 await browser.close();
 console.log(`\n${ok} OK / ${ng} NG`);

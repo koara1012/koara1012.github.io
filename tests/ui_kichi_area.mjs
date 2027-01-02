@@ -62,6 +62,7 @@ for (const sl of SLOTS){
     const info = await page.evaluate(() => ({ S: __kichi.S, len: __kichi.len(), gates: __kichi.gates() }));
     console.log(sl, a, JSON.stringify(info).slice(0, 300));
     await shot(a + '_' + sl + '_0');
+    if (process.env.PICKGATE){ const g2 = (await page.evaluate(() => __kichi.gates())).find((x) => x.name === process.env.PICKGATE); if (g2){ await page.evaluate((s) => { __kichi.S = s; }, g2.s); await page.waitForTimeout(1500); await shot(a + '_' + sl + '_gate'); console.log('PICK', JSON.stringify(await page.evaluate(() => [[0,0],[0,0.3],[0,-0.3],[0.15,0.1],[-0.15,0.1],[0.3,0.2],[0,0.6]].map(([x,y]) => [x,y,__kichi.pick(x,y)])), null, 0)); } }
     for (const f of [0.3, 0.6, 0.9]){ await page.evaluate((f) => { __kichi.S = __kichi.len() * f; }, f); await page.waitForTimeout(1500); await shot(a + '_' + sl + '_' + f); if (process.env.PICK) console.log(a, f, JSON.stringify(await page.evaluate(() => [[0.5,0],[0.8,0],[-0.5,0],[0.6,-0.5]].map(([x,y]) => __kichi.pick(x,y)))).slice(0, 900)); }
     const err = await page.$eval('#err', (e) => e.style.display === 'block' ? e.textContent : '');
     if (err) console.log('ERR', err.slice(0, 300));

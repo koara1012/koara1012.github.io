@@ -197,8 +197,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 /* ===== 版と変えたこと（画面の一番上に出す） ===== */
-const VERSION = '第31版（2027-01-02 19:40:00 更新）';
+const VERSION = '第32版（2027-01-03 02:30:00 更新）';
 const VER_LOG = [
+  '第32版：🕺 キャラの基地用の動きを、ゲームにあるものを全部つないだ（66人。座る・壁にもたれる・見回す・階段・その人だけの仕草など、多い人は60以上）。探索モードでキャラをタップすると、次の動きを見せる（名前と番号が出る）。角度で書かれた動き（EmaA の立ち姿など）が崩れていたのも直した。話している間に動けてしまっていた不具合（第13版から）も直した。',
   '第31版：セリフや声が作れなかったとき、そのまま始めずに、エラーの画面（「エラーをコピー」つき）を出すようにした。足りない人・声が作れなかったセリフ・声のサーバーの返事を書く。サーバー（第166版）：AI が id を書き換えて返したときも、名前や順番でセリフを拾う。',
   '第30版：💧 宿舎の噴水を、灰色の柱から「透けて流れ落ちる水」にした（半透明の細い筋を下へ流し続ける。下にたまった水は、ゆっくり揺れる）。昼・夕方・夜の明るさに合わせる。',
   '第29版：カフェテリアの階段で、また床にめり込んでいたのを直した（第26版で「柵には乗らない」ようにしたとき、階段が「階段と柵」という名前のまとまりに入っていたため、段まで乗れなくなっていた。段そのものの名前なら乗るようにした）。',
@@ -1225,9 +1226,9 @@ function placeNpcs(){
     fixFace(obj);
     obj.position.copy(p).addScaledVector(n, -1.4); obj.rotation.y = Math.atan2(n.x, n.z);   // 道の奥に立って、こちらを向く（動かない）
     scene.add(obj);
-    const mx = new THREE.AnimationMixer(obj); const ic = g.animations.find((a) => a.name === 'Idle'); if (ic){ const a = mx.clipAction(ic); a.play(); a.time = Math.random() * ic.duration; }
+    const mx = new THREE.AnimationMixer(obj); const ic = g.animations.find((a) => a.name === 'Idle'); let cur = null; if (ic){ cur = mx.clipAction(ic); cur.play(); cur.time = Math.random() * ic.duration; }
     const bub = document.createElement('div'); bub.className = 'bub'; bub.style.display = 'none'; $('#bubs').appendChild(bub);
-    NPCS.push({ c, x, obj, mixer:mx, bub, u: u * curveLen, passN:0, near:false, speakUntil:0, ky: KOURYU.has(c.lc.id), vo:VO, done: DONE_KY.has(c.lc.id) });
+    NPCS.push({ c, x, obj, mixer:mx, clips:g.animations, act:cur, base:obj.position.clone(), mi:0, bub, u: u * curveLen, passN:0, near:false, speakUntil:0, ky: KOURYU.has(c.lc.id), vo:VO, done: DONE_KY.has(c.lc.id) });
   });
 }
 function nearestU(p){ let best = 0, bd = 1e9; for (let k = 0; k <= 1000; k++){ const u = k / 1000, d = curve.getPointAt(u).distanceToSquared(p); if (d < bd){ bd = d; best = u; } } return best; }
@@ -1335,8 +1336,25 @@ async function sayLines(n, lines, live){
   }
   $('#tnext').style.display = 'none';
 }
+/* 🕺 基地用の動き（第32版：ゲームの Animation/Field を全部つないだ。Idle・Walk・Run・Sit・Wall・LookAt〜・Unique01〜 など、人によって数がちがう） */
+function npcPlay(n, name, once){
+  const c = n.clips.find((x) => x.name === name); if (!c) return false;
+  const a = n.mixer.clipAction(c); if (a === n.act) return true;
+  a.reset(); a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat); a.clampWhenFinished = !!once; a.play();
+  if (n.act) a.crossFadeFrom(n.act, 0.25, false);
+  n.act = a; return true;
+}
+// 探索モード：タップするたびに次の動き（動きで場所が動くもの〈Walk・Unique の一部〉も、その場で見せる）
+function motionNext(n){
+  if (!n.clips.length) return;
+  n.mi = (n.mi + 1) % n.clips.length; const c = n.clips[n.mi];
+  npcPlay(n, c.name);
+  n.bub.textContent = '🕺 ' + c.name + '（' + (n.mi + 1) + '/' + n.clips.length + '）'; n.bub.style.display = ''; n.speakUntil = performance.now() + 4000;
+}
 async function openTalk(n){
-  if (TALKING || explorePick()) return;   // 探索モードでは話しかけない TALKING = true; stick.on = false; stick.dx = 0; $('#stick').style.display = 'none';
+  if (TALKING) return;
+  if (explorePick()){ motionNext(n); return; }   // 探索モードでは話しかけない（かわりに、タップするたびに次の動きを見せる）
+  TALKING = true; stick.on = false; stick.dx = 0; $('#stick').style.display = 'none';   // 第32版：第13版でこの行がコメントの中に入ってしまい、話している間も TALKING が立っていなかった
   const dx = player.position.x - n.obj.position.x, dz = player.position.z - n.obj.position.z; n.obj.rotation.y = Math.atan2(dx, dz);
   talkScale(); $('#talk').classList.add('on'); $('#kmodes').classList.remove('on'); $('#tch').classList.remove('on');
   await showStand(n.c.nc);

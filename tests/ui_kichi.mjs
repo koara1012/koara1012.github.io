@@ -192,6 +192,8 @@ check(true, '入れ直すと始まりの画面まで進む');
   { const st = await page.evaluate(() => ({ t: __kichi.npcs()[0].bub.textContent, vis: __kichi.npcs()[0].bub.style.display, talk: __kichi.talking() })); check(!st.t && !st.talk, '探索モード：近づいても話さない ' + JSON.stringify(st)); }
   await page.evaluate(() => __kichi.openTalk(0)); await page.waitForTimeout(500);
   check(!(await page.$eval('#talk', (e) => e.classList.contains('on'))), '探索モード：話しかけられない');
+  { const t1 = await page.evaluate(() => __kichi.npcs()[0].bub.textContent); await page.evaluate(() => __kichi.openTalk(0)); const t2 = await page.evaluate(() => __kichi.npcs()[0].bub.textContent);
+    check(/🕺 \w+（\d+\/\d+）/.test(t1) && /🕺/.test(t2) && t1 !== t2, '探索モード：タップで次の動き ' + t1 + ' → ' + t2); }
   await page.evaluate(() => localStorage.setItem('kichi.explore', '0')); }
 // 第31版：声やセリフが作れなかったときは、始めずにエラー（コピーできる）を出す
 for (const [kind, set] of [['声', () => { TTS_FAIL = true; PREP_EMPTY = false; }], ['セリフ', () => { TTS_FAIL = false; PREP_EMPTY = true; }]]){

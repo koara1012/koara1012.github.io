@@ -197,8 +197,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 /* ===== 版と変えたこと（画面の一番上に出す） ===== */
-const VERSION = '第35版（2027-01-03 05:30:00 更新）';
+const VERSION = '第36版（2027-01-03 04:50:00 更新）';
 const VER_LOG = [
+  '第36版：?check で、にぎわいの素材（人の形13・置き場所7）がそろっているかも確かめられるようにした。',
   '第35版：👥 基地のにぎわい（カメラと茅森さんの間に立つ人は見えなくする）。本編の場面にいる生徒・ナービィを、同じ場所・向き・動き（座る／立つ／道を歩く）で置く（メイン通り82・ふれあい通り56・商店街27・学舎11・宿舎19・墓地14・カフェテリア164）。重くならないよう、近い36人だけ見せて動かす。素材（人の形13・置き場所7）は［素材を入れる］で預ける。',
   '第34版：🎨 キャラの塗りを本編風にした（ゲームの材質のとおり、こげ茶の輪郭線と、ふちの光〈リム〉を足した。輪郭線は見る距離が変わっても太さがほぼ同じ）。',
   '第33版：kichi.html?check で、サーバーに預けたキャラの形（66人）が第32版の新しいものになっているか確かめられるようにした（大きさで見る。足りない人の名前が出る・結果をコピーできる）。',
@@ -316,10 +317,12 @@ async function checkUI(){
     const { items = {} } = await api('GET', '/assets/index');
     const rows = Object.keys(CHAR32).sort().map((c) => { const x = items['kichi/char_' + c + '.glb']; const ok = x && x.size === CHAR32[c]; return { c, ok, x }; });
     const ng = rows.filter((r) => !r.ok), t = (ms) => ms ? new Date(ms).toLocaleString('ja-JP') : '—';
+    const MOB35 = {"kichi/mob_InstructorDefault.glb":1169952,"kichi/mob_InstructorDefault_Black.glb":1169768,"kichi/mob_KindTeacherDefault.glb":1646604,"kichi/mob_KindTeacherDefault_Black.glb":1630148,"kichi/mob_NarvyDefault.glb":290588,"kichi/mob_NarvyDefault_Chouchou.glb":290616,"kichi/mob_NarvyDefault_ChouchouWither.glb":293440,"kichi/mob_NarvyDefault_Clever.glb":264316,"kichi/mob_NarvyDefault_Pompom.glb":263392,"kichi/mob_NaturalClerkDefault.glb":1786104,"kichi/mob_NaturalClerkDefault_Black.glb":1783336,"kichi/mob_SoldierDefaultA.glb":2296608,"kichi/mob_SoldierDefaultB.glb":2266892,"kichi/mobs_School1F.json":1094,"kichi/mobs_ShoppingStreet.json":2933,"kichi/mobs_CafeteriaHole.json":12947,"kichi/mobs_MainStreet.json":10262,"kichi/mobs_Grave.json":4360,"kichi/mobs_FriendStreet.json":3863,"kichi/mobs_Dormitory1F.json":1892}; const mobNg = Object.keys(MOB35).filter((k) => !items[k] || items[k].size !== MOB35[k]);   // 第35版：にぎわいの素材（人の形13・置き場所7）
     const txt = '第32版の形：' + (rows.length - ng.length) + '/' + rows.length + ' 人そろっています' + (ng.length ? '\nまだのもの：' + ng.map((r) => r.c + '（' + (r.x ? r.x.size + 'B・' + t(r.x.at) : 'なし') + '）').join('・') : '');
-    setMsg('<p>' + esc(txt).replace(/\n/g, '<br>') + '</p><details><summary>全員の一覧</summary><div style="font-size:12px;max-height:40vh;overflow:auto">' + rows.map((r) => (r.ok ? '✅ ' : '❌ ') + esc(r.c) + '　' + (r.x ? (r.x.size / 1e6).toFixed(1) + 'MB・' + esc(t(r.x.at)) : 'なし')).join('<br>') + '</div></details>');
+    const txt2 = '\nにぎわいの素材：' + (Object.keys(MOB35).length - mobNg.length) + '/' + Object.keys(MOB35).length + ' そろっています' + (mobNg.length ? '\nまだのもの：' + mobNg.map((k) => k.replace('kichi/', '')).join('・') : '');
+    setMsg('<p>' + esc(txt + txt2).replace(/\n/g, '<br>') + '</p><details><summary>全員の一覧</summary><div style="font-size:12px;max-height:40vh;overflow:auto">' + rows.map((r) => (r.ok ? '✅ ' : '❌ ') + esc(r.c) + '　' + (r.x ? (r.x.size / 1e6).toFixed(1) + 'MB・' + esc(t(r.x.at)) : 'なし')).join('<br>') + '</div></details>');
     $('#btns').innerHTML = '<button class="b" id="cpChk">結果をコピー</button><button class="b sub" id="backChk">戻る</button>';
-    $('#cpChk').onclick = () => navigator.clipboard && navigator.clipboard.writeText(VERSION + '\n' + txt).then(() => $('#cpChk').textContent = 'コピーしました');
+    $('#cpChk').onclick = () => navigator.clipboard && navigator.clipboard.writeText(VERSION + '\n' + txt + txt2).then(() => $('#cpChk').textContent = 'コピーしました');
     $('#backChk').onclick = () => { location.href = location.pathname; };
   }catch(e){ showErr(e); }
 }

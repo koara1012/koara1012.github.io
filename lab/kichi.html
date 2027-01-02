@@ -197,8 +197,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 /* ===== 版と変えたこと（画面の一番上に出す） ===== */
-const VERSION = '第34版（2027-01-03 04:30:00 更新）';
+const VERSION = '第35版（2027-01-03 05:30:00 更新）';
 const VER_LOG = [
+  '第35版：👥 基地のにぎわい（カメラと茅森さんの間に立つ人は見えなくする）。本編の場面にいる生徒・ナービィを、同じ場所・向き・動き（座る／立つ／道を歩く）で置く（メイン通り82・ふれあい通り56・商店街27・学舎11・宿舎19・墓地14・カフェテリア164）。重くならないよう、近い36人だけ見せて動かす。素材（人の形13・置き場所7）は［素材を入れる］で預ける。',
   '第34版：🎨 キャラの塗りを本編風にした（ゲームの材質のとおり、こげ茶の輪郭線と、ふちの光〈リム〉を足した。輪郭線は見る距離が変わっても太さがほぼ同じ）。',
   '第33版：kichi.html?check で、サーバーに預けたキャラの形（66人）が第32版の新しいものになっているか確かめられるようにした（大きさで見る。足りない人の名前が出る・結果をコピーできる）。',
   '第32版：🕺 キャラの基地用の動きを、ゲームにあるものを全部つないだ（66人。座る・壁にもたれる・見回す・階段・その人だけの仕草など、多い人は60以上）。探索モードでキャラをタップすると、次の動きを見せる（名前と番号が出る）。角度で書かれた動き（EmaA の立ち姿など）が崩れていたのも直した。話している間に動けてしまっていた不具合（第13版から）も直した。',
@@ -332,6 +333,7 @@ function importUI(){
       for (const fl of files){
         let f = FILES.find((x) => x.name === fl.name); const mc = /^char_([A-Za-z0-9]+)\.glb$/.exec(fl.name);
         if (!f && mc) f = charFile(mc[1]); if (!f && fl.name === 'date.glb') f = charFile('ADate'); const mx = /^extra_(noon|evening|night)\.glb$/.exec(fl.name); if (!f && mx) f = { id:'kichi/extra_' + mx[1] + '.glb', name:fl.name, label:'空と時間帯の建物（' + mx[1] + '）' };
+        const mm = /^(mob|mobs)_([A-Za-z0-9_]+)\.(glb|json)$/.exec(fl.name); if (!f && mm) f = { id:'kichi/' + fl.name, name:fl.name, label:(mm[1] === 'mob' ? '人の形（' : '人の置き場所（') + mm[2] + '）' };   // 第35版：基地のにぎわい
         const ma = /^(field|route|extra)_([A-Za-z0-9]+)(?:_(noon|evening|night))?\.(glb|json)$/.exec(fl.name); if (!f && ma && ma[2] !== 'MainStreet') f = { id:'kichi/' + fl.name, name:fl.name, label:(AREA_JP[ma[2]] || ma[2]) + '（' + fl.name + '）' }; if (!f) continue;
         const buf = await fl.arrayBuffer(); items.push({ f, buf, h: await sha256(buf), size: buf.byteLength });
       }
@@ -547,10 +549,68 @@ function tintScene(root, tint){
 }
 function disposeTree(root){ root.traverse((o) => { if (o.geometry) o.geometry.dispose(); for (const m of [].concat(o.material || [])){ for (const k of ['map', 'emissiveMap']) if (m[k]) m[k].dispose(); m.dispose && m.dispose(); } }); }
 // 場所を組み立てる（from：前にいた場所。戻ってきたときは、その入口の前に立つ）
+/* 👥 基地のにぎわい（第35版）：本編の場面にある生徒・ナービィを、同じ場所・向き・動き（座る／立つ／道を歩く）で置く。
+   素材：kichi/mob_<形>.glb（形と動き）・kichi/mobs_<場所>.json（置き場所。ゲームの場面から読んだもの）。どちらも［素材を入れる］で預ける */
+const MOB_G = new THREE.Group(), MOBS = [], MOBM = {};
+const MOB_MAX = 36;   // 一度に動かす数（iPhone で重くならないように、近い人から）
+const MOB_WALK = 1.15;   // 歩く速さ m/s
+let MOB_T = 0; const _mv1 = new THREE.Vector3(), _mv2 = new THREE.Vector3();
+function clearMobs(){ for (const m of MOBS) MOB_G.remove(m.obj); MOBS.length = 0; if (!MOB_G.parent && scene) scene.add(MOB_G); }
+async function loadMobs(areas){
+  clearMobs();
+  for (const a of areas){
+    const f = { id:'kichi/mobs_' + a + '.json', name:'mobs_' + a + '.json', label:'人の置き場所', opt:true };
+    if (!IDX[f.id]) continue;
+    let data; try{ data = JSON.parse(new TextDecoder().decode(await getAsset(f, IDX))); }catch(e){ console.warn('mobs', a, e); continue; }
+    for (const e of data.mobs || []){
+      const mf = { id:'kichi/mob_' + e.m + '.glb', name:'mob_' + e.m + '.glb', label:e.m, opt:true };
+      if (!IDX[mf.id]) continue;
+      if (!MOBM[e.m]){ try{ MOBM[e.m] = await parseGLB(await getAsset(mf, IDX)); }catch(err){ MOBM[e.m] = null; } }
+      const g = MOBM[e.m]; if (!g) continue;
+      const obj = SkeletonUtils.clone(g.scene);
+      obj.traverse((o) => { if (o.isMesh){ o.frustumCulled = false; o.material = [].concat(o.material).map((m) => { const mm = m.clone(); if (mm.color && TINT) mm.color.multiply(TINT); return mm; }); if (o.material.length === 1) o.material = o.material[0]; } });
+      obj.position.set(e.p[0], e.p[1], e.p[2]); obj.rotation.y = e.r;
+      const mx = new THREE.AnimationMixer(obj);
+      const clip = g.animations.find((c) => c.name === e.a) || g.animations.find((c) => c.name === 'Idle');
+      if (clip){ const act = mx.clipAction(clip); act.play(); act.time = Math.random() * clip.duration; }
+      const m = { e, obj, mx, path:e.w ? e.w.map((q) => new THREE.Vector3(q[0], q[1], q[2])) : null, seg:0, dir:1, wait:0, on:false };
+      if (m.path){ let bi = 0, bd = 1e9; m.path.forEach((q, i) => { const d = q.distanceTo(obj.position); if (d < bd){ bd = d; bi = i; } }); m.seg = Math.min(bi, m.path.length - 2); obj.position.copy(m.path[m.seg]); }
+      obj.visible = false; MOB_G.add(obj); MOBS.push(m);
+    }
+  }
+  if (!MOB_G.parent) scene.add(MOB_G);
+  MOB_T = 99;
+}
+function mobTick(dt){
+  if (!MOBS.length) return;
+  MOB_T += dt;
+  if (MOB_T > 0.5){   // 近い人から MOB_MAX 人だけ見せて動かす
+    MOB_T = 0; const pp = player.position;
+    const arr = MOBS.map((m) => [m.obj.position.distanceToSquared(pp), m]).sort((a, b) => a[0] - b[0]);
+    arr.forEach(([d, m], i) => { m.on = i < MOB_MAX && d < 70 * 70; if (!m.on) m.obj.visible = false; });
+  }
+  // カメラと茅森さんの間に立つ人は見えなくする（画面をふさがないように）
+  const cp = camera.position, pp2 = player.position, cd = _mv1.copy(pp2).sub(cp); const L = cd.length(); cd.normalize();
+  for (const m of MOBS){
+    if (!m.on) continue;
+    const v = _mv2.copy(m.obj.position).sub(cp); v.y += 0.9; const t = v.dot(cd);
+    m.obj.visible = !(v.length() < 1.6 || (t > 0 && t < L - 0.6 && v.addScaledVector(cd, -t).length() < 1.1));
+    m.mx.update(dt);
+    if (!m.path) continue;
+    if (m.wait > 0){ m.wait -= dt; continue; }
+    const a = m.path[m.seg], b = m.path[m.seg + m.dir] || m.path[m.seg];
+    if (!m.path[m.seg + m.dir]){ m.dir = -m.dir; m.wait = 1 + Math.random() * 0.6; continue; }   // 道の端で向きを変えて、少し待つ
+    const to = b.clone().sub(m.obj.position); const d = to.length();
+    if (d < 0.05){ m.seg += m.dir; continue; }
+    const st = Math.min(d, MOB_WALK * dt); m.obj.position.addScaledVector(to.normalize(), st);
+    const yaw = Math.atan2(to.x, to.z); let dy = yaw - m.obj.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); m.obj.rotation.y += dy * Math.min(1, dt * 8);
+  }
+}
 async function loadArea(area, bufs, from, via, warpTo){
   const fs = areaFiles(area);
   if (AREA_G){ scene.remove(AREA_G); disposeTree(AREA_G); AREA_G = null; }
   for (const n of NPCS){ scene.remove(n.obj); if (n.bub) n.bub.remove(); } NPCS.length = 0; GATE_OBJS = [];
+  clearMobs();
   AREA = area; AREA_G = new THREE.Group(); scene.add(AREA_G);
   WATERS.length = 0;
   ROUTE = JSON.parse(new TextDecoder().decode(bufs[fs[1].name]));
@@ -582,6 +642,7 @@ async function loadArea(area, bufs, from, via, warpTo){
   buildGround(); if (M3) buildWalls();
   addGates();
   for (const g of GATE_OBJS) if (Math.abs(S - g.s) < 3) g.asked = true;   // 着いたところの入口は、いったん離れるまで聞かない
+  await loadMobs(M3 ? [area, ...(LINKS[area] || [])] : [area]);
   placePlayer(0, true);
 }
 // となりの場所の形・時間帯の部品・道すじを、同じ場面に重ねて読み込む（空はその場所のものを使わない）
@@ -886,6 +947,7 @@ function loop(){
   mixer.update(dt);
   stepCheck();
   for (const n of NPCS) n.mixer.update(dt);
+  mobTick(dt);
   npcTick(dt);
   if (waterTex){ waterTex.offset.x += dt * 0.012; waterTex.offset.y += dt * 0.006; }
   placePlayer(dt, false);
@@ -914,7 +976,7 @@ function setupInput(){
   addEventListener('keydown', (e) => { keys[e.key] = true; });
   addEventListener('keyup', (e) => { keys[e.key] = false; });
   // 試し用（テストから）
-  window.__kichi = { objInfo:(re) => { const out = []; const R = new RegExp(re); AREA_G.traverse((o) => { if (o.isMesh && R.test(o.name)){ const ms = [].concat(o.material); const b = new THREE.Box3().setFromObject(o); out.push([o.name, o.parent && o.parent.name, o.parent && o.parent.parent && o.parent.parent.name, ms.map((m) => m.name + (m.transparent ? '(T)' : '') + (m.blending === THREE.AdditiveBlending ? '(A)' : '')).join(','), o.visible, b.min.toArray().map((v) => v.toFixed(1)).join(','), b.max.toArray().map((v) => v.toFixed(1)).join(','), GROUND.some((g) => g.o === o)]); } }); return out; }, gdump:(n) => { const out = []; for (let i = 0; i <= n; i++){ const q = curve.getPointAt(i / n); const cand = GROUND.filter((g) => q.x >= g.box.min.x - 0.05 && q.x <= g.box.max.x + 0.05 && q.z >= g.box.min.z - 0.05 && q.z <= g.box.max.z + 0.05 && g.box.max.y > q.y - 2.2 && g.box.min.y < q.y + 1.6).map((g) => g.o); RC_G.set(new THREE.Vector3(q.x, q.y + 1.5, q.z), DOWN); RC_G.far = 3.7; const h = RC_G.intersectObjects(cand, false)[0]; const RA = new THREE.Raycaster(new THREE.Vector3(q.x, q.y + 1.5, q.z), DOWN, 0, 3.7); const all = RA.intersectObjects(AREA_G.children, true).filter((x) => x.object.visible).slice(0, 3).map((x) => x.object.name + '@' + x.point.y.toFixed(2)); out.push([i, q.y.toFixed(2), h ? h.point.y.toFixed(2) : null, h ? h.object.name : '', all.join(' | ')]); } return out; }, geos:() => Object.keys(GEOS), setP3:(x, y, z) => { P3.set(x, y, z); }, p3:() => [P3.x, P3.y, P3.z, CAMYAW, M3], setYaw:(y) => { CAMYAW = y; }, key:(k, v) => { keys[k] = v; }, onPath:(s0, s1, r) => { const out = {}; AREA_G.updateMatrixWorld(true); const pts = []; for (let s = s0; s <= s1; s += 0.5) pts.push(curve.getPointAt(Math.max(0, Math.min(1, s / curveLen)))); AREA_G.traverse((o) => { if (!o.isMesh || !o.visible) return; const b = new THREE.Box3().setFromObject(o); const sz = b.getSize(new THREE.Vector3()); if (sz.x > 8 || sz.z > 8) return; if (pts.some((q) => q.x > b.min.x - r && q.x < b.max.x + r && q.z > b.min.z - r && q.z < b.max.z + r && b.max.y > q.y - 0.3 && b.min.y < q.y + 2)){ const pth = []; let x = o; while (x && x !== AREA_G){ pth.unshift(x.name); x = x.parent; } const k = pth.slice(-3).join('/') + ' :: ' + [].concat(o.material).map((m) => m.name).join('+'); out[k] = [+sz.x.toFixed(1), +sz.y.toFixed(1), +sz.z.toFixed(1), +b.min.y.toFixed(1)]; } }); return out; }, camDir:() => { const v = new THREE.Vector3(); camera.getWorldDirection(v); return [v.x, v.y, v.z, camera.position.x, camera.position.y, camera.position.z]; }, pick:(x, y, all) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const vis = (o) => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; }; return rc.intersectObjects(scene.children, true).filter((h) => vis(h.object) && (all || !(h.object.material && h.object.material.blending === THREE.AdditiveBlending))).slice(0, 4).map((h) => { const pth = []; let o = h.object; while (o && o !== scene){ pth.unshift(o.name); o = o.parent; } return pth.slice(-3).join('/') + ' :: ' + [].concat(h.object.material).map((m) => m.name).join('+') + ' d=' + h.distance.toFixed(1) + ' @' + [h.point.x, h.point.y, h.point.z].map((v) => v.toFixed(1)).join(','); }); }, area:() => AREA, gates:() => GATE_OBJS.map((g) => ({ s:g.s, to:g.to, name:g.name })), goArea:(a, v, w) => goArea(a, v, w), warpList:() => warpList(), stand:() => ST && { ms:ST.ms, es:ST.es, w:$('#stand').offsetWidth, h:$('#stand').offsetHeight }, npcs:() => NPCS, talking:() => TALKING, openTalk:(i) => openTalk(NPCS[i]), get S(){ return S; }, set S(v){ S = v; }, len:() => curveLen, stick, keys, player:() => player, anim:() => curAct && curAct.getClip().name };
+  window.__kichi = { mobs:() => MOBS.map((m) => ({ m:m.e.m, a:m.e.a, on:m.on, p:m.obj.position.toArray(), walk:!!m.path })), objInfo:(re) => { const out = []; const R = new RegExp(re); AREA_G.traverse((o) => { if (o.isMesh && R.test(o.name)){ const ms = [].concat(o.material); const b = new THREE.Box3().setFromObject(o); out.push([o.name, o.parent && o.parent.name, o.parent && o.parent.parent && o.parent.parent.name, ms.map((m) => m.name + (m.transparent ? '(T)' : '') + (m.blending === THREE.AdditiveBlending ? '(A)' : '')).join(','), o.visible, b.min.toArray().map((v) => v.toFixed(1)).join(','), b.max.toArray().map((v) => v.toFixed(1)).join(','), GROUND.some((g) => g.o === o)]); } }); return out; }, gdump:(n) => { const out = []; for (let i = 0; i <= n; i++){ const q = curve.getPointAt(i / n); const cand = GROUND.filter((g) => q.x >= g.box.min.x - 0.05 && q.x <= g.box.max.x + 0.05 && q.z >= g.box.min.z - 0.05 && q.z <= g.box.max.z + 0.05 && g.box.max.y > q.y - 2.2 && g.box.min.y < q.y + 1.6).map((g) => g.o); RC_G.set(new THREE.Vector3(q.x, q.y + 1.5, q.z), DOWN); RC_G.far = 3.7; const h = RC_G.intersectObjects(cand, false)[0]; const RA = new THREE.Raycaster(new THREE.Vector3(q.x, q.y + 1.5, q.z), DOWN, 0, 3.7); const all = RA.intersectObjects(AREA_G.children, true).filter((x) => x.object.visible).slice(0, 3).map((x) => x.object.name + '@' + x.point.y.toFixed(2)); out.push([i, q.y.toFixed(2), h ? h.point.y.toFixed(2) : null, h ? h.object.name : '', all.join(' | ')]); } return out; }, geos:() => Object.keys(GEOS), setP3:(x, y, z) => { P3.set(x, y, z); }, p3:() => [P3.x, P3.y, P3.z, CAMYAW, M3], setYaw:(y) => { CAMYAW = y; }, key:(k, v) => { keys[k] = v; }, onPath:(s0, s1, r) => { const out = {}; AREA_G.updateMatrixWorld(true); const pts = []; for (let s = s0; s <= s1; s += 0.5) pts.push(curve.getPointAt(Math.max(0, Math.min(1, s / curveLen)))); AREA_G.traverse((o) => { if (!o.isMesh || !o.visible) return; const b = new THREE.Box3().setFromObject(o); const sz = b.getSize(new THREE.Vector3()); if (sz.x > 8 || sz.z > 8) return; if (pts.some((q) => q.x > b.min.x - r && q.x < b.max.x + r && q.z > b.min.z - r && q.z < b.max.z + r && b.max.y > q.y - 0.3 && b.min.y < q.y + 2)){ const pth = []; let x = o; while (x && x !== AREA_G){ pth.unshift(x.name); x = x.parent; } const k = pth.slice(-3).join('/') + ' :: ' + [].concat(o.material).map((m) => m.name).join('+'); out[k] = [+sz.x.toFixed(1), +sz.y.toFixed(1), +sz.z.toFixed(1), +b.min.y.toFixed(1)]; } }); return out; }, camDir:() => { const v = new THREE.Vector3(); camera.getWorldDirection(v); return [v.x, v.y, v.z, camera.position.x, camera.position.y, camera.position.z]; }, pick:(x, y, all) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const vis = (o) => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; }; return rc.intersectObjects(scene.children, true).filter((h) => vis(h.object) && (all || !(h.object.material && h.object.material.blending === THREE.AdditiveBlending))).slice(0, 4).map((h) => { const pth = []; let o = h.object; while (o && o !== scene){ pth.unshift(o.name); o = o.parent; } return pth.slice(-3).join('/') + ' :: ' + [].concat(h.object.material).map((m) => m.name).join('+') + ' d=' + h.distance.toFixed(1) + ' @' + [h.point.x, h.point.y, h.point.z].map((v) => v.toFixed(1)).join(','); }); }, area:() => AREA, gates:() => GATE_OBJS.map((g) => ({ s:g.s, to:g.to, name:g.name })), goArea:(a, v, w) => goArea(a, v, w), warpList:() => warpList(), stand:() => ST && { ms:ST.ms, es:ST.es, w:$('#stand').offsetWidth, h:$('#stand').offsetHeight }, npcs:() => NPCS, talking:() => TALKING, openTalk:(i) => openTalk(NPCS[i]), get S(){ return S; }, set S(v){ S = v; }, len:() => curveLen, stick, keys, player:() => player, anim:() => curAct && curAct.getClip().name };
 }
 
 /* ===== 水（海と、噴水の前の池）。ゲームでは別の部品なので、ここで足す ===== */

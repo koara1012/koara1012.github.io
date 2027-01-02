@@ -27,11 +27,13 @@ await page.route('https://srv.test/**', (r) => {
   if (u.pathname === '/assets/index') return r.fulfill({ json:{ items: idx, files: 4, bytes: 1 } });
   if (u.pathname === '/assets/get') return r.fulfill({ body: byH[u.searchParams.get('h')], contentType:'application/octet-stream' });
   if (u.pathname === '/sync') return r.fulfill({ json:{ chars:[{ id:'a1', name:'伊達朱里', voice:'akari' }, { id:'k1', name:'茅森月歌', voice:'ruka' }] } });
+  if (u.pathname === '/kichi/prep' && PREP_EMPTY){ PREPQ.push(1); return r.fulfill({ json:{ npcs:{} } }); }
   if (u.pathname === '/kichi/prep'){ const b = JSON.parse(r.request().postData()); PREPQ.push(b); return r.fulfill({ json:{ npcs:{ a1:{ pass:['……おはようございます','いい天気ですね'], greet:'……あ', talk1:['今日も、がんばりましょう……'], title:'朝の散歩', light:['少し、お話しませんか？'] } } } }); }
   if (u.pathname === '/kichi/talk'){ TALKQ.push(JSON.parse(r.request().postData())); return r.fulfill({ json:{ lines:['……そう、なんですね'], choices: TALKQ.length === 1 ? ['うん','どうして？'] : [], end: TALKQ.length >= 2 } }); }
   r.fulfill({ status:404, json:{ error:'no' } });
 });
-await page.route('https://tts.test/**', (r) => { TTSQ.push(1); r.fulfill({ body: WAV, contentType:'audio/wav' }); });
+let TTS_FAIL = false, PREP_EMPTY = false;
+await page.route('https://tts.test/**', (r) => { TTSQ.push(1); if (TTS_FAIL) return r.fulfill({ status:500, body:'gpu busy' }); r.fulfill({ body: WAV, contentType:'audio/wav' }); });
 await page.route('https://site.test/**', (r) => { const p = path.join(REPO, new URL(r.request().url()).pathname); r.fulfill({ body: readFileSync(p), contentType: p.endsWith('.html') ? 'text/html' : 'application/octet-stream' }); });
 await page.addInitScript(() => localStorage.setItem('chat.cfg', JSON.stringify({ url:'https://srv.test', token:'x' })));
 const t = process.env.KT || '';
@@ -191,6 +193,18 @@ check(true, '入れ直すと始まりの画面まで進む');
   await page.evaluate(() => __kichi.openTalk(0)); await page.waitForTimeout(500);
   check(!(await page.$eval('#talk', (e) => e.classList.contains('on'))), '探索モード：話しかけられない');
   await page.evaluate(() => localStorage.setItem('kichi.explore', '0')); }
+// 第31版：声やセリフが作れなかったときは、始めずにエラー（コピーできる）を出す
+for (const [kind, set] of [['声', () => { TTS_FAIL = true; PREP_EMPTY = false; }], ['セリフ', () => { TTS_FAIL = false; PREP_EMPTY = true; }]]){
+  set(); await page.evaluate(() => localStorage.setItem('kichi.explore', '0'));
+  await page.goto('https://site.test/chat/kichi.html?nointro=1');
+  await page.waitForFunction(() => document.querySelector('#stOk') || document.querySelector('#err').style.display === 'block', null, { timeout: 180000 });
+  if (await page.$('#stOk')) await page.click('#stOk');
+  await page.waitForFunction(() => document.querySelector('#err').style.display === 'block', null, { timeout: 60000 }).catch(() => {});
+  const et = await page.textContent('#err');
+  check((kind === '声' ? /声のサーバー 500[\s\S]*gpu busy/.test(et) : /セリフが作れなかった人がいます.*伊達朱里/.test(et)) && !!(await page.$('#cpErr')), kind + 'が作れないとき：始めずにエラー文とコピーのボタン');
+  check(await page.evaluate(() => __kichi.npcs().length) === 0, kind + 'が作れないとき：キャラを置かない');
+}
+TTS_FAIL = false; PREP_EMPTY = false;
 check(errs.length === 0, 'ページのエラーなし ' + errs.join(' / '));
 await browser.close();
 console.log(`\n${ok} OK / ${ng} NG`);

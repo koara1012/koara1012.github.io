@@ -14,7 +14,7 @@
 //    ・Cron トリガー  * * * * *  （毎分。実際に動くのは13分おき）
 // =====================================================================
 
-const VERSION = '第165版（2027-01-02 05:45 基地を歩く：すれ違いは1〜2個）';
+const VERSION = '第166版（2027-01-02 19:40 基地を歩く：セリフの id ずれを名前・順番でも拾う）';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 const DEFAULT_GROK_MODEL = 'grok-4.7';                 // X（Twitter）の Grok と同じ最新世代
 const FALLBACK_GROK_MODEL = 'grok-4-fast-non-reasoning'; // 上が使えないときの予備
@@ -2444,7 +2444,9 @@ function kichiPrepOut(r, cs, ky) {
   const out = {}, arr = Array.isArray(r && r.npcs) ? r.npcs : [];
   const L = (a, n, m) => (Array.isArray(a) ? a : []).map((x) => String(x || '').trim().slice(0, m)).filter(Boolean).slice(0, n);
   for (const c of cs) {
-    const x = arr.find((y) => y && String(y.id) === c.id) || {};
+    // id をAIが書き換えて返すことがある（名前を入れる・一部だけ写すなど）→ 名前・同じ順番でも探す（第166版）
+    const i = cs.indexOf(c);
+    const x = arr.find((y) => y && String(y.id) === c.id) || arr.find((y) => y && y.id && (String(y.id).includes(c.id) || c.id.includes(String(y.id)) || String(y.id).includes(c.name) || String(y.name || '').includes(c.name))) || (arr.length === cs.length && arr[i] && !cs.some((d) => String(arr[i].id) === d.id) ? arr[i] : null) || {};
     out[c.id] = { pass: L(x.pass, 2, 60), greet: String(x.greet || '').trim().slice(0, 40), talk1: L(x.talk1, 2, 100), ...(ky.has(c.id) ? { title: String(x.title || '').trim().slice(0, 30) || 'ふたりの時間', light: L(x.light, 3, 100) } : {}) };
   }
   return out;

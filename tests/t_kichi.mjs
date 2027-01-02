@@ -54,6 +54,10 @@ ok(r.npcs[a.id].pass.length === 2 && r.npcs[a.id].title === '朝の散歩' && r.
 ok(r.npcs[b.id].talk1.length === 2 && !('title' in r.npcs[b.id]), 'prep: talk1 max 2, no kouryu fields for others');
 const pa = last((c) => c.sch && c.sch.includes('"pass"'));
 ok(pa.sys.includes('基地') && pa.user.includes('午前01') && pa.user.includes('内気で敬語') && pa.user.includes('【交流あり】') && pa.user.split('【交流あり】').length === 2, 'prep prompt: slot, persona, kouryu mark once');
+// 第166版：AI が id を書き換えて返しても拾う（名前・順番）
+answer.prep = { npcs: [{ id: '朱里', pass: ['a'], greet: '', talk1: ['b'] }, { id: 'x2', pass: ['c'], greet: '', talk1: ['d'] }] };
+r = await call('POST', '/kichi/prep', { chars: [a.id, b.id], kouryu: [] });
+ok(r.npcs[a.id].pass[0] === 'a' && r.npcs[b.id].pass[0] === 'c', 'prep: id mismatch → matched by name / order');
 r = await call('POST', '/kichi/prep', { chars: [] });
 ok(Object.keys(r.npcs).length === 0, 'prep: empty');
 answer.talk = { lines: ['……そう、なんですね', '2', '3', '4', '5'], choices: ['うん', 'どうして？', 'そうかも', '4'], end: false };

@@ -197,8 +197,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 /* ===== 版と変えたこと（画面の一番上に出す） ===== */
-const VERSION = '第30版（2027-01-02 19:10:00 更新）';
+const VERSION = '第31版（2027-01-02 19:40:00 更新）';
 const VER_LOG = [
+  '第31版：セリフや声が作れなかったとき、そのまま始めずに、エラーの画面（「エラーをコピー」つき）を出すようにした。足りない人・声が作れなかったセリフ・声のサーバーの返事を書く。サーバー（第166版）：AI が id を書き換えて返したときも、名前や順番でセリフを拾う。',
   '第30版：💧 宿舎の噴水を、灰色の柱から「透けて流れ落ちる水」にした（半透明の細い筋を下へ流し続ける。下にたまった水は、ゆっくり揺れる）。昼・夕方・夜の明るさに合わせる。',
   '第29版：カフェテリアの階段で、また床にめり込んでいたのを直した（第26版で「柵には乗らない」ようにしたとき、階段が「階段と柵」という名前のまとまりに入っていたため、段まで乗れなくなっていた。段そのものの名前なら乗るようにした）。',
   '第28版：🧭 3Dのとき、メイン通りとふれあい通りをつなげた（ゲームの中で同じ場所に置かれているので、重ねて読み込む）。守衛所の前の階段と、カフェテリアの先の階段から、暗転せずに歩いて行き来できる。道が近いほうの場所に自動で切り替わる（すれ違う人・入口もその場所のものに）。',
@@ -1153,7 +1154,7 @@ async function ttsBuf(voice, text){
   if (!actx){ const C = window.AudioContext || window.webkitAudioContext; if (C) actx = new C(); }
   const r = await fetch(c.url + '/v1/audio/speech', { method:'POST', signal: AbortSignal.timeout(150000), headers: Object.assign({ 'Content-Type':'application/json' }, c.key ? { Authorization:'Bearer ' + c.key } : {}),
     body: JSON.stringify({ model:'irodori-tts', input:text, voice, response_format:'mp3', speed:c.speed }) });
-  if (!r.ok) throw new Error('声のサーバー ' + r.status + (r.status === 401 ? '（合言葉）' : ''));
+  if (!r.ok){ let body = ''; try{ body = (await r.text()).slice(0, 300); }catch(e){} throw new Error('声のサーバー ' + r.status + (r.status === 401 ? '（合言葉）' : '') + '（声：' + voice + '「' + text.slice(0, 30) + '」）' + (body ? '\n' + body : '')); }
   return await actx.decodeAudioData(await r.arrayBuffer());
 }
 const nameHit = (code, name) => (CODE_NAME[code] || []).some((w) => String(name || '').includes(w));
@@ -1191,6 +1192,10 @@ async function prepSlot(first){
   show('この時間帯のセリフを作っています…'); setBar(0);
   const d = new Date();
   PREP = await api('POST', '/kichi/prep', { ai: aiPick(), scenario: scenPayload(), place: AREA_JP[AREA] || AREA, slot: sl.name, time: d.getHours() + ':' + two(d.getMinutes()), chars: cast.map((c) => c.lc.id), kouryu: [...KOURYU] });
+  // セリフがそろっているか確かめる（足りないまま始めない。第31版）
+  { const miss = cast.filter((c) => { const x = PREP && PREP.npcs && PREP.npcs[c.lc.id]; return !x || !(x.pass || []).length || !(x.talk1 || []).length || (KOURYU.has(c.lc.id) && !(x.light || []).length); });
+    if (miss.length) throw new Error('セリフが作れなかった人がいます：' + miss.map((c) => c.lc.name).join('・') + '\n（AI：' + aiPick() + '・シナリオ：' + (SCEN ? SCEN.title || 'あり' : 'なし') + '）\n返ってきたもの：' + JSON.stringify(PREP).slice(0, 1500)); }
+  if (!ttsCfg().url) throw new Error('声のサーバーの住所が入っていません（トークの設定 → 声）。声なしでは始めません。');
   // 声（まとめて先に作る）
   const jobs = [];
   for (const c of cast){ const x = PREP.npcs[c.lc.id]; if (!x) continue; for (const t of [...x.pass.slice(0, 2), ...x.talk1, ...(x.light || [])]) if (t) jobs.push([c, t]); }
@@ -1199,6 +1204,8 @@ async function prepSlot(first){
     show('声を作っています… 0/' + jobs.length);
     await Promise.all(jobs.map(async ([c, t], i) => { await new Promise((r) => setTimeout(r, i * 120)); VO.set(c.lc.id + '\n' + t, await ttsBuf(c.lc.voice, t)); done++; show('声を作っています… ' + done + '/' + jobs.length); if (first) setBar(done / jobs.length); }));
   }
+  // 作れなかった声があれば、始めずにエラーにする
+  { const lack = jobs.filter(([c, t]) => !VO.get(c.lc.id + '\n' + t)); if (lack.length) throw new Error('声が作れなかったセリフがあります（' + lack.length + '/' + jobs.length + '）：\n' + lack.map(([c, t]) => c.lc.name + '（' + c.lc.voice + '）「' + t + '」').join('\n')); }
   CAST = cast; CAST_VO = VO;
   placeNpcs();
   $('#btnRe').hidden = true;

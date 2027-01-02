@@ -196,8 +196,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 /* ===== 版と変えたこと（画面の一番上に出す） ===== */
-const VERSION = '第23版（2027-01-02 16:15:00 更新）';
+const VERSION = '第24版（2027-01-02 16:40:00 更新）';
 const VER_LOG = [
+  '第24版：階段や坂で、足が床にめり込まないようにした（道のまわりの床の高さを調べて、足をのせる。どの場所でも）。カフェテリアは手前を切って描くのをやめた（床の下の空洞が透けて見えていた）。',
   '第23版：学舎で消していた光の筋を戻した（ほかの場所と同じ、ほんのりした明るさ）。入口の扉は消したまま。',
   '第22版：雲が建物の前に青い帯のように重なっていたのを直した（雲を先に描く奥の景色に戻し、透明なところは切り抜く）。',
   '第21版：どの場所でも、空から差し込む光の筋を薄くした（ほんのり明るくなるくらい）。',
@@ -479,6 +480,7 @@ async function loadArea(area, bufs, from, via, warpTo){
   if (warpTo){ const w = ROUTE.wps.find((x) => x.n === warpTo) || ROUTE.events.find((x) => x.n === warpTo); if (w) at = new THREE.Vector3(...w.p); }
   if (at) S = nearestU(at) * curveLen; else S = lenAtIndex(Math.max(0, ROUTE.wps.findIndex((w) => w.n === ROUTE.start)));
   S = Math.max(1.5, Math.min(curveLen - 1.5, S));
+  buildGround();
   addGates();
   for (const g of GATE_OBJS) if (Math.abs(S - g.s) < 3) g.asked = true;   // 着いたところの入口は、いったん離れるまで聞かない
   placePlayer(0, true);
@@ -513,7 +515,7 @@ function addGates(){
 const AREA_HIDE = { School1F:/^SchoolDoor03/ };   // 光の筋は戻した（どの場所も薄くしたので）
 const CAMFLIP = { Dormitory1F:1, School1F:1, BackStreet:1 };
 const NEAR_M = { Dormitory1F:1.0 };   // ユーザー「宿舎はカメラの向きが逆では？」→ 試しに反対側から
-const INDOOR = { School1F:1, Dormitory1F:1, CommanderRoom:1, BriefingRoom:1, ClassRoomMC05A:1, ClassRoomMC05B:1, MainStreetShop:1, CafeteriaHole:1, HeliportB1:1, ArenaMain:1, AegisHangar:1 };
+const INDOOR = { School1F:1, Dormitory1F:1, CommanderRoom:1, BriefingRoom:1, ClassRoomMC05A:1, ClassRoomMC05B:1, MainStreetShop:1, HeliportB1:1, ArenaMain:1, AegisHangar:1 };
 let GOING = false;
 async function gateTick(now){
   for (const g of GATE_OBJS){
@@ -583,9 +585,33 @@ function camSetting(p){
   for (const k in acc) out[k] = base[k] * (1 - b) + (acc[k] / wsum) * b;
   return out;
 }
+// 足もとの床の高さ：道の点の高さは階段の段とずれるので、道のまわりの床の形へ下向きに光線を当てて、足を床にのせる
+let GROUND = [], GY = null; const RC_G = new THREE.Raycaster(); const DOWN = new THREE.Vector3(0, -1, 0);
+function buildGround(){
+  GROUND = []; GY = null;
+  const pts = []; for (let i = 0; i <= 200; i++) pts.push(curve.getPointAt(i / 200));
+  AREA_G.updateMatrixWorld(true);
+  AREA_G.traverse((o) => {
+    if (!o.isMesh || !o.visible) return;
+    const ms = [].concat(o.material); if (ms.some((m) => /^Sky|^Light/.test(m.name || '') || m.blending === THREE.AdditiveBlending || m.transparent)) return;
+    if (!o.geometry || !o.geometry.attributes.position) return;
+    const box = new THREE.Box3().setFromObject(o); if (box.isEmpty()) return;
+    const near = pts.some((q) => q.x > box.min.x - 2 && q.x < box.max.x + 2 && q.z > box.min.z - 2 && q.z < box.max.z + 2 && q.y > box.min.y - 3 && q.y < box.max.y + 3);
+    if (near) GROUND.push({ o, box });
+  });
+}
+function groundY(p){
+  const cand = GROUND.filter((g) => p.x >= g.box.min.x - 0.05 && p.x <= g.box.max.x + 0.05 && p.z >= g.box.min.z - 0.05 && p.z <= g.box.max.z + 0.05 && g.box.max.y > p.y - 2.2 && g.box.min.y < p.y + 1.6).map((g) => g.o);
+  if (!cand.length) return null;
+  RC_G.set(new THREE.Vector3(p.x, p.y + 1.5, p.z), DOWN); RC_G.far = 3.7;
+  const hit = RC_G.intersectObjects(cand, false)[0];
+  return hit ? hit.point.y : null;
+}
 function placePlayer(dt, snap){
   const u = Math.max(0, Math.min(1, S / curveLen));
   const p = curve.getPointAt(u), t = curve.getTangentAt(u);
+  { const gy = groundY(p); const want = gy == null ? p.y : gy;   // 床があればその高さ（階段で足がめり込まない）
+    GY = (snap || GY == null) ? want : GY + (want - GY) * Math.min(1, dt * 14); p.y = GY; }
   player.position.copy(p);
   const want = Math.atan2(t.x * faceDir, t.z * faceDir);
   let cur = player.rotation.y, d = want - cur;

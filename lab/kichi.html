@@ -196,8 +196,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 /* ===== 版と変えたこと（画面の一番上に出す） ===== */
-const VERSION = '第19版（2027-01-02 14:40:00 更新）';
+const VERSION = '第20版（2027-01-02 15:30:00 更新）';
 const VER_LOG = [
+  '第20版：裏通りも、カメラを道の反対側に置いた（操作の向きもそれに合わせる）。ほかはそのまま。',
   '第19版：学舎の真ん中の入口にあった大きな扉（ゲームでは開いて見えない）と、真ん中の大きな光の筋を消して、奥の庭が見えるようにした。',
   '第18版：学舎も、カメラを道の反対側に置いた（試し・操作の向きもそれに合わせる）。ほかはそのまま。',
   '第17版：宿舎で、右に進もうとすると左に進んでいたのを直した（カメラを反対側にしたので、操作も反対に合わせた）。宿舎の廊下で手前の壁が画面をふさがないように、キャラの 1m 手前まで描かないようにした。',
@@ -507,7 +508,7 @@ function addGates(){
 }
 // 学舎：真ん中の入口の大きな扉（ゲームでは開いて消える SchoolDoor03）と、昼の光の筋（カメラが中に入って庭が見えなくなる）
 const AREA_HIDE = { School1F:/^(SchoolDoor03|LightCylinder)/ };
-const CAMFLIP = { Dormitory1F:1, School1F:1 };
+const CAMFLIP = { Dormitory1F:1, School1F:1, BackStreet:1 };
 const NEAR_M = { Dormitory1F:1.0 };   // ユーザー「宿舎はカメラの向きが逆では？」→ 試しに反対側から
 const INDOOR = { School1F:1, Dormitory1F:1, CommanderRoom:1, BriefingRoom:1, ClassRoomMC05A:1, ClassRoomMC05B:1, MainStreetShop:1, CafeteriaHole:1, HeliportB1:1, ArenaMain:1, AegisHangar:1 };
 let GOING = false;

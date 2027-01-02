@@ -196,8 +196,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 /* ===== 版と変えたこと（画面の一番上に出す） ===== */
-const VERSION = '第14版（2027-01-02 07:30:00 更新）';
+const VERSION = '第15版（2027-01-02 13:50:00 更新）';
 const VER_LOG = [
+  '第15版：メイン通りの桜の木を消して、緑の木だけにした（ゲームの季節ちがいの木が重なっていた）。海の面を下げた（下の段の広場・芝生・カフェテリア前の階段が海に隠れて、床がないように見えていた）。',
   '第14版：残りの場所を入れられるようにした（墓地・時計塔の屋上・アリーナ前・アリーナ・裏通り・メイン通りのお店・病院前・ヘリポートと地下・カフェテリア・寮の屋上・司令官室・作戦室・教室2つ・格納庫）。場所の中からさらに別の場所へ行ける（学舎→作戦室、宿舎→屋上、ふれあい通り→裏通り など）。入口のない部屋は、道のはじめに、もとの場所へ戻る矢印。🗺 ワープ：入れた場所へ直接、今いる場所の名前のある地点（図書室・大浴場・噴水など）へひとっ飛び。場所ごとの光る色（看板・窓）も入った。',
   '第13版：🔍 探索モード（始まりの画面のチェック）。キャラは立っているだけで、吹き出しも声も話しかけもなし。AI にセリフを頼まず、声も作らないので、時間帯が変わっても場所を移っても待たずに歩ける。建物の中を見て回るとき用。',
   '第12版：すれ違いの吹き出しは 1〜2 個のセリフだけにした（声を作る数も減る）。場所を移っても、セリフと声は作り直さず、その時間帯のものをそのまま使う（待ち時間と負担が減る）。キャラの立つ場所は、場所ごとにいつも同じところ（道の奥に立って、こちらを向く）。交流が済んだ人は、場所を移っても済んだまま。',
@@ -438,6 +439,8 @@ async function build(bufs){
   renderer.setAnimationLoop(loop);
 }
 function tintScene(root, tint){
+  // 桜の木（CherryBlossom の下）は描かない：ゲームの季節ちがい。緑の木だけにする
+  { const hide = []; root.traverse((o) => { if (/CherryBlossom/i.test(o.name)) hide.push(o); }); hide.forEach((o) => { o.visible = false; }); }
   root.traverse((o) => { if (o.isMesh){ o.matrixAutoUpdate = false; o.updateMatrix(); const sky = [].concat(o.material).some((m) => /^Sky/.test(m.name));
     const ms = [].concat(o.material).map((m) => m.emissiveMap ? glowBasic(m, emColor(m.name)) : m);
     ms.forEach((m) => { if (!sky && m.color) m.color.multiply(tint); m.fog = !sky; if (sky) m.depthWrite = false;
@@ -662,7 +665,7 @@ function addWater(look){
   const w = WATER[timeSlot()] || WATER.noon;
   waterTex = makeWaterTex(); waterTex.repeat.set(0.35, 0.35);
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color:w.sea, map:waterTex, fog:true }));
-  sea.rotation.x = -Math.PI / 2; sea.position.y = -1.2; sea.renderOrder = -1; AREA_G.add(sea);
+  sea.rotation.x = -Math.PI / 2; sea.position.y = -5.0; sea.renderOrder = -1; AREA_G.add(sea);   // 下の段の広場・芝生（y −2.5〜−4）より下に（−1.2 だと海で床が隠れていた）
   for (const pts of POOLS){
     const sh = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
     const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color:w.pool, map:waterTex, transparent:true, opacity:0.93, depthWrite:false }));

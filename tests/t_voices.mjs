@@ -43,6 +43,7 @@ let c = (await call('POST', '/char', { char: { name: 'カレン', prompt: 'p', v
 ok(Array.isArray(c.voices) && c.voices.length === 5 && c.voices[0].label === 'ハイテンション' && c.voices[0].voice === 'karen_hi' && c.voices[1].label === '泣く' && !c.voices.some((v) => v.voice === 'x2' || v.voice === 'bad name!'), 'voices normalized (dup/bad dropped, 《》 removed, max 5)');
 c = (await call('POST', '/char', { char: { ...c, voices: [{ label: 'ハイテンション', voice: 'karen_hi' }] } })).char;
 ok(c.voices.length === 1, 'voices can be edited');
+await call('POST', '/settings', { settings: { quietEnabled: false, delayEnabled: false } }); // 時刻しだいで「あとで返す」にならないように
 const K = c.id + '#ura';
 // 裏の1対1
 answer.msgs = ['《声：ハイテンション》やったー！勝ったよ！', 'ふう……落ち着いた'];

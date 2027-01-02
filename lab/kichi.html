@@ -197,8 +197,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 /* ===== 版と変えたこと（画面の一番上に出す） ===== */
-const VERSION = '第26版（2027-01-02 17:30:00 更新）';
+const VERSION = '第27版（2027-01-02 18:30:00 更新）';
 const VER_LOG = [
+  '第27版：🧭 3Dで自由に歩く（始まりの画面の「歩き方」で選ぶ）。左手のスティックで前後左右、右半分をなぞるとカメラが回る。壁や柵で止まり、床のないところ・高い段・崖へは進まない。壁があるとカメラが寄る。入口の矢印に近づくと行き先を聞く。キャラはタップで話しかけ。ゲームは横からしか見ない作りなので、建物の裏や側面がない・マップの端が途切れるところがある。',
   '第26版：掲示板の前あたりの道の上にあった菜の花や草を、ゲームのように手前（カメラの側）へ寄せた。足もとの床の高さを調べるとき、草花・木・小物は床にしない（花に乗り上げていた）。宿舎の奥へ下りる道の先が海に見えていたのを直した（海はカフェテリアの向こう側だけ）。',
   '第25版：空（雲・遠くの景色）を先に別に描くようにした。遠くの景色の霞がふんわり半透明に戻り（奥の薄い緑・青のモヤがなくなる）、雲が建物の前に出ることもない。夕方のメイン通りに夕日を足した（西の低い空の光る玉と、まわりのオレンジのにじみ。夕日のほうを向くと少しまぶしい）。',
   '第24版：階段や坂で、足が床にめり込まないようにした（道のまわりの床の高さを調べて、足をのせる。どの場所でも）。カフェテリアは手前を切って描くのをやめた（床の下の空洞が透けて見えていた）。',
@@ -346,7 +347,8 @@ const LOOK = {
 let renderer, scene, camera, clock, player, mixer, acts = {}, curAct = null;
 let curve, curveLen, S = 0, faceDir = 1, speedNow = 0;
 let ROUTE;
-const stick = { on:false, id:null, x0:0, y0:0, dx:0 };
+const stick = { on:false, id:null, x0:0, y0:0, dx:0, dy:0 };
+const camDrag = { on:false, id:null, x:0, y:0 };   // 3D：右半分をなぞるとカメラが回る
 const keys = {};
 
 async function boot(){
@@ -425,6 +427,8 @@ let AREA = 'MainStreet', AREA_G = null, GATE_OBJS = [], LOOKT = null;
 const FPSK = IS_LAB ? 'lab.kichi.fps' : 'kichi.fps';
 const EXK = IS_LAB ? 'lab.kichi.explore' : 'kichi.explore';
 const explorePick = () => { try{ return localStorage.getItem(EXK) === '1'; }catch(e){ return false; } };
+const MODEK = IS_LAB ? 'lab.kichi.mode' : 'kichi.mode';
+const mode3D = () => { try{ return localStorage.getItem(MODEK) === '3d'; }catch(e){ return false; } };
 const fpsPick = () => { try{ return localStorage.getItem(FPSK) === '60' ? 60 : 30; }catch(e){ return 30; } };
 function applyFps(){ if (!renderer) return; const d = devicePixelRatio || 1; renderer.setPixelRatio(fpsPick() === 60 ? Math.min(d, 1.25) : Math.min(d, 2)); renderer.setSize(innerWidth, innerHeight); }
 async function build(bufs){
@@ -489,8 +493,9 @@ async function loadArea(area, bufs, from, via, warpTo){
   if (warpTo){ const w = ROUTE.wps.find((x) => x.n === warpTo) || ROUTE.events.find((x) => x.n === warpTo); if (w) at = new THREE.Vector3(...w.p); }
   if (at) S = nearestU(at) * curveLen; else S = lenAtIndex(Math.max(0, ROUTE.wps.findIndex((w) => w.n === ROUTE.start)));
   S = Math.max(1.5, Math.min(curveLen - 1.5, S));
-  moveFrontPlants();
-  buildGround();
+  M3 = mode3D();
+  if (!M3) moveFrontPlants();   // 3D では花は元の場所のまま
+  buildGround(); if (M3) buildWalls();
   addGates();
   for (const g of GATE_OBJS) if (Math.abs(S - g.s) < 3) g.asked = true;   // 着いたところの入口は、いったん離れるまで聞かない
   placePlayer(0, true);
@@ -530,8 +535,9 @@ let GOING = false;
 async function gateTick(now){
   for (const g of GATE_OBJS){
     g.m.material.opacity = 0.65 + 0.35 * Math.sin(now / 300);
-    const near = Math.abs(S - g.s) < 1.2;
-    if (!near){ if (Math.abs(S - g.s) > 3) g.asked = false; continue; }
+    const dd = M3 ? Math.hypot(P3.x - g.m.position.x, P3.z - g.m.position.z) : Math.abs(S - g.s);
+    const near = dd < (M3 ? 1.6 : 1.2);
+    if (!near){ if (dd > 3) g.asked = false; continue; }
     if (g.asked || TALKING || GOING) continue;
     g.asked = true; stick.on = false; stick.dx = 0; $('#stick').style.display = 'none';
     const jp = AREA_JP[g.to] || g.to;
@@ -609,7 +615,7 @@ function buildGround(){
     if (!o.geometry || !o.geometry.attributes.position) return;
     const box = new THREE.Box3().setFromObject(o); if (box.isEmpty()) return;
     { const sz = box.getSize(new THREE.Vector3()); if (sz.x < 1.2 && sz.z < 1.2 && !/Stair|Step/i.test(nm)) return; }   // 小さな物（置き物）は床にしない
-    const near = pts.some((q) => q.x > box.min.x - 2 && q.x < box.max.x + 2 && q.z > box.min.z - 2 && q.z < box.max.z + 2 && q.y > box.min.y - 3 && q.y < box.max.y + 3);
+    const near = M3 || pts.some((q) => q.x > box.min.x - 2 && q.x < box.max.x + 2 && q.z > box.min.z - 2 && q.z < box.max.z + 2 && q.y > box.min.y - 3 && q.y < box.max.y + 3);
     if (near) GROUND.push({ o, box });
   });
 }
@@ -635,7 +641,71 @@ function groundY(p){
   const hit = RC_G.intersectObjects(cand, false)[0];
   return hit ? hit.point.y : null;
 }
+/* ===== 🧭 3Dで自由に歩く（ゲームの道すじとは別に、床の上ならどこへでも） ===== */
+let M3 = false, P3 = new THREE.Vector3(), CAMYAW = 0, CAMPIT = -0.28, WALLS = [], S_T = 0, FACE3 = 0;
+const RC_W = new THREE.Raycaster();
+function buildWalls(){
+  WALLS = [];
+  AREA_G.traverse((o) => {
+    if (!o.isMesh || !o.visible || !o.geometry || !o.geometry.attributes.position) return;
+    const ms = [].concat(o.material); if (ms.some((m) => /^Sky|^Light/.test(m.name || '') || m.blending === THREE.AdditiveBlending || m.transparent)) return;
+    const nm = o.name + ' ' + (o.parent ? o.parent.name : '') + ' ' + ms.map((m) => m.name).join(' ');
+    if (/Plant|Grass|Flower|Leaf|Rapeblossom|Fern|Decal|Character/i.test(nm)) return;   // 草花は通り抜ける
+    WALLS.push({ o, box:new THREE.Box3().setFromObject(o) });
+  });
+}
+function near3(list, p, r){ return list.filter((g) => p.x >= g.box.min.x - r && p.x <= g.box.max.x + r && p.z >= g.box.min.z - r && p.z <= g.box.max.z + r && g.box.max.y > p.y - 0.2 && g.box.min.y < p.y + 2.2).map((g) => g.o); }
+function blocked3(from, dir, len){   // 腰と胸の高さで前に線を当てる（段差 0.4m までは越える）
+  const cand = near3(WALLS, from, len + 0.6); if (!cand.length) return false;
+  for (const h of [0.45, 1.1]){ RC_W.set(new THREE.Vector3(from.x, from.y + h, from.z), dir); RC_W.far = len + 0.35; if (RC_W.intersectObjects(cand, false).length) return true; }
+  return false;
+}
+function groundAt3(p){ const gy = groundY(p); return gy; }
+function step3(dt){
+  let mx = 0, mz = 0, run = false;
+  if (stick.on){ const m = Math.hypot(stick.dx, stick.dy); if (m > 10){ mx = stick.dx / Math.max(m, 60); mz = stick.dy / Math.max(m, 60); run = m > 45; } }
+  if (keys.ArrowRight || keys.d) mx = 1; if (keys.ArrowLeft || keys.a) mx = -1; if (keys.ArrowUp || keys.w) mz = -1; if (keys.ArrowDown || keys.s) mz = 1; if (keys.Shift) run = true;
+  if (TALKING){ mx = 0; mz = 0; }
+  const fw = new THREE.Vector3(-Math.sin(CAMYAW), 0, -Math.cos(CAMYAW)), rt = new THREE.Vector3(Math.cos(CAMYAW), 0, -Math.sin(CAMYAW));
+  const mv = rt.multiplyScalar(mx).addScaledVector(fw, -mz); const mag = Math.min(1, mv.length());
+  const target = mag > 0.05 ? (run ? RUN : WALK) * Math.max(0.5, mag) : 0;
+  speedNow += (target - speedNow) * Math.min(1, dt * 8);
+  if (mag > 0.05){ mv.normalize(); FACE3 = Math.atan2(mv.x, mv.z); }
+  if (speedNow > 0.05 && mag > 0.05){
+    const len = speedNow * dt;
+    const tryMove = (d) => {
+      if (d.lengthSq() < 1e-6) return false; const dn = d.clone().normalize();
+      if (blocked3(P3, dn, len)) return false;
+      const np = P3.clone().addScaledVector(dn, len);
+      const gy = groundAt3(new THREE.Vector3(np.x, P3.y, np.z));
+      if (gy == null || gy > P3.y + 0.55 || gy < P3.y - 1.3) return false;   // 床がない・高すぎる段・崖は進まない
+      P3.set(np.x, gy, np.z); return true;
+    };
+    if (!tryMove(mv)){ tryMove(new THREE.Vector3(mv.x, 0, 0)) || tryMove(new THREE.Vector3(0, 0, mv.z)); }   // 壁にそってすべる
+  }
+  // 話しかけ・入口・すれ違いの計算は、道の上のいちばん近いところ（S）で今までどおり
+  S_T += dt; if (S_T > 0.15){ S_T = 0; S = nearestU(P3) * curveLen; }
+  return target;
+}
+function placePlayer3(dt, snap){
+  player.position.copy(P3);
+  let cur = player.rotation.y, d = FACE3 - cur; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
+  player.rotation.y = snap ? FACE3 : cur + d * Math.min(1, dt * 10);
+  const D = 5.2, tgt = P3.clone(); tgt.y += 1.35;
+  const off = new THREE.Vector3(Math.sin(CAMYAW) * Math.cos(CAMPIT), -Math.sin(CAMPIT), Math.cos(CAMYAW) * Math.cos(CAMPIT));
+  let dist = D; { const cand = near3(WALLS, tgt, D + 0.5); if (cand.length){ RC_W.set(tgt, off); RC_W.far = D; const h = RC_W.intersectObjects(cand, false)[0]; if (h) dist = Math.max(0.6, h.distance - 0.3); } }   // 壁があればカメラを寄せる
+  const cp = tgt.clone().addScaledVector(off, dist);
+  if (snap){ camPos.copy(cp); camLook.copy(tgt); } else { camPos.lerp(cp, 1 - Math.exp(-dt * 10)); camLook.lerp(tgt, 1 - Math.exp(-dt * 14)); }
+  camera.position.copy(camPos); camera.lookAt(camLook);
+  if (Math.abs(camera.near - 0.1) > 0.01 || Math.abs(camera.fov - 50) > 0.1){ camera.near = 0.1; camera.fov = 50; camera.updateProjectionMatrix(); }
+}
+function enter3(){   // 場所に着いたとき・ワープしたとき：道の上の今の位置から始める
+  const u = Math.max(0, Math.min(1, S / curveLen)); const p = curve.getPointAt(u), t = curve.getTangentAt(u);
+  P3.copy(p); const gy = groundY(p); if (gy != null) P3.y = gy;
+  FACE3 = Math.atan2(t.x * faceDir, t.z * faceDir); CAMYAW = FACE3 + Math.PI; CAMPIT = -0.28;
+}
 function placePlayer(dt, snap){
+  if (M3){ if (snap) enter3(); placePlayer3(dt, snap); return; }
   const u = Math.max(0, Math.min(1, S / curveLen));
   const p = curve.getPointAt(u), t = curve.getTangentAt(u);
   { const gy = groundY(p); const want = gy == null ? p.y : gy;   // 床があればその高さ（階段で足がめり込まない）
@@ -670,15 +740,16 @@ function loop(){
   const dt = Math.min(0.05, clock.getDelta());
   gateTick(nowT);
   // 入力 → 速さ
-  let ax = 0, run = false;
-  if (stick.on){ const r = Math.min(1, Math.abs(stick.dx) / 60); ax = Math.sign(stick.dx) * (Math.abs(stick.dx) < 10 ? 0 : 1); run = Math.abs(stick.dx) > 45; void r; }
-  if (keys.ArrowRight || keys.d) ax = 1; if (keys.ArrowLeft || keys.a) ax = -1; if (keys.Shift) run = true;
+  let ax = 0, run = false, target3 = null;
+  if (M3) target3 = step3(dt);
+  if (stick.on && !M3){ const r = Math.min(1, Math.abs(stick.dx) / 60); ax = Math.sign(stick.dx) * (Math.abs(stick.dx) < 10 ? 0 : 1); run = Math.abs(stick.dx) > 45; void r; }
+  if (!M3){ if (keys.ArrowRight || keys.d) ax = 1; if (keys.ArrowLeft || keys.a) ax = -1; if (keys.Shift) run = true; }
   if (CAMFLIP[AREA]) ax = -ax;   // カメラが反対側の場所は、画面の右＝道の反対向き（操作を合わせる）
   if (TALKING){ ax = 0; }
-  const target = ax ? (run ? RUN : WALK) : 0;
-  speedNow += (target - speedNow) * Math.min(1, dt * 8);
+  const target = M3 ? target3 : (ax ? (run ? RUN : WALK) : 0);
+  if (!M3) speedNow += (target - speedNow) * Math.min(1, dt * 8);
   if (ax) faceDir = ax;
-  if (speedNow > 0.05){
+  if (speedNow > 0.05 && !M3){
     const ns = S + faceDir * speedNow * dt;
     S = Math.max(0.5, Math.min(curveLen - 0.5, ns));
   }
@@ -700,17 +771,22 @@ function onResize(){ applyFps(); camera.aspect = innerWidth / innerHeight; camer
 function setupInput(){
   const st = $('#stick'), kn = $('#knob');
   const down = (id, x, y) => { if (TALKING) return; stick.t0 = performance.now(); stick.on = true; stick.id = id; stick.x0 = x; stick.y0 = y; stick.dx = 0; st.style.left = x + 'px'; st.style.top = y + 'px'; st.style.display = 'block'; kn.style.transform = ''; };
-  const move = (x, y) => { const dx = Math.max(-60, Math.min(60, x - stick.x0)), dy = Math.max(-60, Math.min(60, y - stick.y0)); stick.dx = x - stick.x0; kn.style.transform = `translate(${dx}px,${dy}px)`; };
-  const up = () => { stick.on = false; stick.dx = 0; st.style.display = 'none'; };
+  const move = (x, y) => { const dx = Math.max(-60, Math.min(60, x - stick.x0)), dy = Math.max(-60, Math.min(60, y - stick.y0)); stick.dx = x - stick.x0; stick.dy = y - stick.y0; kn.style.transform = `translate(${dx}px,${dy}px)`; };
+  const up = () => { stick.on = false; stick.dx = 0; stick.dy = 0; st.style.display = 'none'; };
   const cv = $('#cv');
-  cv.addEventListener('pointerdown', (e) => { audioUnlock(); if (stick.on) return; cv.setPointerCapture(e.pointerId); down(e.pointerId, e.clientX, e.clientY); });
-  cv.addEventListener('pointermove', (e) => { if (stick.on && e.pointerId === stick.id) move(e.clientX, e.clientY); });
-  const end = (e) => { if (e.pointerId === stick.id){ const tap = Math.hypot(e.clientX - stick.x0, e.clientY - stick.y0) < 10 && performance.now() - (stick.t0 || 0) < 400; up(); if (tap && !TALKING){ const n = npcAt(e.clientX, e.clientY); if (n) openTalk(n); } } };
+  cv.addEventListener('pointerdown', (e) => { audioUnlock();
+    if (M3 && e.clientX > innerWidth * 0.5 && !camDrag.on){ cv.setPointerCapture(e.pointerId); camDrag.on = true; camDrag.id = e.pointerId; camDrag.x = e.clientX; camDrag.y = e.clientY; camDrag.x0 = e.clientX; camDrag.y0 = e.clientY; camDrag.t0 = performance.now(); return; }
+    if (stick.on) return; cv.setPointerCapture(e.pointerId); down(e.pointerId, e.clientX, e.clientY); });
+  cv.addEventListener('pointermove', (e) => {
+    if (camDrag.on && e.pointerId === camDrag.id){ CAMYAW -= (e.clientX - camDrag.x) * 0.006; CAMPIT = Math.max(-1.1, Math.min(0.15, CAMPIT - (e.clientY - camDrag.y) * 0.004)); camDrag.x = e.clientX; camDrag.y = e.clientY; return; }
+    if (stick.on && e.pointerId === stick.id) move(e.clientX, e.clientY); });
+  const end = (e) => { if (camDrag.on && e.pointerId === camDrag.id){ camDrag.on = false; const tap = Math.hypot(e.clientX - camDrag.x0, e.clientY - camDrag.y0) < 10 && performance.now() - camDrag.t0 < 400; if (tap && !TALKING){ const n = npcAt(e.clientX, e.clientY); if (n) openTalk(n); } return; }
+    if (e.pointerId === stick.id){ const tap = Math.hypot(e.clientX - stick.x0, e.clientY - stick.y0) < 10 && performance.now() - (stick.t0 || 0) < 400; up(); if (tap && !TALKING){ const n = npcAt(e.clientX, e.clientY); if (n) openTalk(n); } } };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
   addEventListener('keydown', (e) => { keys[e.key] = true; });
   addEventListener('keyup', (e) => { keys[e.key] = false; });
   // 試し用（テストから）
-  window.__kichi = { onPath:(s0, s1, r) => { const out = {}; AREA_G.updateMatrixWorld(true); const pts = []; for (let s = s0; s <= s1; s += 0.5) pts.push(curve.getPointAt(Math.max(0, Math.min(1, s / curveLen)))); AREA_G.traverse((o) => { if (!o.isMesh || !o.visible) return; const b = new THREE.Box3().setFromObject(o); const sz = b.getSize(new THREE.Vector3()); if (sz.x > 8 || sz.z > 8) return; if (pts.some((q) => q.x > b.min.x - r && q.x < b.max.x + r && q.z > b.min.z - r && q.z < b.max.z + r && b.max.y > q.y - 0.3 && b.min.y < q.y + 2)){ const pth = []; let x = o; while (x && x !== AREA_G){ pth.unshift(x.name); x = x.parent; } const k = pth.slice(-3).join('/') + ' :: ' + [].concat(o.material).map((m) => m.name).join('+'); out[k] = [+sz.x.toFixed(1), +sz.y.toFixed(1), +sz.z.toFixed(1), +b.min.y.toFixed(1)]; } }); return out; }, camDir:() => { const v = new THREE.Vector3(); camera.getWorldDirection(v); return [v.x, v.y, v.z, camera.position.x, camera.position.y, camera.position.z]; }, pick:(x, y, all) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const vis = (o) => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; }; return rc.intersectObjects(scene.children, true).filter((h) => vis(h.object) && (all || !(h.object.material && h.object.material.blending === THREE.AdditiveBlending))).slice(0, 4).map((h) => { const pth = []; let o = h.object; while (o && o !== scene){ pth.unshift(o.name); o = o.parent; } return pth.slice(-3).join('/') + ' :: ' + [].concat(h.object.material).map((m) => m.name).join('+') + ' d=' + h.distance.toFixed(1) + ' @' + [h.point.x, h.point.y, h.point.z].map((v) => v.toFixed(1)).join(','); }); }, area:() => AREA, gates:() => GATE_OBJS.map((g) => ({ s:g.s, to:g.to, name:g.name })), goArea:(a, v, w) => goArea(a, v, w), warpList:() => warpList(), stand:() => ST && { ms:ST.ms, es:ST.es, w:$('#stand').offsetWidth, h:$('#stand').offsetHeight }, npcs:() => NPCS, talking:() => TALKING, openTalk:(i) => openTalk(NPCS[i]), get S(){ return S; }, set S(v){ S = v; }, len:() => curveLen, stick, keys, player:() => player, anim:() => curAct && curAct.getClip().name };
+  window.__kichi = { p3:() => [P3.x, P3.y, P3.z, CAMYAW, M3], setYaw:(y) => { CAMYAW = y; }, key:(k, v) => { keys[k] = v; }, onPath:(s0, s1, r) => { const out = {}; AREA_G.updateMatrixWorld(true); const pts = []; for (let s = s0; s <= s1; s += 0.5) pts.push(curve.getPointAt(Math.max(0, Math.min(1, s / curveLen)))); AREA_G.traverse((o) => { if (!o.isMesh || !o.visible) return; const b = new THREE.Box3().setFromObject(o); const sz = b.getSize(new THREE.Vector3()); if (sz.x > 8 || sz.z > 8) return; if (pts.some((q) => q.x > b.min.x - r && q.x < b.max.x + r && q.z > b.min.z - r && q.z < b.max.z + r && b.max.y > q.y - 0.3 && b.min.y < q.y + 2)){ const pth = []; let x = o; while (x && x !== AREA_G){ pth.unshift(x.name); x = x.parent; } const k = pth.slice(-3).join('/') + ' :: ' + [].concat(o.material).map((m) => m.name).join('+'); out[k] = [+sz.x.toFixed(1), +sz.y.toFixed(1), +sz.z.toFixed(1), +b.min.y.toFixed(1)]; } }); return out; }, camDir:() => { const v = new THREE.Vector3(); camera.getWorldDirection(v); return [v.x, v.y, v.z, camera.position.x, camera.position.y, camera.position.z]; }, pick:(x, y, all) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const vis = (o) => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; }; return rc.intersectObjects(scene.children, true).filter((h) => vis(h.object) && (all || !(h.object.material && h.object.material.blending === THREE.AdditiveBlending))).slice(0, 4).map((h) => { const pth = []; let o = h.object; while (o && o !== scene){ pth.unshift(o.name); o = o.parent; } return pth.slice(-3).join('/') + ' :: ' + [].concat(h.object.material).map((m) => m.name).join('+') + ' d=' + h.distance.toFixed(1) + ' @' + [h.point.x, h.point.y, h.point.z].map((v) => v.toFixed(1)).join(','); }); }, area:() => AREA, gates:() => GATE_OBJS.map((g) => ({ s:g.s, to:g.to, name:g.name })), goArea:(a, v, w) => goArea(a, v, w), warpList:() => warpList(), stand:() => ST && { ms:ST.ms, es:ST.es, w:$('#stand').offsetWidth, h:$('#stand').offsetHeight }, npcs:() => NPCS, talking:() => TALKING, openTalk:(i) => openTalk(NPCS[i]), get S(){ return S; }, set S(v){ S = v; }, len:() => curveLen, stick, keys, player:() => player, anim:() => curAct && curAct.getClip().name };
 }
 
 /* ===== 水（海と、噴水の前の池）。ゲームでは別の部品なので、ここで足す ===== */
@@ -842,12 +918,14 @@ async function startDialog(){
     setMsg('<div id="startQ"><div class="q">この日を【' + esc(sl.name) + '】からプレイしますか？</div>'
       + '<p style="margin:6px 0">AI：<label><input type="radio" name="ai" value="gemini"> Gemini</label>　<label><input type="radio" name="ai" value="grok"> Grok</label></p>'
       + '<p style="margin:6px 0"><label><input type="checkbox" id="exMode"> 🔍 探索モード（キャラは立っているだけで話さない。セリフも声も作らないので、すぐ歩ける）</label></p>'
+      + '<p style="margin:6px 0">歩き方：<label><input type="radio" name="wmode" value="side"> 横スクロール（ゲームと同じ）</label>　<label><input type="radio" name="wmode" value="3d"> 🧭 3Dで自由に歩く</label></p>'
       + '<p style="margin:6px 0">なめらかさ：<label><input type="radio" name="fps" value="30"> 30fps（安定・電池にやさしい）</label>　<label><input type="radio" name="fps" value="60"> 60fps（なめらか・景色は少し粗く）</label></p>'
       + '<p style="margin:6px 0">シナリオ：<select id="scSel" style="font-size:15px;max-width:60%"><option value="">なし（おまかせ）</option>' + sc.map((x) => `<option value="${esc(x.id)}" ${x.id === cur ? 'selected' : ''}>${esc(x.title)}</option>`).join('') + '</select> <button class="b sub" id="scEdit" style="font-size:13px;padding:5px 10px">✏ 書く・直す</button></p>'
       + '<p style="font-size:12px;opacity:.75;margin:4px 0">会える人（3Dの形・立ち絵・声がそろっている人）：' + (cast.length ? cast.map((c) => esc(c.lc.name)).join('・') : 'まだいません') + ' <button class="b sub" id="mapEdit" style="font-size:12px;padding:3px 8px">🧩 形の結びつけ</button></p></div>');
     $('#mapEdit').onclick = () => mapEditor(async () => { LINE_CHARS = []; NOVEL_CHARS = []; cast.length = 0; cast.push(...await castList()); render(); });
     document.querySelectorAll('input[name=ai]').forEach((r) => { r.checked = r.value === aiPick(); r.onchange = () => { try{ localStorage.setItem(AIK, r.value); }catch(e){} }; });
     { const ex = $('#exMode'); if (ex){ ex.checked = explorePick(); ex.onchange = () => { try{ localStorage.setItem(EXK, ex.checked ? '1' : '0'); }catch(e){} }; } }
+    document.querySelectorAll('input[name=wmode]').forEach((r) => { r.checked = (r.value === '3d') === mode3D(); r.onchange = () => { try{ localStorage.setItem(MODEK, r.value); }catch(e){} }; });
     document.querySelectorAll('input[name=fps]').forEach((r) => { r.checked = +r.value === fpsPick(); r.onchange = () => { try{ localStorage.setItem(FPSK, r.value); }catch(e){} applyFps(); }; });
     $('#scSel').onchange = () => { try{ localStorage.setItem(SCK + '.cur', $('#scSel').value); }catch(e){} };
     $('#scEdit').onclick = () => scenEditor(cast, $('#scSel').value, render);

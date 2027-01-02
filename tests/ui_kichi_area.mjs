@@ -36,6 +36,7 @@ await page.route('https://srv.test/**', (r) => {
 await page.route('https://tts.test/**', (r) => { TTSQ.push(1); r.fulfill({ body: WAV, contentType:'audio/wav' }); });
 await page.route('https://site.test/**', (r) => { const p = path.join(REPO, new URL(r.request().url()).pathname); r.fulfill({ body: readFileSync(p), contentType: p.endsWith('.html') ? 'text/html' : 'application/octet-stream' }); });
 await page.addInitScript(() => localStorage.setItem('chat.cfg', JSON.stringify({ url:'https://srv.test', token:'x' })));
+if (process.env.MODE3D) await page.addInitScript(() => { localStorage.setItem('kichi.mode', '3d'); localStorage.setItem('lab.kichi.mode', '3d'); });
 const t = process.env.KT || '';
 const shot = async (n) => { if (OUT) writeFileSync(path.join(OUT, n + '.png'), await page.screenshot()); };
 const INTRO = !!process.env.KINTRO;
@@ -54,6 +55,15 @@ for (const sl of SLOTS){
   if (await page.$('#stOk')) await page.click('#stOk');
   await page.waitForFunction(() => document.querySelector('#freeT').classList.contains('go'), null, { timeout: 120000 }).catch(() => {});
   if (process.env.ONPATH){ const [a0, a1, r] = process.env.ONPATH.split(',').map(Number); console.log('ONPATH', JSON.stringify(await page.evaluate(([a0, a1, r]) => __kichi.onPath(a0, a1, r), [a0, a1, r]))); }
+  if (process.env.WALK3D){
+    const p0 = await page.evaluate(() => __kichi.p3()); console.log('P3 start', JSON.stringify(p0));
+    await shot('W3_start');
+    await page.evaluate(() => __kichi.key('w', true)); await page.waitForTimeout(3000); await page.evaluate(() => __kichi.key('w', false));
+    const p1 = await page.evaluate(() => __kichi.p3()); console.log('P3 after forward', JSON.stringify(p1)); await shot('W3_fwd');
+    await page.evaluate(() => __kichi.key('d', true)); await page.waitForTimeout(2500); await page.evaluate(() => __kichi.key('d', false));
+    const p2 = await page.evaluate(() => __kichi.p3()); console.log('P3 after right', JSON.stringify(p2)); await shot('W3_right');
+    for (const [i, y] of [[1, 0], [2, 1.57], [3, 3.14], [4, -1.57]].entries ? [[1, 0], [2, 1.57], [3, 3.14], [4, -1.57]] : []){ await page.evaluate((y) => __kichi.setYaw(y), y); await page.waitForTimeout(1200); await shot('W3_yaw' + i); }
+  }
   if (process.env.MS){ for (const gn of process.env.MS.split(',')){ const g = (await page.evaluate(() => __kichi.gates())).find((x) => x.name === gn); const off = g ? 0 : 0; const s = g ? g.s : +gn; await page.evaluate((s) => { __kichi.S = s; }, s + 3); await page.waitForTimeout(2000); await shot('MS_' + sl + '_' + gn); console.log('CAM', gn, JSON.stringify(await page.evaluate(() => __kichi.camDir()))); if (process.env.PTS) console.log('PICK', JSON.stringify(await page.evaluate((pts) => pts.map(([x,y]) => [x,y,__kichi.pick(x,y,true)]), JSON.parse(process.env.PTS)))); } }
   for (const a of (process.env.AREAS || 'School1F,Dormitory1F,ShoppingStreet,FriendStreet').split(',').filter(Boolean)){
     const g = (await page.evaluate(() => __kichi.gates())).find((x) => x.to === a);

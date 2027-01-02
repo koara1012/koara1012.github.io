@@ -196,8 +196,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 /* ===== 版と変えたこと（画面の一番上に出す） ===== */
-const VERSION = '第15版（2027-01-02 13:50:00 更新）';
+const VERSION = '第16版（2027-01-02 14:00:00 更新）';
 const VER_LOG = [
+  '第16版：宿舎だけ、カメラを道の反対側に置いた（試し）。ほかの場所はそのまま。',
   '第15版：メイン通りの桜の木を消して、緑の木だけにした（ゲームの季節ちがいの木が重なっていた）。海の面を下げた（下の段の広場・芝生・カフェテリア前の階段が海に隠れて、床がないように見えていた）。',
   '第14版：残りの場所を入れられるようにした（墓地・時計塔の屋上・アリーナ前・アリーナ・裏通り・メイン通りのお店・病院前・ヘリポートと地下・カフェテリア・寮の屋上・司令官室・作戦室・教室2つ・格納庫）。場所の中からさらに別の場所へ行ける（学舎→作戦室、宿舎→屋上、ふれあい通り→裏通り など）。入口のない部屋は、道のはじめに、もとの場所へ戻る矢印。🗺 ワープ：入れた場所へ直接、今いる場所の名前のある地点（図書室・大浴場・噴水など）へひとっ飛び。場所ごとの光る色（看板・窓）も入った。',
   '第13版：🔍 探索モード（始まりの画面のチェック）。キャラは立っているだけで、吹き出しも声も話しかけもなし。AI にセリフを頼まず、声も作らないので、時間帯が変わっても場所を移っても待たずに歩ける。建物の中を見て回るとき用。',
@@ -501,6 +502,7 @@ function addGates(){
     AREA_G.add(m); GATE_OBJS.push({ m, s: u * curveLen, to, name:e.n, asked:false });
   }
 }
+const CAMFLIP = { Dormitory1F:1 };   // ユーザー「宿舎はカメラの向きが逆では？」→ 試しに反対側から
 const INDOOR = { School1F:1, Dormitory1F:1, CommanderRoom:1, BriefingRoom:1, ClassRoomMC05A:1, ClassRoomMC05B:1, MainStreetShop:1, CafeteriaHole:1, HeliportB1:1, ArenaMain:1, AegisHangar:1 };
 let GOING = false;
 async function gateTick(now){
@@ -580,9 +582,10 @@ function placePlayer(dt, snap){
   while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
   player.rotation.y = snap ? want : cur + d * Math.min(1, dt * 12);
   const cs = camSetting(p);
-  const n = sideOf(t);
+  const flip = !!CAMFLIP[AREA];   // カメラを道の反対側に置く場所（宿舎）
+  const n = sideOf(t); if (flip) n.negate();
   // ゲームは左手系（x を反転して読み込む）なので、横の角度の向きも反対になる（フレーバー通りの 75° が「後ろから」になる）
-  const yaw = THREE.MathUtils.degToRad(-cs.angleH), pit = THREE.MathUtils.degToRad(-cs.angleV);
+  const yaw = THREE.MathUtils.degToRad(flip ? cs.angleH : -cs.angleH), pit = THREE.MathUtils.degToRad(-cs.angleV);
   const hd = n.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
   const tgt = p.clone(); tgt.y += cs.height;
   const cp = tgt.clone().addScaledVector(hd, cs.distance * Math.cos(pit)); cp.y += cs.distance * Math.sin(pit);

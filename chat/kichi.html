@@ -197,8 +197,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 /* ===== 版と変えたこと（画面の一番上に出す） ===== */
-const VERSION = '第32版（2027-01-03 02:30:00 更新）';
+const VERSION = '第33版（2027-01-03 02:40:00 更新）';
 const VER_LOG = [
+  '第33版：kichi.html?check で、サーバーに預けたキャラの形（66人）が第32版の新しいものになっているか確かめられるようにした（大きさで見る。足りない人の名前が出る・結果をコピーできる）。',
   '第32版：🕺 キャラの基地用の動きを、ゲームにあるものを全部つないだ（66人。座る・壁にもたれる・見回す・階段・その人だけの仕草など、多い人は60以上）。探索モードでキャラをタップすると、次の動きを見せる（名前と番号が出る）。角度で書かれた動き（EmaA の立ち姿など）が崩れていたのも直した。話している間に動けてしまっていた不具合（第13版から）も直した。',
   '第31版：セリフや声が作れなかったとき、そのまま始めずに、エラーの画面（「エラーをコピー」つき）を出すようにした。足りない人・声が作れなかったセリフ・声のサーバーの返事を書く。サーバー（第166版）：AI が id を書き換えて返したときも、名前や順番でセリフを拾う。',
   '第30版：💧 宿舎の噴水を、灰色の柱から「透けて流れ落ちる水」にした（半透明の細い筋を下へ流し続ける。下にたまった水は、ゆっくり揺れる）。昼・夕方・夜の明るさに合わせる。',
@@ -305,6 +306,21 @@ async function getAsset(f, idx, onProg){
 }
 
 /* ===== パソコンから素材を入れる ===== */
+/* ?check：サーバーに預けたキャラの形が、第32版（動き全部）のものになっているか確かめる（大きさで見る） */
+const CHAR32 = {"AKanzaki":11231576,"AMizuhara":8586172,"Aki":2718188,"AliceA":6267152,"AliceB":5863740,"AliceC":5402256,"BIYamawaki":11725040,"BiancaA":7006724,"Byakko":4717896,"CMatsuoka":8639908,"CReaper":8690724,"CSkopovskaya":13089900,"CSugahara":8512564,"CathyA":9290228,"CathyB":5697832,"CathyC":4997172,"EAoi":6136480,"EmaA":9066124,"EmaB":4167976,"FMikoto":9909660,"HOgasawara":17004336,"IIshii":7793512,"IMinase":10082404,"INatsume":14101780,"IRedmayne":8515340,"IcOhshima":10344852,"IrOhshima":9449756,"Jamie":377764,"KAsakura":12106704,"KHiiragi":7708048,"KMaruyama":7685040,"Kamisama":989976,"Karen":9604760,"LShanhua":7193112,"MAikawa":12312064,"MAsami":6599080,"MKiryu":14043268,"MKurosawa":10284528,"MNikaido":10299832,"MSatsuki":6895916,"MTenne":10246232,"MTsukishiro":8101724,"MYanagi":8357400,"MdAngelis":13730128,"MiOhshima":7652756,"MuOhshima":8961692,"NNanase":3376480,"NiOhshima":9057816,"RMurohushi":8994668,"Rumi":5686160,"SHanamura":7904980,"SHiguchi":6827664,"SKura":6626284,"SMinase":10068788,"SSakuraba":8541184,"STezuka":4195880,"TKunimi":14780940,"TTojo":12902840,"VBalakrishnan":10314352,"Wakadanna":1539376,"YBungo":8849592,"YIzumi":13364992,"YShirakawa":11331220,"YoOhshima":9880364,"ADate":8296060,"RKayamori":24144660};
+async function checkUI(){
+  setMsg('<p>サーバーの素材を確かめています…</p>');
+  try{
+    const { items = {} } = await api('GET', '/assets/index');
+    const rows = Object.keys(CHAR32).sort().map((c) => { const x = items['kichi/char_' + c + '.glb']; const ok = x && x.size === CHAR32[c]; return { c, ok, x }; });
+    const ng = rows.filter((r) => !r.ok), t = (ms) => ms ? new Date(ms).toLocaleString('ja-JP') : '—';
+    const txt = '第32版の形：' + (rows.length - ng.length) + '/' + rows.length + ' 人そろっています' + (ng.length ? '\nまだのもの：' + ng.map((r) => r.c + '（' + (r.x ? r.x.size + 'B・' + t(r.x.at) : 'なし') + '）').join('・') : '');
+    setMsg('<p>' + esc(txt).replace(/\n/g, '<br>') + '</p><details><summary>全員の一覧</summary><div style="font-size:12px;max-height:40vh;overflow:auto">' + rows.map((r) => (r.ok ? '✅ ' : '❌ ') + esc(r.c) + '　' + (r.x ? (r.x.size / 1e6).toFixed(1) + 'MB・' + esc(t(r.x.at)) : 'なし')).join('<br>') + '</div></details>');
+    $('#btns').innerHTML = '<button class="b" id="cpChk">結果をコピー</button><button class="b sub" id="backChk">戻る</button>';
+    $('#cpChk').onclick = () => navigator.clipboard && navigator.clipboard.writeText(VERSION + '\n' + txt).then(() => $('#cpChk').textContent = 'コピーしました');
+    $('#backChk').onclick = () => { location.href = location.pathname; };
+  }catch(e){ showErr(e); }
+}
 function importUI(){
   setMsg('<p>パソコンで作った素材のファイルを選んでください（まとめて選べます）。</p><ul>' + FILES.map((f) => '<li>' + esc(f.name) + '：' + esc(f.label) + (f.opt ? '（なくても可）' : '') + '</li>').join('') + '</ul><input type="file" id="pick" multiple accept=".glb,.json">');
   $('#btns').innerHTML = '<button class="b sub" id="cancelImp">戻る</button>';
@@ -362,6 +378,7 @@ async function boot(){
   try{ idx = (await api('GET', '/assets/index')).items || {}; IDX = idx; }
   catch(e){ if (e.status === 401 || e.status === 403 || /合言葉|token|401|403/i.test(e.message)) cfgUI('合言葉がちがうようです（' + e.message + '）'); else showErr(e); return; }
   if (new URLSearchParams(location.search).has('import')){ importUI(); return; }
+  if (new URLSearchParams(location.search).has('check')){ checkUI(); return; }
   const missing = FILES.filter((f) => !f.opt && !idx[f.id]);
   if (missing.length){
     setMsg('<p>まだサーバーに素材がありません：' + missing.map((f) => esc(f.label)).join('・') + '</p><p>パソコンでこのページを開いて［素材を入れる］から入れてください。</p>');

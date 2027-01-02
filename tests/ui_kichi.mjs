@@ -207,6 +207,9 @@ for (const [kind, set] of [['声', () => { TTS_FAIL = true; PREP_EMPTY = false; 
   check(await page.evaluate(() => __kichi.npcs().length) === 0, kind + 'が作れないとき：キャラを置かない');
 }
 TTS_FAIL = false; PREP_EMPTY = false;
+// 第33版：?check（預けたキャラの形が新しいものか）
+await page.goto('https://site.test/chat/kichi.html?check'); await page.waitForFunction(() => /第32版の形/.test(document.querySelector('#msg').textContent), null, { timeout: 30000 }).catch(() => {});
+{ const t = await page.textContent('#msg'); check(/第32版の形：\d+\/66 人/.test(t) && /まだのもの：.*RKayamori/.test(t) && !!(await page.$('#cpChk')), '?check：66人の形を確かめて、まだの人を出す'); }
 check(errs.length === 0, 'ページのエラーなし ' + errs.join(' / '));
 await browser.close();
 console.log(`\n${ok} OK / ${ng} NG`);

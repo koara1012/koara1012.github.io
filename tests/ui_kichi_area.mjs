@@ -79,6 +79,7 @@ for (const sl of SLOTS){
     console.log(sl, a, JSON.stringify(info).slice(0, 300));
     await shot(a + '_' + sl + '_0');
     if (process.env.PICKGATE){ const g2 = (await page.evaluate(() => __kichi.gates())).find((x) => x.name === process.env.PICKGATE); if (g2){ await page.evaluate((s) => { __kichi.S = s; }, g2.s + (+process.env.PICKOFF || 0)); await page.waitForTimeout(1500); await shot(a + '_' + sl + '_gate'); console.log('PICK', JSON.stringify(await page.evaluate((pts) => pts.map(([x,y]) => [x,y,__kichi.pick(x,y,true)]), process.env.PTS ? JSON.parse(process.env.PTS) : [[0,0],[0,0.3],[0,-0.3],[0.15,0.1],[-0.15,0.1],[0.3,0.2],[0,0.6]]), null, 0)); } }
+    if (process.env.P3PTS){ for (const [i, p] of JSON.parse(process.env.P3PTS).entries()){ await page.evaluate((p) => { __kichi.setP3(p[0], p[1], p[2]); __kichi.setYaw(p[3]); }, p); await page.waitForTimeout(1500); await shot(a + '_P3_' + i); } }
     if (process.env.OBJ){ for (const r of await page.evaluate((re) => __kichi.objInfo(re), process.env.OBJ)) console.log('OB', JSON.stringify(r)); }
     if (process.env.GDUMP){ for (const r of await page.evaluate((n) => __kichi.gdump(n), +process.env.GDUMP)) console.log('GD', JSON.stringify(r)); }
     for (const f of [0.3, 0.6, 0.9]){ await page.evaluate((f) => { __kichi.S = __kichi.len() * f; }, f); await page.waitForTimeout(1500); await shot(a + '_' + sl + '_' + f); if (process.env.PICK) console.log(a, f, JSON.stringify(await page.evaluate(() => [[0.5,0],[0.8,0],[-0.5,0],[0.6,-0.5]].map(([x,y]) => __kichi.pick(x,y)))).slice(0, 900)); }

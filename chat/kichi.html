@@ -197,8 +197,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 /* ===== 版と変えたこと（画面の一番上に出す） ===== */
-const VERSION = '第29版（2027-01-02 18:50:00 更新）';
+const VERSION = '第30版（2027-01-02 19:10:00 更新）';
 const VER_LOG = [
+  '第30版：💧 宿舎の噴水を、灰色の柱から「透けて流れ落ちる水」にした（半透明の細い筋を下へ流し続ける。下にたまった水は、ゆっくり揺れる）。昼・夕方・夜の明るさに合わせる。',
   '第29版：カフェテリアの階段で、また床にめり込んでいたのを直した（第26版で「柵には乗らない」ようにしたとき、階段が「階段と柵」という名前のまとまりに入っていたため、段まで乗れなくなっていた。段そのものの名前なら乗るようにした）。',
   '第28版：🧭 3Dのとき、メイン通りとふれあい通りをつなげた（ゲームの中で同じ場所に置かれているので、重ねて読み込む）。守衛所の前の階段と、カフェテリアの先の階段から、暗転せずに歩いて行き来できる。道が近いほうの場所に自動で切り替わる（すれ違う人・入口もその場所のものに）。',
   '第27版：🧭 3Dで自由に歩く（始まりの画面の「歩き方」で選ぶ）。左手のスティックで前後左右、右半分をなぞるとカメラが回る。壁や柵で止まり、床のないところ・高い段・崖へは進まない。壁があるとカメラが寄る。入口の矢印に近づくと行き先を聞く。キャラはタップで話しかけ。ゲームは横からしか見ない作りなので、建物の裏や側面がない・マップの端が途切れるところがある。',
@@ -458,6 +459,27 @@ async function build(bufs){
   setupInput();
   renderer.setAnimationLoop(loop);
 }
+/* 💧 噴水の水（ゲームでは水用の特別な描き方。ここでは半透明の筋を流して似せる） */
+let WATER_T = null; const WATERS = [];
+function fallTex(){
+  const c = document.createElement('canvas'); c.width = 64; c.height = 256; const x = c.getContext('2d');
+  x.fillStyle = 'rgba(255,255,255,0.35)'; x.fillRect(0, 0, 64, 256);
+  for (let i = 0; i < 46; i++){   // 縦の細い筋（明るさと長さをばらばらに）
+    const px = Math.random() * 64, w = 0.6 + Math.random() * 2.2, y0 = Math.random() * 256, h = 40 + Math.random() * 180, a = 0.25 + Math.random() * 0.55;
+    const g = x.createLinearGradient(0, y0, 0, y0 + h); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,' + a + ')'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(px, y0, w, h); x.fillRect(px, y0 - 256, w, h);   // 上下つながるように
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function waterMat(m, tint){
+  if (!WATER_T) WATER_T = fallTex();
+  const flat = !/NoShadow/.test(m.name);   // 流れ落ちる水は Water_Mat_NoShadow（宿舎）。ほかの水（下にたまった水）は、ゆっくり揺れるだけ
+  const t = WATER_T.clone(); t.needsUpdate = true; t.repeat.set(flat ? 2 : 3, flat ? 2 : 1.5);
+  m.map = t; m.color = new THREE.Color(0xdff4ff).multiply(tint).multiplyScalar(1.15);
+  m.transparent = true; m.opacity = flat ? 0.4 : 0.75; m.depthWrite = false; m.side = THREE.DoubleSide; m.needsUpdate = true;
+  WATERS.push({ t, v:flat ? 0.03 : 0.9, flat });
+}
+function waterTick(dt){ for (const w of WATERS){ if (w.flat) w.t.offset.x += w.v * dt; else w.t.offset.y += w.v * dt; } }
 function tintScene(root, tint){
   // 桜の木（CherryBlossom の下）は描かない：ゲームの季節ちがい。緑の木だけにする。場所ごとに消す部品（AREA_HIDE）も
   { const ah = AREA_HIDE[AREA]; const hide = []; root.traverse((o) => { if (/CherryBlossom/i.test(o.name) || (ah && ah.test(o.name))) hide.push(o); }); hide.forEach((o) => { o.visible = false; }); }
@@ -466,6 +488,7 @@ function tintScene(root, tint){
     ms.forEach((m) => { if (!sky && m.color) m.color.multiply(tint); m.fog = !sky; if (sky) m.depthWrite = false;
       if (/^Sky/.test(m.name) && !/Opaque/.test(m.name)){ m.transparent = true; m.alphaTest = 0.01; }   // 雲・遠くの景色は半透明でふんわり（空は SKY_SCENE で先に別に描くので、建物の前には出ない）
       // 光の筋（LightCylinder の Light01〜13）は足し算で重ねる（そのままだと黒い円すいに見える）
+      if (/^Water_/.test(m.name) && AREA !== 'MainStreet') waterMat(m, tint);   // 噴水など：半透明の流れる水に
       if (/^Light(\d|Night)/.test(m.name)){ m.blending = THREE.AdditiveBlending; m.transparent = true; m.depthWrite = false; m.alphaTest = 0; m.fog = false; if (m.color) m.color.multiplyScalar(0.2); /* ほんのり明るくなるくらい（ユーザーの希望で薄く） */ } });
     if (sky){ o.renderOrder = -2; o.frustumCulled = false; } o.material = Array.isArray(o.material) ? ms : ms[0]; } });
 }
@@ -476,9 +499,13 @@ async function loadArea(area, bufs, from, via, warpTo){
   if (AREA_G){ scene.remove(AREA_G); disposeTree(AREA_G); AREA_G = null; }
   for (const n of NPCS){ scene.remove(n.obj); if (n.bub) n.bub.remove(); } NPCS.length = 0; GATE_OBJS = [];
   AREA = area; AREA_G = new THREE.Group(); scene.add(AREA_G);
+  WATERS.length = 0;
   ROUTE = JSON.parse(new TextDecoder().decode(bufs[fs[1].name]));
   const field = await parseGLB(bufs[fs[0].name]); tintScene(field.scene, TINT); AREA_G.add(field.scene);
   if (bufs[fs[2].name]){ const x = await parseGLB(bufs[fs[2].name]); tintScene(x.scene, TINT); AREA_G.add(x.scene); HAS_SKY = true; }
+  // 同じ水が、共通の形と時間帯の部品の両方に入っているときは、時間帯のほうだけ残す（半透明が2枚重なって濃くならないように）
+  { const seen = {}; const ws = []; AREA_G.traverse((o) => { if (o.isMesh && [].concat(o.material).some((m) => /^Water_/.test(m.name || ''))) ws.push(o); });
+    for (const o of ws){ if (seen[o.name]) seen[o.name].visible = false; seen[o.name] = o; } }
   // 空（雲・遠くの景色）を SKY_SCENE へ移す：先に描いて、その上に建物を描く
   for (const c of [...SKY_SCENE.children]){ if (c !== SUN){ SKY_SCENE.remove(c); disposeTree(c); } }
   { AREA_G.updateMatrixWorld(true); const sk = []; AREA_G.traverse((o) => { if (o.isMesh && o.renderOrder === -2) sk.push(o); }); for (const o of sk) SKY_SCENE.attach(o); }
@@ -788,6 +815,7 @@ function loop(){
   gateTick(nowT);
   // 入力 → 速さ
   let ax = 0, run = false, target3 = null;
+  waterTick(dt);
   if (M3){ target3 = step3(dt); linkTick(dt); }
   if (stick.on && !M3){ const r = Math.min(1, Math.abs(stick.dx) / 60); ax = Math.sign(stick.dx) * (Math.abs(stick.dx) < 10 ? 0 : 1); run = Math.abs(stick.dx) > 45; void r; }
   if (!M3){ if (keys.ArrowRight || keys.d) ax = 1; if (keys.ArrowLeft || keys.a) ax = -1; if (keys.Shift) run = true; }

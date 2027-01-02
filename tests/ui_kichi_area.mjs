@@ -55,6 +55,11 @@ for (const sl of SLOTS){
   if (await page.$('#stOk')) await page.click('#stOk');
   await page.waitForFunction(() => document.querySelector('#freeT').classList.contains('go'), null, { timeout: 120000 }).catch(() => {});
   if (process.env.ONPATH){ const [a0, a1, r] = process.env.ONPATH.split(',').map(Number); console.log('ONPATH', JSON.stringify(await page.evaluate(([a0, a1, r]) => __kichi.onPath(a0, a1, r), [a0, a1, r]))); }
+  if (process.env.LINK3D){
+    console.log('GEOS', JSON.stringify(await page.evaluate(() => __kichi.geos())), 'area', await page.evaluate(() => __kichi.area()));
+    const pts = JSON.parse(process.env.LINK3D);
+    for (const [i, p] of pts.entries()){ await page.evaluate((p) => { __kichi.setP3(p[0], p[1], p[2]); if (p[3] != null) __kichi.setYaw(p[3]); }, p); await page.waitForTimeout(1800); await shot('L3_' + i); console.log('L3', i, await page.evaluate(() => __kichi.area()), JSON.stringify(await page.evaluate(() => __kichi.p3()))); }
+  }
   if (process.env.WALK3D){
     const p0 = await page.evaluate(() => __kichi.p3()); console.log('P3 start', JSON.stringify(p0));
     await shot('W3_start');

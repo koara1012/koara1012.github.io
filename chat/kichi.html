@@ -197,8 +197,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 /* ===== 版と変えたこと（画面の一番上に出す） ===== */
-const VERSION = '第27版（2027-01-02 18:30:00 更新）';
+const VERSION = '第28版（2027-01-02 19:30:00 更新）';
 const VER_LOG = [
+  '第28版：🧭 3Dのとき、メイン通りとふれあい通りをつなげた（ゲームの中で同じ場所に置かれているので、重ねて読み込む）。守衛所の前の階段と、カフェテリアの先の階段から、暗転せずに歩いて行き来できる。道が近いほうの場所に自動で切り替わる（すれ違う人・入口もその場所のものに）。',
   '第27版：🧭 3Dで自由に歩く（始まりの画面の「歩き方」で選ぶ）。左手のスティックで前後左右、右半分をなぞるとカメラが回る。壁や柵で止まり、床のないところ・高い段・崖へは進まない。壁があるとカメラが寄る。入口の矢印に近づくと行き先を聞く。キャラはタップで話しかけ。ゲームは横からしか見ない作りなので、建物の裏や側面がない・マップの端が途切れるところがある。',
   '第26版：掲示板の前あたりの道の上にあった菜の花や草を、ゲームのように手前（カメラの側）へ寄せた。足もとの床の高さを調べるとき、草花・木・小物は床にしない（花に乗り上げていた）。宿舎の奥へ下りる道の先が海に見えていたのを直した（海はカフェテリアの向こう側だけ）。',
   '第25版：空（雲・遠くの景色）を先に別に描くようにした。遠くの景色の霞がふんわり半透明に戻り（奥の薄い緑・青のモヤがなくなる）、雲が建物の前に出ることもない。夕方のメイン通りに夕日を足した（西の低い空の光る玉と、まわりのオレンジのにじみ。夕日のほうを向くと少しまぶしい）。',
@@ -494,11 +495,52 @@ async function loadArea(area, bufs, from, via, warpTo){
   if (at) S = nearestU(at) * curveLen; else S = lenAtIndex(Math.max(0, ROUTE.wps.findIndex((w) => w.n === ROUTE.start)));
   S = Math.max(1.5, Math.min(curveLen - 1.5, S));
   M3 = mode3D();
+  GEOS = {}; GEOS[area] = { route:ROUTE, curve, len:curveLen };
+  if (M3) await loadLinked(area);
   if (!M3) moveFrontPlants();   // 3D では花は元の場所のまま
   buildGround(); if (M3) buildWalls();
   addGates();
   for (const g of GATE_OBJS) if (Math.abs(S - g.s) < 3) g.asked = true;   // 着いたところの入口は、いったん離れるまで聞かない
   placePlayer(0, true);
+}
+// となりの場所の形・時間帯の部品・道すじを、同じ場面に重ねて読み込む（空はその場所のものを使わない）
+async function loadLinked(area){
+  for (const n of LINKS[area] || []){
+    if (!hasAreaOrMain2(n)) continue;
+    try{
+      const fs = areaFiles(n), bufs = {};
+      for (const f of fs){ if (f.opt && !IDX[f.id]) continue; try{ bufs[f.name] = await getAsset(f, IDX); }catch(e){ if (!f.opt) throw e; } }
+      const keepArea = AREA; AREA = n;
+      const field = await parseGLB(bufs[fs[0].name]); tintScene(field.scene, TINT); AREA_G.add(field.scene);
+      if (bufs[fs[2].name]){ const x = await parseGLB(bufs[fs[2].name]); tintScene(x.scene, TINT); x.scene.traverse((o) => { if (o.isMesh && o.renderOrder === -2) o.visible = false; }); AREA_G.add(x.scene); }
+      AREA = keepArea;
+      if (n === 'MainStreet') addWater(LOOKT);
+      const route = JSON.parse(new TextDecoder().decode(bufs[fs[1].name]));
+      const c = new THREE.CatmullRomCurve3(route.wps.map((w) => new THREE.Vector3(w.p[0], w.p[1], w.p[2])), false, 'catmullrom', 0.5); c.arcLengthDivisions = 2000;
+      GEOS[n] = { route, curve:c, len:c.getLength(), pts:Array.from({ length:301 }, (_, i) => c.getPointAt(i / 300)) };
+    }catch(e){ console.warn('linked', n, e); }
+  }
+  GEOS[area].pts = Array.from({ length:301 }, (_, i) => curve.getPointAt(i / 300));
+}
+const hasAreaOrMain2 = (a) => a === 'MainStreet' || hasArea(a);
+// 3D で歩いているうちに、となりの場所の道のほうが近くなったら、暗転せずにその場所へ切り替える
+let LINK_T = 0;
+function linkTick(dt){
+  if (!M3 || GOING || TALKING) return; LINK_T += dt; if (LINK_T < 0.3) return; LINK_T = 0;
+  const dmin = (g) => { let b = 1e9; for (const q of g.pts){ const d = (q.x - P3.x) ** 2 + (q.z - P3.z) ** 2 + ((q.y - P3.y) * 2) ** 2; if (d < b) b = d; } return Math.sqrt(b); };
+  const cur = GEOS[AREA]; if (!cur || !cur.pts) return; const dc = dmin(cur);
+  for (const [a, g] of Object.entries(GEOS)){
+    if (a === AREA || !g.pts) continue;
+    if (dc > 3 && dmin(g) < 2.2){ switchTo(a); return; }
+  }
+}
+function switchTo(a){
+  const g = GEOS[a]; AREA = a; ROUTE = g.route; curve = g.curve; curveLen = g.len;
+  for (const o of GATE_OBJS){ AREA_G.remove(o.m); } GATE_OBJS = [];
+  addGates(); for (const o of GATE_OBJS) o.asked = true;
+  S = nearestU(P3) * curveLen;
+  placeNpcs();
+  toast(AREA_JP[a] || a);
 }
 /* 入口：地面の大きなピンクの矢印（奥を指す）。近づくと「〇〇に行く／やめる」 */
 function arrowTex(){
@@ -510,9 +552,9 @@ function arrowTex(){
 let ARROW_T = null;
 function gateTargets(){
   const g = GATES[AREA] || {};
-  const out = ROUTE.events.filter((e) => g[e.n] && hasAreaOrMain(g[e.n]) !== null).map((e) => ({ e, to:g[e.n] }));
+  const out = ROUTE.events.filter((e) => g[e.n] && hasAreaOrMain(g[e.n]) !== null && !(M3 && GEOS[g[e.n]])).map((e) => ({ e, to:g[e.n] }));   // 3D で歩いて行ける場所への矢印は出さない
   // 入口のデータがない場所（部屋など）は、道のはじめに、もとの場所へ戻る出口を置く
-  if (!out.some((x) => x.to === (PARENT[AREA] || 'MainStreet')) && AREA !== 'MainStreet' && ROUTE.wps.length) out.push({ e:{ n:'BackGate', p:ROUTE.wps[0].p }, to:PARENT[AREA] || 'MainStreet' });
+  if (!out.some((x) => x.to === (PARENT[AREA] || 'MainStreet')) && AREA !== 'MainStreet' && ROUTE.wps.length && !(M3 && GEOS[PARENT[AREA] || 'MainStreet'])) out.push({ e:{ n:'BackGate', p:ROUTE.wps[0].p }, to:PARENT[AREA] || 'MainStreet' });
   return out;
 }
 const hasAreaOrMain = (a) => a === 'MainStreet' || true;
@@ -528,6 +570,9 @@ function addGates(){
 }
 // 学舎：真ん中の入口の大きな扉（ゲームでは開いて消える SchoolDoor03）と、昼の光の筋（カメラが中に入って庭が見えなくなる）
 const AREA_HIDE = { School1F:/^SchoolDoor03/ };   // 光の筋は戻した（どの場所も薄くしたので）
+// 3D のとき、歩いて行き来できる場所（ゲームの中で同じ座標に置かれている。ふれあい通りの場面の中に、メイン通りが原点のまま入っていた）
+const LINKS = { MainStreet:['FriendStreet'], FriendStreet:['MainStreet'] };
+let GEOS = {};   // 読み込んである場所：{ route, curve, len }
 const CAMFLIP = { Dormitory1F:1, School1F:1, BackStreet:1 };
 const NEAR_M = { Dormitory1F:1.0 };   // ユーザー「宿舎はカメラの向きが逆では？」→ 試しに反対側から
 const INDOOR = { School1F:1, Dormitory1F:1, CommanderRoom:1, BriefingRoom:1, ClassRoomMC05A:1, ClassRoomMC05B:1, MainStreetShop:1, HeliportB1:1, ArenaMain:1, AegisHangar:1 };
@@ -741,7 +786,7 @@ function loop(){
   gateTick(nowT);
   // 入力 → 速さ
   let ax = 0, run = false, target3 = null;
-  if (M3) target3 = step3(dt);
+  if (M3){ target3 = step3(dt); linkTick(dt); }
   if (stick.on && !M3){ const r = Math.min(1, Math.abs(stick.dx) / 60); ax = Math.sign(stick.dx) * (Math.abs(stick.dx) < 10 ? 0 : 1); run = Math.abs(stick.dx) > 45; void r; }
   if (!M3){ if (keys.ArrowRight || keys.d) ax = 1; if (keys.ArrowLeft || keys.a) ax = -1; if (keys.Shift) run = true; }
   if (CAMFLIP[AREA]) ax = -ax;   // カメラが反対側の場所は、画面の右＝道の反対向き（操作を合わせる）
@@ -786,7 +831,7 @@ function setupInput(){
   addEventListener('keydown', (e) => { keys[e.key] = true; });
   addEventListener('keyup', (e) => { keys[e.key] = false; });
   // 試し用（テストから）
-  window.__kichi = { p3:() => [P3.x, P3.y, P3.z, CAMYAW, M3], setYaw:(y) => { CAMYAW = y; }, key:(k, v) => { keys[k] = v; }, onPath:(s0, s1, r) => { const out = {}; AREA_G.updateMatrixWorld(true); const pts = []; for (let s = s0; s <= s1; s += 0.5) pts.push(curve.getPointAt(Math.max(0, Math.min(1, s / curveLen)))); AREA_G.traverse((o) => { if (!o.isMesh || !o.visible) return; const b = new THREE.Box3().setFromObject(o); const sz = b.getSize(new THREE.Vector3()); if (sz.x > 8 || sz.z > 8) return; if (pts.some((q) => q.x > b.min.x - r && q.x < b.max.x + r && q.z > b.min.z - r && q.z < b.max.z + r && b.max.y > q.y - 0.3 && b.min.y < q.y + 2)){ const pth = []; let x = o; while (x && x !== AREA_G){ pth.unshift(x.name); x = x.parent; } const k = pth.slice(-3).join('/') + ' :: ' + [].concat(o.material).map((m) => m.name).join('+'); out[k] = [+sz.x.toFixed(1), +sz.y.toFixed(1), +sz.z.toFixed(1), +b.min.y.toFixed(1)]; } }); return out; }, camDir:() => { const v = new THREE.Vector3(); camera.getWorldDirection(v); return [v.x, v.y, v.z, camera.position.x, camera.position.y, camera.position.z]; }, pick:(x, y, all) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const vis = (o) => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; }; return rc.intersectObjects(scene.children, true).filter((h) => vis(h.object) && (all || !(h.object.material && h.object.material.blending === THREE.AdditiveBlending))).slice(0, 4).map((h) => { const pth = []; let o = h.object; while (o && o !== scene){ pth.unshift(o.name); o = o.parent; } return pth.slice(-3).join('/') + ' :: ' + [].concat(h.object.material).map((m) => m.name).join('+') + ' d=' + h.distance.toFixed(1) + ' @' + [h.point.x, h.point.y, h.point.z].map((v) => v.toFixed(1)).join(','); }); }, area:() => AREA, gates:() => GATE_OBJS.map((g) => ({ s:g.s, to:g.to, name:g.name })), goArea:(a, v, w) => goArea(a, v, w), warpList:() => warpList(), stand:() => ST && { ms:ST.ms, es:ST.es, w:$('#stand').offsetWidth, h:$('#stand').offsetHeight }, npcs:() => NPCS, talking:() => TALKING, openTalk:(i) => openTalk(NPCS[i]), get S(){ return S; }, set S(v){ S = v; }, len:() => curveLen, stick, keys, player:() => player, anim:() => curAct && curAct.getClip().name };
+  window.__kichi = { geos:() => Object.keys(GEOS), setP3:(x, y, z) => { P3.set(x, y, z); }, p3:() => [P3.x, P3.y, P3.z, CAMYAW, M3], setYaw:(y) => { CAMYAW = y; }, key:(k, v) => { keys[k] = v; }, onPath:(s0, s1, r) => { const out = {}; AREA_G.updateMatrixWorld(true); const pts = []; for (let s = s0; s <= s1; s += 0.5) pts.push(curve.getPointAt(Math.max(0, Math.min(1, s / curveLen)))); AREA_G.traverse((o) => { if (!o.isMesh || !o.visible) return; const b = new THREE.Box3().setFromObject(o); const sz = b.getSize(new THREE.Vector3()); if (sz.x > 8 || sz.z > 8) return; if (pts.some((q) => q.x > b.min.x - r && q.x < b.max.x + r && q.z > b.min.z - r && q.z < b.max.z + r && b.max.y > q.y - 0.3 && b.min.y < q.y + 2)){ const pth = []; let x = o; while (x && x !== AREA_G){ pth.unshift(x.name); x = x.parent; } const k = pth.slice(-3).join('/') + ' :: ' + [].concat(o.material).map((m) => m.name).join('+'); out[k] = [+sz.x.toFixed(1), +sz.y.toFixed(1), +sz.z.toFixed(1), +b.min.y.toFixed(1)]; } }); return out; }, camDir:() => { const v = new THREE.Vector3(); camera.getWorldDirection(v); return [v.x, v.y, v.z, camera.position.x, camera.position.y, camera.position.z]; }, pick:(x, y, all) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const vis = (o) => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; }; return rc.intersectObjects(scene.children, true).filter((h) => vis(h.object) && (all || !(h.object.material && h.object.material.blending === THREE.AdditiveBlending))).slice(0, 4).map((h) => { const pth = []; let o = h.object; while (o && o !== scene){ pth.unshift(o.name); o = o.parent; } return pth.slice(-3).join('/') + ' :: ' + [].concat(h.object.material).map((m) => m.name).join('+') + ' d=' + h.distance.toFixed(1) + ' @' + [h.point.x, h.point.y, h.point.z].map((v) => v.toFixed(1)).join(','); }); }, area:() => AREA, gates:() => GATE_OBJS.map((g) => ({ s:g.s, to:g.to, name:g.name })), goArea:(a, v, w) => goArea(a, v, w), warpList:() => warpList(), stand:() => ST && { ms:ST.ms, es:ST.es, w:$('#stand').offsetWidth, h:$('#stand').offsetHeight }, npcs:() => NPCS, talking:() => TALKING, openTalk:(i) => openTalk(NPCS[i]), get S(){ return S; }, set S(v){ S = v; }, len:() => curveLen, stick, keys, player:() => player, anim:() => curAct && curAct.getClip().name };
 }
 
 /* ===== 水（海と、噴水の前の池）。ゲームでは別の部品なので、ここで足す ===== */

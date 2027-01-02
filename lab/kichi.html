@@ -197,8 +197,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 /* ===== 版と変えたこと（画面の一番上に出す） ===== */
-const VERSION = '第33版（2027-01-03 02:40:00 更新）';
+const VERSION = '第34版（2027-01-03 04:30:00 更新）';
 const VER_LOG = [
+  '第34版：🎨 キャラの塗りを本編風にした（ゲームの材質のとおり、こげ茶の輪郭線と、ふちの光〈リム〉を足した。輪郭線は見る距離が変わっても太さがほぼ同じ）。',
   '第33版：kichi.html?check で、サーバーに預けたキャラの形（66人）が第32版の新しいものになっているか確かめられるようにした（大きさで見る。足りない人の名前が出る・結果をコピーできる）。',
   '第32版：🕺 キャラの基地用の動きを、ゲームにあるものを全部つないだ（66人。座る・壁にもたれる・見回す・階段・その人だけの仕草など、多い人は60以上）。探索モードでキャラをタップすると、次の動きを見せる（名前と番号が出る）。角度で書かれた動き（EmaA の立ち姿など）が崩れていたのも直した。話している間に動けてしまっていた不具合（第13版から）も直した。',
   '第31版：セリフや声が作れなかったとき、そのまま始めずに、エラーの画面（「エラーをコピー」つき）を出すようにした。足りない人・声が作れなかったセリフ・声のサーバーの返事を書く。サーバー（第166版）：AI が id を書き換えて返したときも、名前や順番でセリフを拾う。',
@@ -401,6 +402,38 @@ async function boot(){
 }
 
 // 目と口は顔の少し手前に描く（ゲームでは顔に重ねて描いている）
+/* 🎨 本編風の塗り（第34版）：ゲームの材質のとおり、こげ茶の輪郭線と、ふちの光（リム）を足す。
+   輪郭線は、体の形をもう1つ重ねて、裏側だけを法線の向きに少しふくらませて描く（見る距離が変わっても太さがほぼ同じ） */
+const TOON = { line:new THREE.Color(0.208, 0.128, 0.054), lineW:0.0016, rim:0.36 };
+let TOON_LINE = null;
+function toonLineMat(){
+  if (TOON_LINE) return TOON_LINE;
+  const m = new THREE.MeshBasicMaterial({ color:TOON.line.clone().multiply(TINT || new THREE.Color(1, 1, 1)), side:THREE.BackSide, fog:true });
+  m.onBeforeCompile = (sh) => { sh.uniforms.olW = { value:TOON.lineW };
+    sh.vertexShader = 'uniform float olW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef USE_SKINNING\n{ vec3 vn = normalize(transformedNormal); float dz = clamp(-mvPosition.z, 0.6, 9.0); mvPosition.xyz += vn * olW * dz; gl_Position = projectionMatrix * mvPosition; }\n#endif'); };
+  m.customProgramCacheKey = () => 'toonline'; TOON_LINE = m; return m;
+}
+function toonify(root){
+  const add = [];
+  root.traverse((o) => {
+    if (!o.isMesh || o.userData.toonLine) return;
+    const ms = [].concat(o.material);
+    if (o.isSkinnedMesh && o.visible && o.geometry.attributes.normal && !/^(Eye|Mouth|LipSync)/.test(o.name) && ms.some((m) => /Character_Mat$|Parts_Mat$/.test(m.name || ''))) add.push(o);
+    for (const m of ms){
+      if (!m || m.userData.toon || !/Character_Mat$|Parts_Mat$/.test(m.name || '') || /Face/.test(m.name)) continue; m.userData.toon = 1;   // ふちの光
+      const rc = new THREE.Color(TOON.rim, TOON.rim, TOON.rim).multiplyScalar(0.55); if (TINT) rc.multiply(TINT);
+      m.onBeforeCompile = (sh) => { sh.uniforms.rimC = { value:rc };
+        sh.vertexShader = 'varying vec3 vRimN;\nvarying vec3 vRimV;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef USE_SKINNING\nvRimN = normalize(transformedNormal); vRimV = -mvPosition.xyz;\n#else\nvRimN = vec3(0.0, 0.0, 1.0); vRimV = vec3(0.0, 0.0, 1.0);\n#endif');
+        sh.fragmentShader = 'uniform vec3 rimC;\nvarying vec3 vRimN;\nvarying vec3 vRimV;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', '{ float fr = 1.0 - clamp(dot(normalize(vRimN), normalize(vRimV)), 0.0, 1.0); outgoingLight += rimC * pow(fr, 3.0); }\n#include <opaque_fragment>'); };
+      m.customProgramCacheKey = () => 'toonrim'; m.needsUpdate = true;
+    }
+  });
+  for (const o of add){
+    const l = new THREE.SkinnedMesh(o.geometry, toonLineMat()); l.name = o.name + '_Outline'; l.userData.toonLine = 1; l.frustumCulled = false;
+    l.bind(o.skeleton, o.bindMatrix); l.position.copy(o.position); l.quaternion.copy(o.quaternion); l.scale.copy(o.scale); l.renderOrder = o.renderOrder;
+    o.parent.add(l);
+  }
+}
 function fixFace(root){ root.traverse((o) => { if (o.isMesh && /^(Eye|Mouth)_Mesh/.test(o.name)){ const m = o.material; m.polygonOffset = true; m.polygonOffsetFactor = -8; m.polygonOffsetUnits = -8; o.renderOrder = 2; } }); }
 // 窓や街灯が光る画像（ゲームの Emissive）。夕方・夜だけ、色を掛けたあとに足す。
 // どの材質が光るか・光の色は、ゲームの材質のデータ（_EMISSION_ENABLED と _EmissionColor）どおり
@@ -469,6 +502,7 @@ async function build(bufs){
   const g = await parseGLB(bufs['kayamori.glb']);
   player = g.scene; fixFace(player);
   player.traverse((o) => { if (o.isMesh){ o.frustumCulled = false; [].concat(o.material).forEach((m) => { m.color && m.color.multiply(tint); }); } });
+  toonify(player);
   scene.add(player);
   mixer = new THREE.AnimationMixer(player);
   for (const c of g.animations) acts[c.name] = mixer.clipAction(c);
@@ -1240,7 +1274,7 @@ function placeNpcs(){
     const u = nearestU(sp), p = curve.getPointAt(u), t = curve.getTangentAt(u), n = sideOf(t);
     const g = MODELS[c.code]; const obj = SkeletonUtils.clone(g.scene);
     obj.traverse((o) => { if (o.isMesh){ o.frustumCulled = false; o.material = [].concat(o.material).map((m) => { const mm = m.clone(); if (mm.color && TINT) mm.color.multiply(TINT); return mm; }); if (o.material.length === 1) o.material = o.material[0]; } });
-    fixFace(obj);
+    fixFace(obj); toonify(obj);
     obj.position.copy(p).addScaledVector(n, -1.4); obj.rotation.y = Math.atan2(n.x, n.z);   // 道の奥に立って、こちらを向く（動かない）
     scene.add(obj);
     const mx = new THREE.AnimationMixer(obj); const ic = g.animations.find((a) => a.name === 'Idle'); let cur = null; if (ic){ cur = mx.clipAction(ic); cur.play(); cur.time = Math.random() * ic.duration; }

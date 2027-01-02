@@ -196,8 +196,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 /* ===== 版と変えたこと（画面の一番上に出す） ===== */
-const VERSION = '第16版（2027-01-02 14:00:00 更新）';
+const VERSION = '第17版（2027-01-02 14:10:00 更新）';
 const VER_LOG = [
+  '第17版：宿舎で、右に進もうとすると左に進んでいたのを直した（カメラを反対側にしたので、操作も反対に合わせた）。宿舎の廊下で手前の壁が画面をふさがないように、キャラの 1m 手前まで描かないようにした。',
   '第16版：宿舎だけ、カメラを道の反対側に置いた（試し）。ほかの場所はそのまま。',
   '第15版：メイン通りの桜の木を消して、緑の木だけにした（ゲームの季節ちがいの木が重なっていた）。海の面を下げた（下の段の広場・芝生・カフェテリア前の階段が海に隠れて、床がないように見えていた）。',
   '第14版：残りの場所を入れられるようにした（墓地・時計塔の屋上・アリーナ前・アリーナ・裏通り・メイン通りのお店・病院前・ヘリポートと地下・カフェテリア・寮の屋上・司令官室・作戦室・教室2つ・格納庫）。場所の中からさらに別の場所へ行ける（学舎→作戦室、宿舎→屋上、ふれあい通り→裏通り など）。入口のない部屋は、道のはじめに、もとの場所へ戻る矢印。🗺 ワープ：入れた場所へ直接、今いる場所の名前のある地点（図書室・大浴場・噴水など）へひとっ飛び。場所ごとの光る色（看板・窓）も入った。',
@@ -502,7 +503,8 @@ function addGates(){
     AREA_G.add(m); GATE_OBJS.push({ m, s: u * curveLen, to, name:e.n, asked:false });
   }
 }
-const CAMFLIP = { Dormitory1F:1 };   // ユーザー「宿舎はカメラの向きが逆では？」→ 試しに反対側から
+const CAMFLIP = { Dormitory1F:1 };
+const NEAR_M = { Dormitory1F:1.0 };   // ユーザー「宿舎はカメラの向きが逆では？」→ 試しに反対側から
 const INDOOR = { School1F:1, Dormitory1F:1, CommanderRoom:1, BriefingRoom:1, ClassRoomMC05A:1, ClassRoomMC05B:1, MainStreetShop:1, CafeteriaHole:1, HeliportB1:1, ArenaMain:1, AegisHangar:1 };
 let GOING = false;
 async function gateTick(now){
@@ -593,7 +595,7 @@ function placePlayer(dt, snap){
   else { const k = 1 - Math.exp(-dt * 6); camPos.lerp(cp, k); camLook.lerp(tgt, 1 - Math.exp(-dt * 10)); }
   camera.position.copy(camPos); camera.lookAt(camLook);
   // 建物の中（学舎・宿舎）は、手前の壁がカメラをふさぐので、近くを描かない（ゲームも手前の壁を消している）
-  const nearW = INDOOR[AREA] ? Math.max(0.3, cs.distance - 2.2) : 1.0;   // 外でも、カメラのすぐ前の木は描かない
+  const nearW = INDOOR[AREA] ? Math.max(0.3, cs.distance - (NEAR_M[AREA] || 2.2)) : 1.0;   // 宿舎の廊下は壁が近いので、キャラの 1m 手前まで描かない   // 外でも、カメラのすぐ前の木は描かない
   if (Math.abs(camera.near - nearW) > 0.01){ camera.near = nearW; camera.updateProjectionMatrix(); }
   if (Math.abs(camera.fov - cs.fov) > 0.05){ camera.fov += (cs.fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
 }
@@ -609,6 +611,7 @@ function loop(){
   let ax = 0, run = false;
   if (stick.on){ const r = Math.min(1, Math.abs(stick.dx) / 60); ax = Math.sign(stick.dx) * (Math.abs(stick.dx) < 10 ? 0 : 1); run = Math.abs(stick.dx) > 45; void r; }
   if (keys.ArrowRight || keys.d) ax = 1; if (keys.ArrowLeft || keys.a) ax = -1; if (keys.Shift) run = true;
+  if (CAMFLIP[AREA]) ax = -ax;   // カメラが反対側の場所は、画面の右＝道の反対向き（操作を合わせる）
   if (TALKING){ ax = 0; }
   const target = ax ? (run ? RUN : WALK) : 0;
   speedNow += (target - speedNow) * Math.min(1, dt * 8);

@@ -180,6 +180,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#1c1830;color:#fff;fon
 <div id="ask"><div class="box"><div class="tt" id="askT"></div><div class="q" id="askQ"></div><div id="askB"></div></div></div>
 <div id="clear"><div class="streak"></div><div class="word">CLEAR</div><div class="band" id="clBand"></div><div class="fade"></div></div>
 <div id="tools"><button id="btnLog">📖 交流の記録</button><button id="btnWarp">🗺 ワープ</button><button id="btnRe" hidden>🔄 作り直す</button></div>
+<div id="glare" style="position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0;background:radial-gradient(ellipse at 20% 45%, rgba(255,200,140,.55), rgba(255,150,90,.18) 40%, rgba(255,120,80,0) 70%);mix-blend-mode:screen;transition:opacity .2s"></div>
 <div id="warpv"><button id="warpClose" style="float:right;font-size:14px;color:#fff;background:none;border:1px solid rgba(255,255,255,.4);border-radius:14px;padding:4px 12px">閉じる</button><h2>場所へワープ</h2><div class="wl" id="warpAreas"></div><h2 id="warpHere">この場所の中</h2><div class="wl" id="warpPts"></div></div>
 <div id="logv"><button id="logClose" style="font-size:14px;padding:6px 12px;border-radius:10px;border:1px solid #d38ac6;background:#8a4a86;color:#fff">閉じる</button><div id="logBody"></div></div>
 <div id="rot">iPhone を横にしてください</div>
@@ -196,8 +197,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 /* ===== 版と変えたこと（画面の一番上に出す） ===== */
-const VERSION = '第24版（2027-01-02 16:40:00 更新）';
+const VERSION = '第25版（2027-01-02 17:00:00 更新）';
 const VER_LOG = [
+  '第25版：空（雲・遠くの景色）を先に別に描くようにした。遠くの景色の霞がふんわり半透明に戻り（奥の薄い緑・青のモヤがなくなる）、雲が建物の前に出ることもない。夕方のメイン通りに夕日を足した（西の低い空の光る玉と、まわりのオレンジのにじみ。夕日のほうを向くと少しまぶしい）。',
   '第24版：階段や坂で、足が床にめり込まないようにした（道のまわりの床の高さを調べて、足をのせる。どの場所でも）。カフェテリアは手前を切って描くのをやめた（床の下の空洞が透けて見えていた）。',
   '第23版：学舎で消していた光の筋を戻した（ほかの場所と同じ、ほんのりした明るさ）。入口の扉は消したまま。',
   '第22版：雲が建物の前に青い帯のように重なっていたのを直した（雲を先に描く奥の景色に戻し、透明なところは切り抜く）。',
@@ -380,6 +382,7 @@ function fixFace(root){ root.traverse((o) => { if (o.isMesh && /^(Eye|Mouth)_Mes
 const EMCOL = { ArtifactObject_Em01_Mat:[1.98,1.16,0.66], ArtifactObject_Em01_CutOff_Mat:[1.98,1.16,0.66], ArtifactObject_Em02_Mat:[3.39,2.06,1.28],
   MainStreet_Opaque_Night_Mat:[1.92,1.38,0.66], MainStreetArena_Night_Mat:[3.5,3.85,3.95], MainStreetArena_Evening_Mat:[0.82,0.52,0.31], MainStreet_Nixi_Mat:[0.15,0.43,1.41] };
 let HAS_SKY = false;
+let SKY_SCENE = null, SUN = null;
 function emColor(name){ const nm = String(name).replace(/_NoShadow$/, ''); const c = (ROUTE && ROUTE.emcol && ROUTE.emcol[nm]) || EMCOL[nm]; if (!c) return null; const k = { noon:0.25, evening:0.8, night:1 }[timeSlot()] ?? 1; return c.map((v) => v * k); }
 function glowBasic(m, col){
   const b = new THREE.MeshBasicMaterial({ name:m.name, map:m.map, color:0xffffff, side:m.side, alphaTest:m.alphaTest, transparent:m.transparent, depthWrite:m.depthWrite, fog:true });
@@ -429,7 +432,8 @@ async function build(bufs){
   applyFps();
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   scene = new THREE.Scene();
-  scene.background = skyTex(look);
+  SKY_SCENE = new THREE.Scene(); SKY_SCENE.background = skyTex(look); scene.background = null;   // 空は先に別に描く
+  renderer.autoClear = false;
   scene.fog = new THREE.Fog(look.fog, look.fogN, look.fogF);
   camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.1, 1500);
   clock = new THREE.Clock();
@@ -453,7 +457,7 @@ function tintScene(root, tint){
   root.traverse((o) => { if (o.isMesh){ o.matrixAutoUpdate = false; o.updateMatrix(); const sky = [].concat(o.material).some((m) => /^Sky/.test(m.name));
     const ms = [].concat(o.material).map((m) => m.emissiveMap ? glowBasic(m, emColor(m.name)) : m);
     ms.forEach((m) => { if (!sky && m.color) m.color.multiply(tint); m.fog = !sky; if (sky) m.depthWrite = false;
-      if (/^Sky/.test(m.name) && !/Opaque/.test(m.name)){ m.transparent = false; m.alphaTest = 0.5; }   // 雲の空：透明なところは切り抜く（黒い帯にしない）。半透明にすると建物のあとに描かれて、建物の前に雲が出るので、先に描く奥の景色のまま
+      if (/^Sky/.test(m.name) && !/Opaque/.test(m.name)){ m.transparent = true; m.alphaTest = 0.01; }   // 雲・遠くの景色は半透明でふんわり（空は SKY_SCENE で先に別に描くので、建物の前には出ない）
       // 光の筋（LightCylinder の Light01〜13）は足し算で重ねる（そのままだと黒い円すいに見える）
       if (/^Light(\d|Night)/.test(m.name)){ m.blending = THREE.AdditiveBlending; m.transparent = true; m.depthWrite = false; m.alphaTest = 0; m.fog = false; if (m.color) m.color.multiplyScalar(0.2); /* ほんのり明るくなるくらい（ユーザーの希望で薄く） */ } });
     if (sky){ o.renderOrder = -2; o.frustumCulled = false; } o.material = Array.isArray(o.material) ? ms : ms[0]; } });
@@ -468,6 +472,10 @@ async function loadArea(area, bufs, from, via, warpTo){
   ROUTE = JSON.parse(new TextDecoder().decode(bufs[fs[1].name]));
   const field = await parseGLB(bufs[fs[0].name]); tintScene(field.scene, TINT); AREA_G.add(field.scene);
   if (bufs[fs[2].name]){ const x = await parseGLB(bufs[fs[2].name]); tintScene(x.scene, TINT); AREA_G.add(x.scene); HAS_SKY = true; }
+  // 空（雲・遠くの景色）を SKY_SCENE へ移す：先に描いて、その上に建物を描く
+  for (const c of [...SKY_SCENE.children]){ if (c !== SUN){ SKY_SCENE.remove(c); disposeTree(c); } }
+  { AREA_G.updateMatrixWorld(true); const sk = []; AREA_G.traverse((o) => { if (o.isMesh && o.renderOrder === -2) sk.push(o); }); for (const o of sk) SKY_SCENE.attach(o); }
+  setSun();
   if (area === 'MainStreet') addWater(LOOKT);
   const pts = ROUTE.wps.map((w) => new THREE.Vector3(w.p[0], w.p[1], w.p[2]));
   curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.5); curve.arcLengthDivisions = 2000; curveLen = curve.getLength();
@@ -662,7 +670,8 @@ function loop(){
   npcTick(dt);
   if (waterTex){ waterTex.offset.x += dt * 0.012; waterTex.offset.y += dt * 0.006; }
   placePlayer(dt, false);
-  renderer.render(scene, camera);
+  sunTick();
+  renderer.clear(); renderer.render(SKY_SCENE, camera); renderer.clearDepth(); renderer.render(scene, camera);
   fpsN++; fpsT += dt; if (fpsT > 1){ $('#fps').textContent = Math.round(fpsN / fpsT) + ' fps'; fpsN = 0; fpsT = 0; }
 }
 
@@ -681,7 +690,7 @@ function setupInput(){
   addEventListener('keydown', (e) => { keys[e.key] = true; });
   addEventListener('keyup', (e) => { keys[e.key] = false; });
   // 試し用（テストから）
-  window.__kichi = { pick:(x, y, all) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const vis = (o) => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; }; return rc.intersectObjects(scene.children, true).filter((h) => vis(h.object) && (all || !(h.object.material && h.object.material.blending === THREE.AdditiveBlending))).slice(0, 4).map((h) => { const pth = []; let o = h.object; while (o && o !== scene){ pth.unshift(o.name); o = o.parent; } return pth.slice(-3).join('/') + ' :: ' + [].concat(h.object.material).map((m) => m.name).join('+') + ' d=' + h.distance.toFixed(1); }); }, area:() => AREA, gates:() => GATE_OBJS.map((g) => ({ s:g.s, to:g.to, name:g.name })), goArea:(a, v, w) => goArea(a, v, w), warpList:() => warpList(), stand:() => ST && { ms:ST.ms, es:ST.es, w:$('#stand').offsetWidth, h:$('#stand').offsetHeight }, npcs:() => NPCS, talking:() => TALKING, openTalk:(i) => openTalk(NPCS[i]), get S(){ return S; }, set S(v){ S = v; }, len:() => curveLen, stick, keys, player:() => player, anim:() => curAct && curAct.getClip().name };
+  window.__kichi = { camDir:() => { const v = new THREE.Vector3(); camera.getWorldDirection(v); return [v.x, v.y, v.z, camera.position.x, camera.position.y, camera.position.z]; }, pick:(x, y, all) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const vis = (o) => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; }; return rc.intersectObjects(scene.children, true).filter((h) => vis(h.object) && (all || !(h.object.material && h.object.material.blending === THREE.AdditiveBlending))).slice(0, 4).map((h) => { const pth = []; let o = h.object; while (o && o !== scene){ pth.unshift(o.name); o = o.parent; } return pth.slice(-3).join('/') + ' :: ' + [].concat(h.object.material).map((m) => m.name).join('+') + ' d=' + h.distance.toFixed(1); }); }, area:() => AREA, gates:() => GATE_OBJS.map((g) => ({ s:g.s, to:g.to, name:g.name })), goArea:(a, v, w) => goArea(a, v, w), warpList:() => warpList(), stand:() => ST && { ms:ST.ms, es:ST.es, w:$('#stand').offsetWidth, h:$('#stand').offsetHeight }, npcs:() => NPCS, talking:() => TALKING, openTalk:(i) => openTalk(NPCS[i]), get S(){ return S; }, set S(v){ S = v; }, len:() => curveLen, stick, keys, player:() => player, anim:() => curAct && curAct.getClip().name };
 }
 
 /* ===== 水（海と、噴水の前の池）。ゲームでは別の部品なので、ここで足す ===== */
@@ -711,6 +720,31 @@ function addWater(look){
     const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color:w.pool, map:waterTex, transparent:true, opacity:0.93, depthWrite:false }));
     m.rotation.x = -Math.PI / 2; m.position.y = 0.02; AREA_G.add(m);
   }
+}
+
+/* ===== 夕日（ゲームの空のデータに太陽はないので、光のにじみを作って置く。夕方のメイン通り） ===== */
+const SUN_DIR = new THREE.Vector3(0.98, 0.07, 0.198).normalize();   // 海のほうを向いたとき、左の低い空
+function glowTex(stops){
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+  const g = x.createRadialGradient(128, 128, 0, 128, 128, 128); for (const [o, col] of stops) g.addColorStop(o, col);
+  x.fillStyle = g; x.fillRect(0, 0, 256, 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function setSun(){
+  if (SUN){ SKY_SCENE.remove(SUN); disposeTree(SUN); SUN = null; }
+  $('#glare').style.opacity = 0;
+  if (timeSlot() !== 'evening' || AREA !== 'MainStreet') return;
+  SUN = new THREE.Group();
+  const mk = (tex, size, op) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:tex, blending:THREE.AdditiveBlending, transparent:true, depthWrite:false, depthTest:false, fog:false, opacity:op })); sp.scale.set(size, size, 1); SUN.add(sp); return sp; };
+  mk(glowTex([[0, 'rgba(255,240,215,1)'], [0.08, 'rgba(255,225,170,1)'], [0.2, 'rgba(255,170,90,0.55)'], [0.5, 'rgba(255,120,60,0.18)'], [1, 'rgba(255,90,40,0)']]), 150, 1);   // 夕日の玉とまわりのにじみ
+  mk(glowTex([[0, 'rgba(255,160,90,0.35)'], [0.4, 'rgba(255,120,70,0.12)'], [1, 'rgba(255,100,60,0)']]), 520, 0.9);   // 空に広がる大きな光
+  SKY_SCENE.add(SUN);
+}
+const _fw = new THREE.Vector3();
+function sunTick(){
+  if (!SUN) return;
+  SUN.position.copy(camera.position).addScaledVector(SUN_DIR, 420);   // いつも同じ向きの遠く（近づいても大きさが変わらない）
+  camera.getWorldDirection(_fw); const d = _fw.dot(SUN_DIR);
+  $('#glare').style.opacity = Math.max(0, (d - 0.7) / 0.3) * 0.55;   // 夕日のほうを向くと、少しまぶしい
 }
 
 /* ===== 音（足音は作って鳴らす） ===== */

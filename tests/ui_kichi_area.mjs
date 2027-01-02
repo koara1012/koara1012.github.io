@@ -53,7 +53,7 @@ for (const sl of SLOTS){
   await page.waitForFunction(() => document.querySelector('#stOk') || document.querySelector('#err').style.display === 'block', null, { timeout: 180000 });
   if (await page.$('#stOk')) await page.click('#stOk');
   await page.waitForFunction(() => document.querySelector('#freeT').classList.contains('go'), null, { timeout: 120000 }).catch(() => {});
-  if (process.env.MS){ for (const gn of process.env.MS.split(',')){ const g = (await page.evaluate(() => __kichi.gates())).find((x) => x.name === gn); const off = g ? 0 : 0; const s = g ? g.s : +gn; await page.evaluate((s) => { __kichi.S = s; }, s + 3); await page.waitForTimeout(2000); await shot('MS_' + sl + '_' + gn); } }
+  if (process.env.MS){ for (const gn of process.env.MS.split(',')){ const g = (await page.evaluate(() => __kichi.gates())).find((x) => x.name === gn); const off = g ? 0 : 0; const s = g ? g.s : +gn; await page.evaluate((s) => { __kichi.S = s; }, s + 3); await page.waitForTimeout(2000); await shot('MS_' + sl + '_' + gn); console.log('CAM', gn, JSON.stringify(await page.evaluate(() => __kichi.camDir()))); if (process.env.PTS) console.log('PICK', JSON.stringify(await page.evaluate((pts) => pts.map(([x,y]) => [x,y,__kichi.pick(x,y,true)]), JSON.parse(process.env.PTS)))); } }
   for (const a of (process.env.AREAS || 'School1F,Dormitory1F,ShoppingStreet,FriendStreet').split(',').filter(Boolean)){
     const g = (await page.evaluate(() => __kichi.gates())).find((x) => x.to === a);
     await page.evaluate(([a, v]) => __kichi.goArea(a, v, v ? undefined : '__warp'), [a, g && g.name]);
